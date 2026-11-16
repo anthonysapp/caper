@@ -106,7 +106,7 @@ a per-tick callback that fires every frame the button is held down
 **Input** — `packages/core/src/ui/Input.ts:278`. Constructed directly
 (`new Input(options)`; there is **no** `this.add.input` factory entry —
 `grep` of `mixins/factory/const.ts` confirms only `button`, `flexContainer`,
-`uiCanvas`, and `toaster` are registered widget factories). It renders a
+`uiCanvas`, `scrollBox`, and `toaster` are registered widget factories). It renders a
 Pixi `Text` for display but drives a real hidden/near-invisible
 `<input>` DOM element (`createDomElement`, `Input.ts:915-974`) appended to
 `app.canvas.parentElement`, so native keyboard, IME, autofill, and mobile
@@ -333,6 +333,11 @@ already declared its own layout.
   false`, so the child under the finger gets `pointerupoutside` instead of a
   click (`Button` handles that path; see `Button.test.ts`). Restored one
   ticker frame after release.
+- **`ScrollBox` content starts at 0.** The scroll range runs from the content's local
+  origin to its far edge. Anything placed at a negative position along the axis cannot be
+  scrolled to. Lay content out from 0.
+- **`ScrollBox.scrollTo(pos, true)` animates on GSAP's clock**, so it finishes even while
+  the app is paused. Drag inertia runs on `app.ticker` and does pause.
 - **`ScrollBox` wheel input** uses Pixi's federated `wheel` event on the box,
   so scrolling only happens while the pointer is over the viewport.
 - **`followFocus`** listens to `app.focus.onFocusChange` and calls
@@ -417,9 +422,7 @@ const panel = this.add.flexContainer({
 ```ts
 const list = this.add.scrollBox({ width: 320, height: 480, direction: 'vertical' });
 const column = list.content.add.flexContainer({
-  flexDirection: 'column',
-  gap: 12,
-  layout: { width: 320 },
+  layout: { flexDirection: 'column', gap: 12, width: 320 },
 });
 for (const level of levels) {
   column.add.button({
