@@ -19,6 +19,8 @@ export const scene = defineScene({
 const PILL_W = 240;
 const PILL_H = 48;
 const MARGIN = 48;
+/** Below this stage width (phone) the type steps down and the gaps close up so the block fits. */
+const NARROW = 600;
 /** Read-out lines: Caprasimo 64 on a 76 step. */
 const READOUT_SIZE = 64;
 const READOUT_STEP = 76;
@@ -212,20 +214,25 @@ export default class AudioScene extends DemoScene {
     this.setPlaying(button, true);
   }
 
-  protected resizeStage({ width }: Size) {
+  protected resizeStage({ width, height }: Size) {
     if (!this.block) return;
-    const margin = Math.min(MARGIN, width * 0.06);
+    const narrow = width < NARROW;
+    const margin = narrow ? 16 : Math.min(MARGIN, width * 0.06);
     const inner = width - margin * 2;
+    const gap = narrow ? 16 : 36;
+    Object.assign(this.headline.style, narrow ? { fontSize: 36, lineHeight: 38 } : { fontSize: 72, lineHeight: 76 });
+    Object.assign(this.sub.style, narrow ? { fontSize: 15, lineHeight: 20 } : { fontSize: 20, lineHeight: 28 });
     this.headline.scale.set(1);
     this.headline.scale.set(Math.min(1, inner / this.headline.width));
     this.sub.style.wordWrapWidth = Math.min(560, inner);
-    this.sub.position.set(2, this.headline.height + 16);
+    this.sub.position.set(2, this.headline.height + (narrow ? 10 : 16));
     this.readouts.scale.set(1);
     // Widest line is "Master muted"; fit that, not the current text.
-    this.readouts.scale.set(Math.min(1, inner / 440));
-    this.readouts.position.set(0, this.sub.y + this.sub.height + 36);
+    this.readouts.scale.set(Math.min(narrow ? 0.55 : 1, inner / 440));
+    this.readouts.position.set(0, this.sub.y + this.sub.height + gap);
     this.musicButtons.scale.set(Math.min(1, inner / PILL_W));
-    this.musicButtons.position.set(0, this.readouts.y + this.readouts.height + 36);
-    this.block.position.set(-width / 2 + margin, -this.block.height / 2);
+    this.musicButtons.position.set(0, this.readouts.y + this.readouts.height + gap);
+    const y = -this.block.height / 2;
+    this.block.position.set(-width / 2 + margin, narrow ? Math.max(-height / 2 + margin, y) : y);
   }
 }

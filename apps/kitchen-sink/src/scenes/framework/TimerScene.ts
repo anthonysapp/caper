@@ -17,6 +17,9 @@ const COUNTDOWN_MS = 30000;
 const MARGIN = 48;
 /** `.stage-label`: 16px in from the stage corner, 9 / 12 padding, radius 4, JetBrains Mono 12. */
 const LABEL_INSET = 16;
+/** Below this stage width (phone) the type steps down and the readouts close up instead of scaling. */
+const NARROW = 600;
+const NARROW_TOP = 56;
 
 export default class TimerScene extends DemoScene {
   private block: Container;
@@ -152,16 +155,25 @@ export default class TimerScene extends DemoScene {
 
   protected resizeStage({ width, height }: Size) {
     if (!this.block) return;
-    const margin = Math.min(MARGIN, width * 0.06);
+    const narrow = width < NARROW;
+    const margin = narrow ? 16 : Math.min(MARGIN, width * 0.06);
     const inner = width - margin * 2;
+    Object.assign(this.headline.style, narrow ? { fontSize: 36, lineHeight: 38 } : { fontSize: 72, lineHeight: 76 });
+    Object.assign(this.sub.style, narrow ? { fontSize: 15, lineHeight: 20 } : { fontSize: 20, lineHeight: 28 });
     this.headline.scale.set(1);
     this.headline.scale.set(Math.min(1, inner / this.headline.width));
     this.sub.style.wordWrapWidth = Math.min(560, inner);
-    this.sub.position.set(2, this.headline.height + 16);
+    this.sub.position.set(2, this.headline.height + (narrow ? 10 : 16));
+    const [, stopwatch, countName, count] = this.readouts.children as Text[];
+    stopwatch.style.fontSize = count.style.fontSize = narrow ? 40 : 64;
+    countName.x = count.x = narrow ? 160 : 300;
     this.readouts.scale.set(1);
-    this.readouts.scale.set(Math.min(1, inner / this.readouts.width));
-    this.readouts.position.set(0, this.sub.y + this.sub.height + 48);
-    this.block.position.set(-width / 2 + margin, -this.block.height / 2);
+    if (!narrow) {
+      this.readouts.scale.set(Math.min(1, inner / this.readouts.width));
+    }
+    this.readouts.position.set(0, this.sub.y + this.sub.height + (narrow ? 24 : 48));
+    const y = -this.block.height / 2;
+    this.block.position.set(-width / 2 + margin, narrow ? Math.max(-height / 2 + NARROW_TOP, y) : y);
     this.stageLabel.position.set(-width / 2 + LABEL_INSET, -height / 2 + LABEL_INSET);
   }
 

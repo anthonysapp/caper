@@ -22,6 +22,9 @@ const MARGIN = 48;
 const CAPTION_GAP = 24;
 /** `.stage-label`: 16px in from the stage corner, 9 / 12 padding, radius 4, JetBrains Mono 12. */
 const LABEL_INSET = 16;
+/** Below this stage width (phone) the type steps down and the block tucks under the label, clear of the captions. */
+const NARROW = 600;
+const NARROW_TOP = 56;
 /** At rest, a dimmed caption bar shows where the captions will be and what they look like. */
 const SAMPLE_LINE = 'Welcome to the cutting edge of creativity and code.';
 const SAMPLE_ALPHA = 0.45;
@@ -211,13 +214,16 @@ export default class VoiceoverScene extends DemoScene {
 
   protected resizeStage({ width, height }: Size) {
     if (!this.block) return;
-    const margin = Math.min(MARGIN, width * 0.06);
+    const narrow = width < NARROW;
+    const margin = narrow ? 16 : Math.min(MARGIN, width * 0.06);
     const inner = width - margin * 2;
+    Object.assign(this.headline.style, narrow ? { fontSize: 32, lineHeight: 34 } : { fontSize: 72, lineHeight: 76 });
+    Object.assign(this.sub.style, narrow ? { fontSize: 15, lineHeight: 20 } : { fontSize: 20, lineHeight: 28 });
     this.headline.scale.set(1);
     this.headline.scale.set(Math.min(1, inner / this.headline.width));
     this.sub.style.wordWrapWidth = Math.min(560, inner);
-    this.sub.position.set(2, this.headline.height + 16);
-    this.block.position.set(-width / 2 + margin, -height / 2 + Math.round(height * 0.2));
+    this.sub.position.set(2, this.headline.height + (narrow ? 10 : 16));
+    this.block.position.set(-width / 2 + margin, -height / 2 + (narrow ? NARROW_TOP : Math.round(height * 0.2)));
     this.stageLabel.position.set(-width / 2 + LABEL_INSET, -height / 2 + LABEL_INSET);
 
     // Float the captions inside the stage: above its bottom edge, and narrow enough to stay in it

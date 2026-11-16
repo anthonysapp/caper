@@ -40,10 +40,19 @@ const HealthBar$ = asComponent(HealthBar);
 const VIEW_SIZE_H = 780;
 export const VIEW_SIZE = { width: 1000, height: VIEW_SIZE_H };
 
+/**
+ * Narrow (phone) layout: the sections stack in one column `width` wide, at full size, and the scene scrolls
+ * them. These are the sections' tops in that column.
+ */
+const NARROW_Y = { signals: 200, list: 330, game: 720, stress: 1090 };
+
 /** State the scene's panel controls write; the view only reads it. */
 export interface ViewState {
   dots: Accessor<number>;
   showSecret: Accessor<boolean>;
+  /** True on a narrow stage: one column, `width` wide. */
+  narrow: Accessor<boolean>;
+  width: Accessor<number>;
 }
 
 /** An outline pill (Label edge on Brine, Caper ring on hover). `x` / `y` are optional so it can be a flex child. */
@@ -93,7 +102,6 @@ const HERO_PAD = 24;
 const HERO_H = VIEW_SIZE_H - HERO_Y;
 /** Where the dot field may sit inside the card, under its header. */
 const FIELD_TOP = 96;
-const FIELD_H = HERO_H - FIELD_TOP - HERO_PAD;
 const STRESS_COLS = 96;
 const STRESS_STEP_X = 10;
 const STRESS_STEP_Y = 12;
@@ -114,10 +122,17 @@ export function SceneView(state: ViewState) {
   return (
     <container>
       <FlexSection />
-      <SignalsSection />
-      <ListSection x={400} showSecret={state.showSecret} />
-      <GameObjectSection x={700} />
-      <StressSection y={HERO_Y} time={time} dots={state.dots} app={app} />
+      <SignalsSection y={state.narrow() ? NARROW_Y.signals : 240} narrow={state.narrow()} />
+      <ListSection x={state.narrow() ? 0 : 400} y={state.narrow() ? NARROW_Y.list : 0} showSecret={state.showSecret} />
+      <GameObjectSection x={state.narrow() ? 0 : 700} y={state.narrow() ? NARROW_Y.game : 0} />
+      <StressSection
+        y={state.narrow() ? NARROW_Y.stress : HERO_Y}
+        width={state.narrow() ? state.width() : VIEW_SIZE.width}
+        narrow={state.narrow()}
+        time={time}
+        dots={state.dots}
+        app={app}
+      />
     </container>
   );
 }
@@ -140,13 +155,13 @@ function FlexSection() {
 }
 
 /** (b) The original signal demo: a counter and a marker derived from it. */
-function SignalsSection() {
+function SignalsSection(props: { y: number; narrow: boolean }) {
   const [count, setCount] = createSignal(0);
-  // The marker slides to each new stop instead of teleporting.
-  const markerX = animated(() => 200 + (count() % 8) * 18);
+  // The marker slides to each new stop instead of teleporting (from further left on a narrow stage).
+  const markerX = animated(() => (props.narrow ? 150 : 200) + (count() % 8) * 18);
 
   return (
-    <container y={240}>
+    <container y={props.y}>
       <SectionLabel text="signals, no diffing" />
       <Button y={30} label="Tap to count" onTap={() => setCount(count() + 1)} />
       <text text={`count: ${count()}`} style={body(16, Front.caper)} x={200} y={42} />
@@ -156,11 +171,11 @@ function SignalsSection() {
 }
 
 /** (b) Insert / remove with `<For>`, and enter / exit with `AnimatedShow` (toggled from the panel). */
-function ListSection(props: { x: number; showSecret: Accessor<boolean> }) {
+function ListSection(props: { x: number; y: number; showSecret: Accessor<boolean> }) {
   const [items, setItems] = createSignal(['capers', 'olives', 'lemons']);
 
   return (
-    <container x={props.x}>
+    <container x={props.x} y={props.y}>
       <SectionLabel text="<For>, insert and remove" />
       <container y={30}>
         <For each={items().slice(-5)}>
@@ -198,11 +213,11 @@ function ListSection(props: { x: number; showSecret: Accessor<boolean> }) {
 }
 
 /** (c) + (d) An imperative game object and a nested `compose()` widget. */
-function GameObjectSection(props: { x: number }) {
+function GameObjectSection(props: { x: number; y: number }) {
   let bar: HealthBar | undefined;
 
   return (
-    <container x={props.x}>
+    <container x={props.x} y={props.y}>
       <SectionLabel text="an existing display class" />
       <text text="imperative update(), mounted by JSX" style={body(14, Front.sage)} y={24} />
       <Orbiter$ x={60} y={120} />
@@ -224,17 +239,26 @@ function GameObjectSection(props: { x: number }) {
  */
 function StressSection(props: {
   y: number;
+  /** The card's width: the view's, or the narrow column's. */
+  width: number;
+  narrow: boolean;
   time: () => number;
   dots: Accessor<number>;
   app: ReturnType<typeof Application.getInstance>;
 }) {
   const [fps, setFps] = createSignal(0);
   const dots = createMemo(() => range(props.dots()));
+  // As many columns as the card has room for: 96 on the wide view.
+  const cols = createMemo(() =>
+    props.narrow ? Math.floor((props.width - HERO_PAD * 2) / STRESS_STEP_X) + 1 : STRESS_COLS,
+  );
+  const rows = createMemo(() => Math.ceil(props.dots() / cols()));
+  // A narrow card grows to hold every row; the wide one keeps its height.
+  const height = createMemo(() =>
+    props.narrow ? Math.max(HERO_H, FIELD_TOP + rows() * STRESS_STEP_Y + HERO_PAD) : HERO_H,
+  );
   // The field sits in the middle of the space under the header, one row or twenty.
-  const fieldY = createMemo(() => {
-    const rows = Math.ceil(props.dots() / STRESS_COLS);
-    return FIELD_TOP + Math.max(0, (FIELD_H - rows * STRESS_STEP_Y) / 2);
-  });
+  const fieldY = createMemo(() => FIELD_TOP + Math.max(0, (height() - FIELD_TOP - HERO_PAD - rows() * STRESS_STEP_Y) / 2));
 
   let sinceSample = 0;
   useTick((ticker) => {
@@ -246,8 +270,16 @@ function StressSection(props: {
 
   return (
     <container y={props.y}>
-      <graphics draw={(g: Graphics) => g.roundRect(0, 0, VIEW_SIZE.width, HERO_H, 10).fill({ color: Front.deepBrine })} />
-      <SectionLabel x={HERO_PAD} y={HERO_PAD} text="stress, one binding per dot, per frame" />
+      <graphics draw={(g: Graphics) => g.clear().roundRect(0, 0, props.width, height(), 10).fill({ color: Front.deepBrine })} />
+      {/* Narrow: a transparent block keeps 16px under the card inside the scene's scroll range. */}
+      <graphics
+        draw={(g: Graphics) => (props.narrow ? g.clear().rect(0, height(), 1, 16).fill({ color: 0, alpha: 0 }) : g.clear())}
+      />
+      <SectionLabel
+        x={HERO_PAD}
+        y={HERO_PAD}
+        text={props.narrow ? 'one binding per dot' : 'stress, one binding per dot, per frame'}
+      />
       <text
         text={`${props.dots()} dots`}
         style={{ fontFamily: FONT_DISPLAY, fontSize: 48, fill: Front.label }}
@@ -259,17 +291,17 @@ function StressSection(props: {
         visible={fps() >= FPS_SHOWN}
         style={{ fontFamily: FONT_CODE, fontSize: 16, fill: Front.caper }}
         anchor={{ x: 1, y: 0 }}
-        x={VIEW_SIZE.width - HERO_PAD}
+        x={props.width - HERO_PAD}
         y={HERO_PAD - 2}
       />
 
-      <container x={(VIEW_SIZE.width - (STRESS_COLS - 1) * STRESS_STEP_X) / 2} y={fieldY()}>
+      <container x={(props.width - (cols() - 1) * STRESS_STEP_X) / 2} y={fieldY()}>
         <For each={dots()}>
           {(i) => (
             <graphics
               draw={STRESS_DOT}
-              x={(i % STRESS_COLS) * STRESS_STEP_X}
-              y={Math.floor(i / STRESS_COLS) * STRESS_STEP_Y + Math.sin(props.time() * 2 + i * 0.7) * 5}
+              x={(i % cols()) * STRESS_STEP_X}
+              y={Math.floor(i / cols()) * STRESS_STEP_Y + Math.sin(props.time() * 2 + i * 0.7) * 5}
             />
           )}
         </For>

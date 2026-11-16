@@ -25,6 +25,11 @@ const BOARD_W = PILL_W * 2 + COL_GAP;
 const MARGIN = 48;
 /** `.stage-label`: 16px in from the stage corner, 9 / 12 padding, radius 4, JetBrains Mono 12. */
 const LABEL_INSET = 16;
+/** Below this stage width (phone) the pills go two across and the headings and copy drop out. */
+const NARROW = 600;
+/** Narrow: the block's top, clear of the stage label. */
+const NARROW_TOP = 60;
+const NARROW_GAP = 10;
 
 const fmt = (v: number) => v.toFixed(2);
 const num = (v: number) => Number(v.toFixed(2));
@@ -47,6 +52,8 @@ export default class AudioScene extends DemoScene {
   private stageLabel: Container;
   private stageLabelBg: Graphics;
   private stageLabelText: Text;
+  /** Pill width: PILL_W, or half the stage on a narrow one. */
+  private pillW = PILL_W;
 
   protected demo() {
     return defineDemo({
@@ -182,16 +189,45 @@ export default class AudioScene extends DemoScene {
 
   protected resizeStage({ width, height }: Size) {
     if (!this.block) return;
-    const margin = Math.min(MARGIN, width * 0.06);
+    const narrow = width < NARROW;
+    const margin = narrow ? 16 : Math.min(MARGIN, width * 0.06);
     const inner = width - margin * 2;
+    Object.assign(this.headline.style, narrow ? { fontSize: 36, lineHeight: 38 } : { fontSize: 72, lineHeight: 76 });
     this.headline.scale.set(1);
     this.headline.scale.set(Math.min(1, inner / this.headline.width));
+    this.sub.visible = !narrow;
     this.sub.style.wordWrapWidth = Math.min(560, inner);
     this.sub.position.set(2, this.headline.height + 16);
-    this.board.scale.set(Math.min(1, inner / BOARD_W));
-    this.board.position.set(0, this.sub.y + this.sub.height + 36);
-    this.block.position.set(-width / 2 + margin, -this.block.height / 2);
+    this.placeButtons(narrow ? Math.floor((inner - NARROW_GAP) / 2) : PILL_W);
+    this.board.scale.set(narrow ? 1 : Math.min(1, inner / BOARD_W));
+    this.board.position.set(0, narrow ? this.headline.height + 20 : this.sub.y + this.sub.height + 36);
+    const y = -this.block.height / 2;
+    this.block.position.set(-width / 2 + margin, narrow ? Math.max(-height / 2 + NARROW_TOP, y) : y);
     this.stageLabel.position.set(-width / 2 + LABEL_INSET, -height / 2 + LABEL_INSET);
+  }
+
+  /** Wide: two columns under their headings. Narrow: every pill two across, music then Click, no headings. */
+  private placeButtons(pillW: number) {
+    const narrow = pillW !== PILL_W;
+    const [musicHead, ...music] = this.musicButtons.children;
+    const [sfxHead, ...sfx] = this.sfxButtons.children;
+    musicHead.visible = sfxHead.visible = !narrow;
+    this.sfxButtons.x = narrow ? 0 : PILL_W + COL_GAP;
+    if (pillW !== this.pillW) {
+      this.pillW = pillW;
+      const playing = [...this.playing.values()];
+      for (const btn of [...music, ...sfx] as Button[]) {
+        this.setPlaying(btn, playing.includes(btn.label));
+      }
+    }
+    [...music, ...sfx].forEach((btn, i) => {
+      if (narrow) {
+        btn.position.set((i % 2) * (pillW + NARROW_GAP), Math.floor(i / 2) * (PILL_H + NARROW_GAP));
+      } else {
+        const row = i < music.length ? i : i - music.length;
+        btn.position.set(0, HEAD_H + row * (PILL_H + ROW_GAP));
+      }
+    });
   }
 
   /** The stage label names the tracks that are playing. */
@@ -246,9 +282,9 @@ export default class AudioScene extends DemoScene {
   /** Caper filled with Ink type while a track plays; outline with Label type when it stops. */
   private setPlaying(button: Button, playing: boolean) {
     const kind = playing ? 'chipActive' : 'outline';
-    button.setTexture('hover', pillTexture(button, kind, PILL_W, PILL_H, 'hover'));
-    button.setTexture('active', pillTexture(button, kind, PILL_W, PILL_H, 'hover'));
-    button.setTexture('default', pillTexture(button, kind, PILL_W, PILL_H));
+    button.setTexture('hover', pillTexture(button, kind, this.pillW, PILL_H, 'hover'));
+    button.setTexture('active', pillTexture(button, kind, this.pillW, PILL_H, 'hover'));
+    button.setTexture('default', pillTexture(button, kind, this.pillW, PILL_H));
     if (button.textLabel) {
       button.textLabel.style.fill = playing ? Front.ink : Front.label;
     }

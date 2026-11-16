@@ -373,6 +373,9 @@ class Portal extends Sensor {
   }
 }
 
+/** Bare mode: the camera zooms so about this much of the world's height fills the canvas. */
+const BARE_VIEW_H = 330;
+
 export default class CrunchPhysicsScene extends DemoScene {
   private settings = {
     debug: false,
@@ -587,6 +590,11 @@ export default class CrunchPhysicsScene extends DemoScene {
     });
     this.countText.position.set(12, 9);
 
+    // Bare mode (the home thumbnail) has the whole canvas as its stage: zoom in so the bunny, a ring and the
+    // platforms fill the shot instead of open sky. About 330 world pixels tall, as the framed stage shows.
+    if (this.stageMode === 'bare') {
+      this.settings.zoom = Math.max(this.settings.zoom, Math.round((this.stageSize.height / BARE_VIEW_H) * 10) / 10);
+    }
     this._handleUseCameraChanged();
     this.resizeStage(this.stageSize);
   }

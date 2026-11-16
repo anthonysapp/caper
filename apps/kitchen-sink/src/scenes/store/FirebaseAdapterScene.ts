@@ -5,7 +5,7 @@ import Link from '@/ui/front/Link';
 import { FONT_BODY, FONT_CODE, FONT_DISPLAY } from '@/utils/Constants';
 import { type ActionDetail, type Container, defineScene, Input, type InputProps, type Size } from '@caperjs/core';
 import { collection as collectionRef, limit, onSnapshot, orderBy, where } from 'firebase/firestore';
-import type { Graphics, Text } from 'pixi.js';
+import { type Graphics, Rectangle, type Text } from 'pixi.js';
 
 export const scene = defineScene({
   id: 'firebase',
@@ -34,6 +34,16 @@ const GAP = 28;
 const MARGIN = 48;
 /** `.stage-label`: 16px in from the stage corner, 9 / 12 padding, radius 4, JetBrains Mono 12. */
 const LABEL_INSET = 16;
+/**
+ * Below this stage width (phone) the headline and copy drop out (the stage label keeps the status), the two
+ * fields sit side by side with no captions, and the board shows the top three in 44px rows.
+ */
+const NARROW = 600;
+const NARROW_TOP = 56;
+const NARROW_PAD = 12;
+const NARROW_FIELD_GAP = 10;
+const NARROW_ROW_H = 44;
+const NARROW_ROWS = 3;
 
 /** The UI Input demo's look: a Label pill with an Ink edge, Ink text, Caper selection. */
 const field: Partial<InputProps> = {
@@ -78,6 +88,10 @@ export default class FirebasePluginScene extends DemoScene {
   private stageLabel: Container;
   private stageLabelBg: Graphics;
   private stageLabelText: Text;
+  private formCaptions: Text[] = [];
+  private boardCaption: Text;
+  /** Card width: CARD_W, or the stage's inner width on a narrow stage. */
+  private cardW = CARD_W;
 
   protected demo() {
     return defineDemo({
@@ -148,7 +162,7 @@ export default class FirebasePluginScene extends DemoScene {
     // Top five: a second Label card.
     this.board = this.block.add.container();
     this.boardCard = this.board.add.graphics();
-    this.board.add.text({
+    this.boardCaption = this.board.add.text({
       text: 'TOP FIVE',
       x: CARD_PAD,
       y: CARD_PAD,
@@ -282,7 +296,8 @@ export default class FirebasePluginScene extends DemoScene {
     }
     this.setMessage('');
     this.scores.forEach((score, i) => {
-      const row = this.rows.add.container({ y: i * ROW_H });
+      if (this.narrow && i >= NARROW_ROWS) return;
+      const row = this.rows.add.container({ y: i * (this.narrow ? NARROW_ROW_H : ROW_H) });
       row.add.text({
         text: `${i + 1}. ${score.username}`,
         style: { fontFamily: FONT_BODY, fontWeight: '700', fontSize: 18, fill: Front.ink },
@@ -295,7 +310,11 @@ export default class FirebasePluginScene extends DemoScene {
       const remove = row.add.existing(
         new Link({ text: 'Delete', fontSize: 14, color: Front.ink, underline: true, ring: Front.ink }),
       );
-      remove.x = CARD_W - CARD_PAD * 2 - remove.linkWidth;
+      remove.x = this.cardW - (this.narrow ? NARROW_PAD : CARD_PAD) * 2 - remove.linkWidth;
+      if (this.narrow) {
+        // A 44px tall tap target around the link, centred on its line.
+        remove.hitArea = new Rectangle(-8, (remove.linkHeight - NARROW_ROW_H) / 2, remove.linkWidth + 16, NARROW_ROW_H);
+      }
       remove.onPress.connect(() => void this.deleteScore(score));
       this.deleteLinks.push(remove);
     });
@@ -336,27 +355,80 @@ export default class FirebasePluginScene extends DemoScene {
   }
 
   private formCaption(text: string, y: number) {
-    this.form.add.text({
+    this.formCaptions.push(this.form.add.text({
       text,
       x: CARD_PAD,
       y,
       style: { fontFamily: FONT_CODE, fontSize: 12, letterSpacing: 1.2, fill: Front.ink },
+    }));
+  }
+
+  private get narrow() {
+    return this.cardW !== CARD_W;
+  }
+
+  /** Wide: captioned fields stacked, the top five. Narrow: the fields side by side, the top three. */
+  private layoutCards() {
+    const narrow = this.narrow;
+    const w = this.cardW;
+    const pad = narrow ? NARROW_PAD : CARD_PAD;
+    this.formCaptions.forEach((caption) => (caption.visible = !narrow));
+    const fieldW = narrow ? (w - pad * 2 - NARROW_FIELD_GAP) / 2 : CARD_W - CARD_PAD * 2;
+    const fields: [Input, string, string][] = [
+      [this.usernameInput, 'Who played', 'Name'],
+      [this.scoreInput, 'How many points', 'Score'],
+    ];
+    fields.forEach(([input, wide, short], i) => {
+      input.placeholder.text = narrow ? short : wide;
+      input.options.minWidth = fieldW;
+      input.resetBg();
+      if (narrow) {
+        input.position.set(pad + i * (fieldW + NARROW_FIELD_GAP), pad);
+      } else {
+        input.position.set(CARD_PAD, CARD_PAD + 22 + i * (FIELD_H + 20 + 22));
+      }
     });
+    this.drawCard(this.formCard, narrow ? pad * 2 + FIELD_H : CARD_PAD * 2 + (22 + FIELD_H) * 2 + 20);
+    const top = pad + (narrow ? 22 : 28);
+    this.boardCaption.text = narrow ? 'TOP THREE' : 'TOP FIVE';
+    this.boardCaption.position.set(pad, pad);
+    this.boardMessage.position.set(pad, top);
+    this.boardMessage.style.wordWrapWidth = w - pad * 2;
+    this.rows.position.set(pad, top);
+    this.drawCard(this.boardCard, narrow ? top + NARROW_ROW_H * NARROW_ROWS + 4 : CARD_PAD * 2 + 28 + ROW_H * 5);
+    if (this.scores.length && this.status === 'online') {
+      this.showScores();
+    }
   }
 
   /** A Label card with a hard Deep brine shadow. */
   private drawCard(g: Graphics, height: number) {
     g.clear()
-      .roundRect(6, 6, CARD_W, height, 10)
+      .roundRect(6, 6, this.cardW, height, 10)
       .fill(Front.deepBrine)
-      .roundRect(0, 0, CARD_W, height, 10)
+      .roundRect(0, 0, this.cardW, height, 10)
       .fill(Front.label);
   }
 
   protected resizeStage({ width, height }: Size) {
     if (!this.block || !this.board) return;
-    const margin = Math.min(MARGIN, width * 0.06);
+    const narrow = width < NARROW;
+    const margin = narrow ? 16 : Math.min(MARGIN, width * 0.06);
     const inner = width - margin * 2;
+    const cardW = narrow ? Math.floor(inner - 6) : CARD_W;
+    if (cardW !== this.cardW) {
+      this.cardW = cardW;
+      this.layoutCards();
+    }
+    this.stageLabel.position.set(-width / 2 + LABEL_INSET, -height / 2 + LABEL_INSET);
+    this.headline.visible = this.sub.visible = !narrow;
+    if (narrow) {
+      this.block.scale.set(1);
+      this.form.position.set(0, 0);
+      this.board.position.set(0, this.formCard.height + 12);
+      this.block.position.set(-width / 2 + margin, -height / 2 + NARROW_TOP);
+      return;
+    }
     this.headline.scale.set(1);
     this.headline.scale.set(Math.min(1, inner / this.headline.width));
     this.sub.style.wordWrapWidth = Math.min(600, inner);
@@ -369,8 +441,8 @@ export default class FirebasePluginScene extends DemoScene {
     const scale = Math.min(1, inner / (side ? CARD_W * 2 + GAP + 6 : CARD_W + 6));
     this.block.scale.set(scale);
     this.block.position.set(-width / 2 + margin, -this.block.height / 2);
-    this.stageLabel.position.set(-width / 2 + LABEL_INSET, -height / 2 + LABEL_INSET);
   }
+
 
   public destroy() {
     this.unsubscribe?.();

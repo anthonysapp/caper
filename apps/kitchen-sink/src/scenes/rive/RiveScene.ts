@@ -47,6 +47,8 @@ const BOARD_W = LIST_W + GAP + CARD_W + SHADOW;
 const BOARD_H = CARD_H + SHADOW;
 /** `.stage-label`: 16px in from the stage corner. */
 const LABEL_INSET = 16;
+/** Below this stage width (phone) the board scales far down, so the card's captions (under 12px) hide. */
+const NARROW = 600;
 
 export default class RiveScene extends DemoScene {
   animation: RiveEntity;
@@ -59,6 +61,7 @@ export default class RiveScene extends DemoScene {
   private animLabel: Container;
   private animText: Text;
   private animBg: Graphics;
+  private cardCaptions: Text[] = [];
 
   protected demo() {
     return defineDemo({
@@ -119,7 +122,7 @@ export default class RiveScene extends DemoScene {
       .fill(Front.deepBrine)
       .roundRect(0, 0, CARD_W, CARD_H, 10)
       .fill(Front.label);
-    card.add.text({
+    const name = card.add.text({
       text: 'Marty',
       x: PAD + 4,
       y: PAD + MARTY + 20,
@@ -131,6 +134,7 @@ export default class RiveScene extends DemoScene {
       style: { fontFamily: FONT_CODE, fontSize: 12, letterSpacing: 1.2, fill: Front.ink },
     });
     file.x = CARD_W - PAD - 4 - file.width;
+    this.cardCaptions = [name, file];
     const martyContainer = card.add.container({ x: PAD, y: PAD });
 
     this._addReaction('love');
@@ -258,6 +262,7 @@ export default class RiveScene extends DemoScene {
     const s = Math.min(1, (width - LABEL_INSET * 2) / BOARD_W, (height - LABEL_INSET * 2) / BOARD_H);
     this.board.scale.set(s);
     this.board.position.set((-BOARD_W * s) / 2, (-BOARD_H * s) / 2);
+    this.cardCaptions.forEach((caption) => (caption.visible = width >= NARROW));
     this.animLabel.position.set(-width / 2 + LABEL_INSET, -height / 2 + LABEL_INSET);
   }
 }

@@ -18,6 +18,10 @@ export const scene = defineScene({
 const MARGIN = 48;
 /** `.stage-label`: 16px in from the stage corner, 9 / 12 padding, radius 4, JetBrains Mono 12. */
 const LABEL_INSET = 16;
+/** Below this stage width (phone) the type steps down and the block sits under the status label. */
+const NARROW = 600;
+/** Narrow: the block's top, clear of the status label. */
+const NARROW_TOP = 60;
 
 export default class PopupScene extends DemoScene {
   private block: Container;
@@ -145,14 +149,18 @@ export default class PopupScene extends DemoScene {
 
   protected resizeStage({ width, height }: Size) {
     if (!this.block) return;
-    const margin = Math.min(MARGIN, width * 0.06);
+    const narrow = width < NARROW;
+    const margin = narrow ? 16 : Math.min(MARGIN, width * 0.06);
     const inner = width - margin * 2;
-    const scale = Math.min(1, inner / this.headline.width);
-    this.headline.scale.set(scale);
+    Object.assign(this.headline.style, narrow ? { fontSize: 36, lineHeight: 38 } : { fontSize: 64, lineHeight: 66 });
+    Object.assign(this.sub.style, narrow ? { fontSize: 16, lineHeight: 22 } : { fontSize: 20, lineHeight: 28 });
+    this.headline.scale.set(1);
+    this.headline.scale.set(Math.min(1, inner / this.headline.width));
     this.sub.style.wordWrapWidth = Math.min(520, inner);
-    this.sub.position.set(2, this.headline.height + 24);
-    this.open.position.set(0, this.sub.y + this.sub.height + 32);
-    this.block.position.set(-width / 2 + margin, -this.block.height / 2);
+    this.sub.position.set(2, this.headline.height + (narrow ? 12 : 24));
+    this.open.position.set(0, this.sub.y + this.sub.height + (narrow ? 20 : 32));
+    const y = -this.block.height / 2;
+    this.block.position.set(-width / 2 + margin, narrow ? Math.max(-height / 2 + NARROW_TOP, y) : y);
     this.status.position.set(-width / 2 + LABEL_INSET, -height / 2 + LABEL_INSET);
   }
 

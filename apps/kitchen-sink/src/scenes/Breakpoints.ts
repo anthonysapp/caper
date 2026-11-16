@@ -27,6 +27,10 @@ const BOX = 56;
 const MARGIN = 48;
 /** `.stage-label`: 16px in from the stage corner, 9 / 12 padding, radius 4, JetBrains Mono 12. */
 const LABEL_INSET = 16;
+/** Below this stage width (phone) the type steps down, the ruler shows stops only, the block tucks under the label. */
+const NARROW = 600;
+/** Narrow: the block's top, clear of the stage label. */
+const NARROW_TOP = 56;
 
 /**
  * `app.breakpoints` reads the renderer size, which is the whole window, not this stage. So the demo
@@ -154,7 +158,7 @@ export default class BreakpointsScene extends DemoScene {
   /** The ladder as a ruler: one band per tier, the stacked line in Sage, the window width in Caper. */
   private drawRuler() {
     const { width } = this.stageSize;
-    const w = Math.min(640, width - Math.min(MARGIN, width * 0.06) * 2);
+    const w = Math.min(640, width - (width < NARROW ? 16 : Math.min(MARGIN, width * 0.06)) * 2);
     const x = (px: number) => Math.round((Math.min(px, RULER_MAX) / RULER_MAX) * w);
     const g = this.ruler.clear();
     TIERS.forEach((tier, i) => {
@@ -171,17 +175,24 @@ export default class BreakpointsScene extends DemoScene {
   protected resizeStage({ width, height }: Size) {
     if (!this.block) return;
     const bp = this.app.breakpoints;
-    const margin = Math.min(MARGIN, width * 0.06);
+    const narrow = width < NARROW;
+    const margin = narrow ? 16 : Math.min(MARGIN, width * 0.06);
+    Object.assign(this.headline.style, narrow ? { fontSize: 40, lineHeight: 44 } : { fontSize: 80, lineHeight: 84 });
+    Object.assign(this.readout.style, narrow ? { fontSize: 14, lineHeight: 18 } : { fontSize: 20, lineHeight: 28 });
+    TIERS.forEach((tier, i) => {
+      this.rulerLabels[i].text = narrow ? `${tier.stop}` : `${tier.name.toUpperCase()}\n${tier.stop}`;
+    });
     const stacked = bp.is('stacked') ? 'stacked' : 'not stacked';
     this.readout.text =
       `The window is ${bp.width} by ${bp.height}, ${bp.orientation}, ${stacked}. ` +
       'Breakpoints read the whole window, not this frame. Resize it to cross a tier.';
     this.readout.style.wordWrapWidth = Math.min(560, width - margin * 2);
-    this.readout.position.set(2, this.headline.height + 12);
-    this.ruler.position.set(0, this.readout.y + this.readout.height + 40);
+    this.readout.position.set(2, this.headline.height + (narrow ? 8 : 12));
+    this.ruler.position.set(0, this.readout.y + this.readout.height + (narrow ? 24 : 40));
     this.drawRuler();
-    this.boxRow.position.set(0, this.ruler.y + 80);
-    this.block.position.set(-width / 2 + margin, -this.block.height / 2);
+    this.boxRow.position.set(0, this.ruler.y + (narrow ? 52 : 80));
+    const y = -this.block.height / 2;
+    this.block.position.set(-width / 2 + margin, narrow ? Math.max(-height / 2 + NARROW_TOP, y) : y);
     this.stageLabel.position.set(-width / 2 + LABEL_INSET, -height / 2 + LABEL_INSET);
   }
 

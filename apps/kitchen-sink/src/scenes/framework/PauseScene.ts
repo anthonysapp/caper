@@ -30,6 +30,12 @@ const LOGO = 44;
 const MARGIN = 48;
 /** `.stage-label`: 16px in from the stage corner, 9 / 12 padding, radius 4, JetBrains Mono 12. */
 const LABEL_INSET = 16;
+/** Below this stage width (phone): smaller headline, no copy, slimmer lanes, the block under the label. */
+const NARROW = 600;
+const NARROW_TOP = 56;
+const NARROW_LANE_H = 44;
+/** Narrow: a lane plus the label above the next (10 gap, 18 label). */
+const NARROW_LANE_STEP = NARROW_LANE_H + 28;
 
 type PauseKey = 'pauseAudio' | 'pauseAnimations' | 'pauseTicker' | 'pauseTimers';
 
@@ -56,6 +62,8 @@ export default class PauseScene extends DemoScene {
   private stageLabelText: Text;
 
   private laneWidth = 600;
+  private laneH = LANE_H;
+  private laneStep = LANE_STEP;
   private gsapT = { t: 0 };
   private tween?: gsap.core.Tween;
   private tickerT = 0;
@@ -261,10 +269,10 @@ export default class PauseScene extends DemoScene {
 
   private placeLogos() {
     if (!this.gsapLogo || this.gsapLogo.destroyed) return;
-    const range = this.laneWidth - LANE_H;
-    const y0 = this.lanes.y + LANE_H / 2;
-    this.gsapLogo.position.set(LANE_H / 2 + this.gsapT.t * range, y0);
-    this.tickerLogo.position.set(LANE_H / 2 + this.tickerT * range, y0 + LANE_STEP);
+    const range = this.laneWidth - this.laneH;
+    const y0 = this.lanes.y + this.laneH / 2;
+    this.gsapLogo.position.set(this.laneH / 2 + this.gsapT.t * range, y0);
+    this.tickerLogo.position.set(this.laneH / 2 + this.tickerT * range, y0 + this.laneStep);
   }
 
   update() {
@@ -280,26 +288,42 @@ export default class PauseScene extends DemoScene {
 
   protected resizeStage({ width, height }: Size) {
     if (!this.block) return;
-    const margin = Math.min(MARGIN, width * 0.06);
+    const narrow = width < NARROW;
+    const margin = narrow ? 16 : Math.min(MARGIN, width * 0.06);
     const inner = width - margin * 2;
+    Object.assign(this.headline.style, narrow ? { fontSize: 32, lineHeight: 34 } : { fontSize: 72, lineHeight: 76 });
     this.headline.scale.set(1);
     this.headline.scale.set(Math.min(1, inner / this.headline.width));
     this.laneWidth = Math.min(640, inner);
+    this.laneH = narrow ? NARROW_LANE_H : LANE_H;
+    this.laneStep = narrow ? NARROW_LANE_STEP : LANE_STEP;
+    this.sub.visible = !narrow;
     this.sub.style.wordWrapWidth = Math.min(560, inner);
     this.sub.position.set(2, this.headline.height + 16);
 
-    const top = this.sub.y + this.sub.height + 36;
-    this.laneLabels.forEach((label, i) => label.position.set(0, top + i * LANE_STEP));
-    this.lanes.position.set(0, top + 22);
+    const top = narrow ? this.headline.height + 14 : this.sub.y + this.sub.height + 36;
+    this.laneLabels.forEach((label, i) => label.position.set(0, top + i * this.laneStep));
+    this.lanes.position.set(0, top + (narrow ? 18 : 22));
     this.lanes.clear();
     for (let i = 0; i < 2; i++) {
-      this.lanes.roundRect(0, i * LANE_STEP, this.laneWidth, LANE_H, 10).fill(Front.deepBrine);
+      this.lanes.roundRect(0, i * this.laneStep, this.laneWidth, this.laneH, 10).fill(Front.deepBrine);
+    }
+    for (const logo of [this.gsapLogo, this.tickerLogo]) {
+      logo.width = logo.height = narrow ? 36 : LOGO;
     }
     this.placeLogos();
-    this.readouts.position.set(0, this.lanes.y + LANE_STEP + LANE_H + 40);
-    this.block.position.set(-width / 2 + margin, -this.block.height / 2);
+    const [, stopwatch, countdownName, countdown] = this.readouts.children as Text[];
+    for (const value of [stopwatch, countdown]) {
+      value.style.fontSize = narrow ? 28 : 44;
+      value.y = narrow ? 18 : 22;
+    }
+    countdownName.x = countdown.x = narrow ? 160 : 260;
+    this.readouts.position.set(0, this.lanes.y + this.laneStep + this.laneH + (narrow ? 16 : 40));
+    const y = -this.block.height / 2;
+    this.block.position.set(-width / 2 + margin, narrow ? Math.max(-height / 2 + NARROW_TOP, y) : y);
     this.stageLabel.position.set(-width / 2 + LABEL_INSET, -height / 2 + LABEL_INSET);
   }
+
 
   destroy() {
     // Belt and braces: never leave the whole app paused.

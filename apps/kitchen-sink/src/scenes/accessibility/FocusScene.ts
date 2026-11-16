@@ -19,6 +19,10 @@ const GAP = 48;
 const MARGIN = 48;
 /** `.stage-label`: 16px in from the stage corner, 9 / 12 padding, radius 4, JetBrains Mono 12. */
 const LABEL_INSET = 16;
+/** Below this stage width (phone): smaller headline, no keyboard copy, a tighter row, the block under the label. */
+const NARROW = 600;
+const NARROW_TOP = 56;
+const NARROW_GAP = 16;
 /** The resting ring matches ExampleOutliner on an actor: focus area 130 square, 4 out, 3 wide, radius 10. */
 const RING_HALF = 65 + 4 + 1.5;
 
@@ -36,6 +40,7 @@ export default class FocusScene extends DemoScene {
   private button: Button;
   private tintIndex = 0;
   /** Drawn on the layer's first actor while keyboard focus is off, so the demo shows a ring at rest. */
+  private names: Text[] = [];
   private restRing: Graphics;
   private stageLabel: Container;
   private stageLabelBg: Graphics;
@@ -112,17 +117,16 @@ export default class FocusScene extends DemoScene {
       accessibleHint: 'A sprite button',
     });
     this.button.view.anchor.set(0.5);
-    this.actor1.x = 50 + 20;
-    this.actor2.x = this.actor1.x + 100 + GAP + 40;
-    this.button.x = this.actor2.x + 50 + GAP + 20 + this.button.width / 2;
-    for (const [i, actor] of [this.actor1, this.actor2].entries()) {
-      const name = this.row.add.text({
-        text: `Actor ${i + 1}`,
-        y: RING_HALF + 16,
-        style: { fontFamily: FONT_BODY, fontWeight: '700', fontSize: 16, fill: Front.label },
-      });
-      name.x = actor.x - name.width / 2;
+    for (const i of [1, 2]) {
+      this.names.push(
+        this.row.add.text({
+          text: `Actor ${i}`,
+          y: RING_HALF + 16,
+          style: { fontFamily: FONT_BODY, fontWeight: '700', fontSize: 16, fill: Front.label },
+        }),
+      );
     }
+    this.placeRow(GAP);
     this.restRing = this.row.add
       .graphics()
       .roundRect(-RING_HALF, -RING_HALF, RING_HALF * 2, RING_HALF * 2, 10)
@@ -187,16 +191,45 @@ export default class FocusScene extends DemoScene {
     }
   }
 
+  /** Actor 1, actor 2 and the button, `gap` apart, with the names under the actors. */
+  private placeRow(gap: number) {
+    this.actor1.x = 50 + 20;
+    this.actor2.x = this.actor1.x + 100 + gap + 40;
+    this.button.x = this.actor2.x + 50 + gap + 20 + this.button.width / 2;
+    [this.actor1, this.actor2].forEach((actor, i) => (this.names[i].x = actor.x - this.names[i].width / 2));
+    if (this.restRing) {
+      this.restRing.x = (this.app.focus.currentLayerId === 'two' ? this.actor2 : this.actor1).x;
+    }
+  }
+
   protected resizeStage({ width, height }: Size) {
     if (!this.block) return;
-    const margin = Math.min(MARGIN, width * 0.06);
+    const narrow = width < NARROW;
+    const margin = narrow ? 16 : Math.min(MARGIN, width * 0.06);
     const inner = width - margin * 2;
+    Object.assign(this.headline.style, narrow ? { fontSize: 32, lineHeight: 34 } : { fontSize: 72, lineHeight: 76 });
     this.headline.scale.set(1);
     this.headline.scale.set(Math.min(1, inner / this.headline.width));
+    this.sub.visible = !narrow;
     this.sub.style.wordWrapWidth = Math.min(560, inner);
     this.sub.position.set(2, this.headline.height + 16);
-    this.row.position.set(0, this.sub.y + this.sub.height + 64 + 50);
-    this.block.position.set(-width / 2 + margin, -this.block.height / 2);
+    this.names.forEach((name) => (name.style.fontSize = 16));
+    this.placeRow(narrow ? NARROW_GAP : GAP);
+    if (narrow) {
+      // Scale the row to the stage; the names grow back so they read at 12px or more.
+      this.row.scale.set(1);
+      const bounds = this.row.getLocalBounds();
+      const scale = Math.min(1, inner / bounds.maxX);
+      this.row.scale.set(scale);
+      this.names.forEach((name) => (name.style.fontSize = Math.max(16, Math.ceil(12 / scale))));
+      this.placeRow(NARROW_GAP);
+      this.row.position.set(0, this.headline.height + 16 - bounds.minY * scale);
+    } else {
+      this.row.scale.set(1);
+      this.row.position.set(0, this.sub.y + this.sub.height + 64 + 50);
+    }
+    const y = -this.block.height / 2;
+    this.block.position.set(-width / 2 + margin, narrow ? Math.max(-height / 2 + NARROW_TOP, y) : y);
     this.stageLabel.position.set(-width / 2 + LABEL_INSET, -height / 2 + LABEL_INSET);
   }
 }

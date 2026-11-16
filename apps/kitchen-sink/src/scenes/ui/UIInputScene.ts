@@ -2,7 +2,7 @@ import { defineDemo } from '@/shell/demo';
 import DemoScene from '@/shell/DemoScene';
 import { Front } from '@/theme';
 import { FONT_BODY, FONT_CODE } from '@/utils/Constants';
-import { type Container, defineScene, Input, type InputProps, type Size } from '@caperjs/core';
+import { type Container, defineScene, Input, type InputProps, type ScrollBox, type Size } from '@caperjs/core';
 import type { Graphics, Text } from 'pixi.js';
 
 export const scene = defineScene({
@@ -21,6 +21,14 @@ const ROW_GAP = 22;
 /** `.stage-label`: 16px in from the stage corner, 9 / 12 padding, radius 4, JetBrains Mono 12. */
 const LABEL_INSET = 16;
 const CARD_PAD = 32;
+/**
+ * Below this stage width (phone) the column is not scaled (its type would fall under 12px): the fields
+ * narrow to the stage and the card scrolls in a ScrollBox under the status label.
+ */
+const NARROW = 600;
+const NARROW_MARGIN = 16;
+const NARROW_PAD = 16;
+const NARROW_TOP = 56;
 
 /** On phones and touch screens the focused field is cloned big at the top, over a Deep brine backing. */
 const overlaySettings = {
@@ -51,6 +59,9 @@ export default class UIInputScene extends DemoScene {
   private status: Container;
   private statusBg: Graphics;
   private statusText: Text;
+  /** Narrow only: scrolls the card under the status label. */
+  private box?: ScrollBox;
+  private fieldW = FIELD_W;
 
   protected demo() {
     return defineDemo({
@@ -191,30 +202,61 @@ export default class UIInputScene extends DemoScene {
 
   protected resizeStage({ width, height }: Size) {
     if (!this.status) return;
+    const narrow = width < NARROW;
+    const pad = narrow ? NARROW_PAD : CARD_PAD;
+    const fieldW = narrow ? width - NARROW_MARGIN * 2 - 6 - pad * 2 : FIELD_W;
+    if (fieldW !== this.fieldW) {
+      this.fieldW = fieldW;
+      for (const field of this.fields) {
+        field.options.minWidth = fieldW;
+        field.resetBg();
+      }
+    }
     const caption = this.captions[0].height;
     const pitch = caption + CAPTION_GAP + FIELD_H + ROW_GAP;
     const total = pitch * this.fields.length - ROW_GAP + this.extra.reduce((a, b) => a + b, 0);
-    const x = -FIELD_W / 2;
-    let y = CARD_PAD;
+    const x = -fieldW / 2;
+    let y = pad;
     this.fields.forEach((field, i) => {
       this.captions[i].position.set(x, y);
       field.position.set(x, y + caption + CAPTION_GAP + this.extra[i]);
       y += pitch + this.extra[i];
     });
     // The form sits on a Label card with a hard Deep brine shadow.
-    const cardW = FIELD_W + CARD_PAD * 2;
-    const cardH = total + CARD_PAD * 2;
+    const cardW = fieldW + pad * 2;
+    const cardH = total + pad * 2;
     this.card
       .clear()
-      .roundRect(x - CARD_PAD + 6, 6, cardW, cardH, 10)
+      .roundRect(x - pad + 6, 6, cardW, cardH, 10)
       .fill(Front.deepBrine)
-      .roundRect(x - CARD_PAD, 0, cardW, cardH, 10)
+      .roundRect(x - pad, 0, cardW, cardH, 10)
       .fill(Front.label);
+    if (narrow) {
+      // A transparent block keeps NARROW_MARGIN under the card's shadow inside the scroll range.
+      this.card.rect(x - pad, cardH, 1, 6 + NARROW_MARGIN).fill({ color: 0, alpha: 0 });
+    }
+    this.status.position.set(-width / 2 + LABEL_INSET, -height / 2 + LABEL_INSET);
+    if (narrow) {
+      this.box ??= this.stage.addChildAt(this.make.scrollBox({ width, height }), this.stage.getChildIndex(this.form));
+      this.box.visible = true;
+      this.box.content.add.existing(this.form);
+      this.form.scale.set(1);
+      this.form.position.set(width / 2, 0);
+      this.box.position.set(-width / 2, -height / 2 + NARROW_TOP);
+      this.box.setSize(width, height - NARROW_TOP);
+      this.box.refresh();
+      return;
+    }
+    if (this.box?.visible) {
+      this.box.visible = false;
+      this.stage.addChildAt(this.form, this.stage.getChildIndex(this.box));
+      this.form.x = 0;
+    }
     const scale = Math.min(1, (width - 32) / (cardW + 6), (height - 96) / (cardH + 6));
     this.form.scale.set(scale);
     this.form.y = (-cardH / 2) * scale;
-    this.status.position.set(-width / 2 + LABEL_INSET, -height / 2 + LABEL_INSET);
   }
+
 
   public destroy() {
     // Blur first: Input.destroy leaves a focused field's touch overlay behind (KNOWN_BUGS.md); a blur removes it.

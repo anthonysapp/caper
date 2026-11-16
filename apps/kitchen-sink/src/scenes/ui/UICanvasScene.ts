@@ -3,7 +3,7 @@ import DemoScene from '@/shell/DemoScene';
 import { Front } from '@/theme';
 import { FONT_CODE } from '@/utils/Constants';
 import { type Container, defineScene, type Size, type UICanvas, type UICanvasEdge } from '@caperjs/core';
-import type { Graphics } from 'pixi.js';
+import type { Graphics, Text } from 'pixi.js';
 
 export const scene = defineScene({
   id: 'ui-canvas',
@@ -26,6 +26,9 @@ const REGIONS: UICanvasEdge[] = [
   'bottom right',
 ];
 
+/** Below this stage width (phone) two-word chips break onto two lines so the bottom row fits. */
+const NARROW = 600;
+
 /**
  * A UICanvas pinned to the stage rect (not the whole screen, which belongs to the shell), with a chip in
  * each of its nine regions. Size and padding shrink the canvas inside the stage so the regions visibly follow.
@@ -37,6 +40,9 @@ export default class UICanvasScene extends DemoScene {
   private percent = 100;
   private chip: Container;
   private chipAlign: UICanvasEdge = 'center';
+  /** Each chip with the region it sits in (the centre chip hops). */
+  private chips: { chip: Container; region: UICanvasEdge }[] = [];
+  private narrow = false;
 
   protected demo() {
     return defineDemo({
@@ -106,11 +112,13 @@ export default class UICanvasScene extends DemoScene {
       useSafeArea: false,
     });
     this.ui = ui;
+    this.narrow = this.stageSize.width < NARROW;
     for (const region of REGIONS) {
       const chip = this.makeChip(region === 'top' ? 'top center' : region === 'bottom' ? 'bottom center' : region);
       ui.addElement(chip, {
         align: region,
       });
+      this.chips.push({ chip, region });
       if (region === 'center') {
         this.chip = chip;
       }
@@ -120,18 +128,27 @@ export default class UICanvasScene extends DemoScene {
 
   /** A Label chip with the region's name in mono caps. */
   private makeChip(name: string) {
-    const chip = this.make.container();
-    const bg = chip.add.graphics();
-    const text = chip.add.text({
+    const chip = this.make.container({ label: name.toUpperCase() });
+    chip.add.graphics();
+    chip.add.text({
       text: name.toUpperCase(),
       x: 12,
       y: 9,
       style: { fontFamily: FONT_CODE, fontSize: 12, letterSpacing: 1.2, fill: Front.ink },
     });
-    bg.roundRect(0, 0, Math.ceil(text.width) + 24, Math.ceil(text.height) + 18, 4).fill(Front.label);
+    this.drawChip(chip, this.narrow);
     // UICanvas does not mark a plain Container as a leaf, so it would measure 0 x 0 (KNOWN_BUGS.md).
     chip.layout = { isLeaf: true };
     return chip;
+  }
+
+  /** One line on a wide stage; on a narrow one, "BOTTOM LEFT" becomes "BOTTOM" over "LEFT". */
+  private drawChip(chip: Container, narrow: boolean) {
+    const [bg, text] = chip.children as [Graphics, Text];
+    text.text = narrow ? chip.label.replace(' ', '\n') : chip.label;
+    bg.clear()
+      .roundRect(0, 0, Math.ceil(text.width) + 24, Math.ceil(text.height) + 18, 4)
+      .fill(Front.label);
   }
 
   /** Hop the centre chip to the next region: remove it, then add it again with another `align`. */
@@ -139,6 +156,7 @@ export default class UICanvasScene extends DemoScene {
     const next = REGIONS[(REGIONS.indexOf(this.chipAlign) + 1) % REGIONS.length];
     this.ui.removeElement(this.chip);
     this.ui.addElement(this.chip, { align: next });
+    this.chips.find(({ chip }) => chip === this.chip)!.region = next;
     this.chipAlign = next;
     this.panel?.code.setLiveLine(`ui.addElement(chip, { align: '${next}' });`);
   }
@@ -163,8 +181,23 @@ export default class UICanvasScene extends DemoScene {
     g.rect(-w / 2, -h / 2, w, h).stroke({ width: 2, color: Front.sage, alpha: 0.6, alignment: 1 });
   }
 
-  protected resizeStage(_size: Size) {
+  protected resizeStage({ width }: Size) {
     if (!this.ui) return;
+    const narrow = width < NARROW;
+    if (narrow !== this.narrow) {
+      this.narrow = narrow;
+      // The canvas keeps a chip's first measured size, so each chip is replaced with a new one.
+      for (const entry of this.chips) {
+        const old = entry.chip;
+        this.ui.removeElement(old);
+        entry.chip = this.makeChip(old.label);
+        this.ui.addElement(entry.chip, { align: entry.region });
+        if (old === this.chip) {
+          this.chip = entry.chip;
+        }
+        old.destroy({ children: true });
+      }
+    }
     this.fit();
   }
 }
