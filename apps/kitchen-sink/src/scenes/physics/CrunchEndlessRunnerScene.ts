@@ -15,7 +15,7 @@ import { Graphics, Rectangle, Ticker } from 'pixi.js';
 export const scene = defineScene({
   id: 'endless-runner',
   debug: {
-    group: 'Crunch Physics',
+    group: 'Physics',
     label: 'Endless Runner',
     order: 7,
   },

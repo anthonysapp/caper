@@ -12,7 +12,7 @@ import { ComposableScene, type Composes } from '@caperjs/solid';
 export const scene = defineScene({
   id: 'solid-jsx-prototype',
   debug: {
-    group: 'Framework',
+    group: 'UI',
     label: 'Solid JSX',
   },
 });

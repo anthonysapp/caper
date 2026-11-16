@@ -29,7 +29,7 @@ import { FederatedPointerEvent, Point, Pool, Rectangle } from 'pixi.js';
 export const scene = defineScene({
   id: 'crunch-physics',
   debug: {
-    group: 'Crunch Physics',
+    group: 'Physics',
     label: 'Level & Camera',
     order: 6,
   },

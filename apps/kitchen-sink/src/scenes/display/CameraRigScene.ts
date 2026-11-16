@@ -10,7 +10,7 @@ import type { Text } from 'pixi.js';
 
 export const scene = defineScene({
   id: 'camera-rig',
-  debug: { group: 'Display', label: 'Camera Rig' },
+  debug: { group: '3D', label: 'Camera Rig' },
   assets: { preload: { bundles: ['models'] } },
 });
 

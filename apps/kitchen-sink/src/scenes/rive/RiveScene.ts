@@ -6,8 +6,8 @@ import { FederatedEvent } from 'pixi.js';
 export const scene = defineScene({
   id: 'rive',
   debug: {
-    group: 'Rive',
-    label: 'Rive (Various)',
+    group: 'Display',
+    label: 'Rive',
   },
   assets: {
     preload: {

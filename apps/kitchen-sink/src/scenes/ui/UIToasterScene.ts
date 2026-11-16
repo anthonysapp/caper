@@ -16,7 +16,7 @@ export const scene = defineScene({
   id: 'ui-toaster',
   debug: {
     group: 'UI',
-    label: 'UI Toaster',
+    label: 'Toaster',
     order: 5,
   },
 });

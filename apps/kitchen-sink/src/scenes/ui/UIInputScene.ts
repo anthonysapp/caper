@@ -6,7 +6,7 @@ export const scene = defineScene({
   id: 'ui-input',
   debug: {
     group: 'UI',
-    label: 'UI Input',
+    label: 'Input',
     order: 6,
   },
 });

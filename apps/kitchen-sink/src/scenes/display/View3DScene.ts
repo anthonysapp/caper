@@ -9,7 +9,7 @@ import type { Graphics, Text } from 'pixi.js';
 export const scene = defineScene({
   id: 'view-3d',
   debug: {
-    group: 'Display',
+    group: '3D',
     label: 'View 3D',
   },
   assets: {

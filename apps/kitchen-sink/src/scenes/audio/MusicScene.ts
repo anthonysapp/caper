@@ -7,7 +7,7 @@ export const scene = defineScene({
   id: 'music',
   debug: {
     group: 'Audio',
-    label: 'Music - Mute toggling',
+    label: 'Mute Toggling',
   },
 });
 
