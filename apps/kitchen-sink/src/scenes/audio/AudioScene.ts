@@ -1,6 +1,6 @@
 import { ActionDetail, Button, ButtonAction, ButtonConfig, FlexContainer, defineScene } from '@caperjs/core';
 
-import BaseScene from '@/scenes/BaseScene';
+import BaseScene from '@/shell/DemoScene';
 import { FONT_BODY } from '@/utils/Constants';
 
 export const scene = defineScene({

@@ -1,4 +1,4 @@
-import BaseScene from '@/scenes/BaseScene';
+import BaseScene from '@/shell/DemoScene';
 import { FONT_BODY } from '@/utils/Constants';
 import { AnimatedSprite, capitalize, FlexContainer, defineScene } from '@caperjs/core';
 

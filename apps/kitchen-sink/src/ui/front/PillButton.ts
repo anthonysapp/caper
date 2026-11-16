@@ -37,6 +37,8 @@ export const PillButton = {
     });
     button.addLabel(text);
     button.accessibleTitle = label;
+    // The hover texture is the focus ring; the app outliner skips it (src/ui/ExampleOutliner.ts).
+    Object.assign(button, { ownFocusRing: true });
     // Pill textures are never under 44px high, so the sprite bounds are the tap target.
     button.hitArea = new Rectangle(0, 0, width, height);
     return button;

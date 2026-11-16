@@ -23,6 +23,8 @@ const _Base = Focusable(Interactive(Container));
 
 /** A text link with a 44px-high hit area ("Docs", "GitHub ↗", "View source ↗", "Show all N lines"). */
 export default class Link extends _Base {
+  /** Draws its own focus ring; the app outliner skips it (src/ui/ExampleOutliner.ts). */
+  readonly ownFocusRing = true;
   onPress = new Signal<() => void>();
   linkWidth = 0;
   readonly linkHeight = HEIGHT;

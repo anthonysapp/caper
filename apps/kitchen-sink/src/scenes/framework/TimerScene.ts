@@ -1,4 +1,4 @@
-import BaseScene from '@/scenes/BaseScene';
+import BaseScene from '@/shell/DemoScene';
 import { FONT_BODY } from '@/utils/Constants';
 import { FlexContainer, formatTime, type SceneAssets, Timer, UICanvas, wait, defineScene } from '@caperjs/core';
 import { Text } from 'pixi.js';

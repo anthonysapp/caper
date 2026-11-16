@@ -1,4 +1,4 @@
-import BaseScene from '@/scenes/BaseScene';
+import BaseScene from '@/shell/DemoScene';
 import { SpineAnimation, defineScene } from '@caperjs/core';
 
 export const scene = defineScene({

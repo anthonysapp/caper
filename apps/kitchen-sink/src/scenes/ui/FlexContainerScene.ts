@@ -2,7 +2,7 @@ import { FONT_BODY } from '@/utils/Constants';
 import { AlignItems, clamp, FlexContainer, FlexDirection, FlexWrap, JustifyContent, defineScene } from '@caperjs/core';
 import { TextStyleOptions } from 'pixi.js';
 
-import BaseScene from '@/scenes/BaseScene';
+import BaseScene from '@/shell/DemoScene';
 import { GUIController } from 'dat.gui';
 
 export const scene = defineScene({

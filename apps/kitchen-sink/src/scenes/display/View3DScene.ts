@@ -1,5 +1,5 @@
 import type Robot from '@/entities/Robot';
-import BaseScene from '@/scenes/BaseScene';
+import BaseScene from '@/shell/DemoScene';
 import { CaperColors } from '@/theme';
 import { FONT_BODY, FONT_DISPLAY } from '@/utils/Constants';
 import { defineScene, type Container, type UICanvas } from '@caperjs/core';

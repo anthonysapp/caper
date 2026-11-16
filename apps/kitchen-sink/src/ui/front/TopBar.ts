@@ -22,6 +22,8 @@ const _Hit = Focusable(Interactive(Container));
 
 /** A focusable region (the wordmark, the phone search icon) with a 44px-high hit area. */
 class HitRegion extends _Hit {
+  /** Draws its own focus ring; the app outliner skips it (src/ui/ExampleOutliner.ts). */
+  readonly ownFocusRing = true;
   onPress = new Signal<() => void>();
   private ring: Graphics;
 

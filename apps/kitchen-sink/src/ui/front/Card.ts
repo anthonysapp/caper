@@ -98,6 +98,8 @@ const _Base = Focusable(Interactive(Container));
  * hit target; Enter / Space (via the focus manager) and taps emit `onSelect`.
  */
 export default class Card extends _Base {
+  /** Draws its own focus ring; the app outliner skips it (src/ui/ExampleOutliner.ts). */
+  readonly ownFocusRing = true;
   onSelect = new Signal<(entry: CatalogEntry) => void>();
   readonly entry: CatalogEntry;
   readonly cardWidth: number;
@@ -146,17 +148,6 @@ export default class Card extends _Base {
     );
     this.cardHeight = thumbHeight + copyHeight;
 
-    this.ring = this.add.graphics();
-    this.ring
-      .roundRect(
-        -RING_OFFSET - RING / 2,
-        -RING_OFFSET - RING / 2,
-        width + (RING_OFFSET + RING / 2) * 2,
-        this.cardHeight + (RING_OFFSET + RING / 2) * 2,
-        RADIUS + RING_OFFSET,
-      )
-      .stroke({ width: RING, color: Front.caper });
-    this.ring.visible = false;
     this.bg = this.add.sprite({ asset: cardTexture(this, width, this.cardHeight) });
 
     // Thumb: all four corners rounded, the copy block covers the bottom two.
@@ -182,6 +173,19 @@ export default class Card extends _Base {
     if (entry.experimental) {
       this.add.existing(new Tag({ compact: spec.tag.compact })).position.set(spec.tag.x, spec.tag.y);
     }
+
+    // Last, so the ring closes over the offset shadow block on all four sides.
+    this.ring = this.add.graphics();
+    this.ring
+      .roundRect(
+        -RING_OFFSET - RING / 2,
+        -RING_OFFSET - RING / 2,
+        width + (RING_OFFSET + RING / 2) * 2,
+        this.cardHeight + (RING_OFFSET + RING / 2) * 2,
+        RADIUS + RING_OFFSET,
+      )
+      .stroke({ width: RING, color: Front.caper });
+    this.ring.visible = false;
 
     this.hitArea = new Rectangle(0, 0, width, this.cardHeight);
     this.on('pointerover', () => (this.highlighted = true));

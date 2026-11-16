@@ -1,4 +1,4 @@
-import BaseScene from '@/scenes/BaseScene';
+import BaseScene from '@/shell/DemoScene';
 import { CaperColors } from '@/theme';
 import CaperPanel from '@/ui/CaperPanel';
 import { FONT_BODY } from '@/utils/Constants';

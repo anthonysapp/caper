@@ -48,6 +48,7 @@ export default class CodeBlock extends Container {
       cursor: 'pointer',
     });
     this.copyButton.accessibleTitle = 'Copy code';
+    Object.assign(this.copyButton, { ownFocusRing: true });
     this.add.existing(this.copyButton);
     this.copyButton.onClick.connect(() => void this.copy());
 

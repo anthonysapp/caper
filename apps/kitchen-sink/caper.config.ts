@@ -8,6 +8,7 @@ if (!hasRollbarToken) {
 }
 import EN from '@/locales/en';
 import { Transition } from '@/scenes/Transition';
+import { Front } from '@/theme';
 import { ExampleOutliner } from '@/ui/ExampleOutliner';
 import { FONT_BODY } from '@/utils/Constants';
 import { CustomEases } from '@/utils/Easing';
@@ -19,6 +20,7 @@ import {
   defineContexts,
   defineControls,
   defineData,
+  type KeyboardKey,
 } from '@caperjs/core';
 
 /** Default template */
@@ -37,8 +39,10 @@ export const actions = defineActions(contexts, {
   // keyboard up actions
   toggle_pause: { context: '*' },
   close: { context: ['menu', 'popup'] },
-  back: { context: ['menu'] },
-  next: { context: ['menu'] },
+  // shell navigation: Escape goes home, [ and ] walk the catalog (src/shell/DemoScene.ts)
+  back: { context: ['default', 'game'] },
+  previous: { context: ['default', 'game'] },
+  next: { context: ['default', 'game'] },
   select: { context: ['menu', 'default'] },
   show_popup: { context: '*' },
   // firebase
@@ -81,6 +85,10 @@ export const controls = defineControls(actions, buttons, {
       stop_move_left: ['ArrowLeft', 'A'],
       stop_move_right: ['ArrowRight', 'D'],
       select: ['Enter', 'Space'],
+      back: 'Escape',
+      // KeyboardKey has no '[' or ']' (its 'BracketLeft' / 'BracketRight' never match event.key); see KNOWN_BUGS.md.
+      previous: '[' as KeyboardKey,
+      next: ']' as KeyboardKey,
     },
   },
   touch: {
@@ -125,13 +133,14 @@ export default defineConfig({
   defaultSceneLoadMethod: 'transitionExitEnter',
   useSpine: true,
   useLayout: true,
-  showSceneDebugMenu: true,
+  showSceneDebugMenu: false,
+  useHash: true,
   useVoiceover: true,
   defaultScene: 'start',
   defaultTextStyle: {
     fontFamily: FONT_BODY,
     fontSize: 24,
-    fill: 0xffffff,
+    fill: Front.label,
   },
   sceneGroupOrder: ['Start', 'Framework', 'Display', 'Audio', 'UI', 'Accessibility', 'Crunch Physics', 'Rive', 'Store'],
   gsap: {
@@ -220,8 +229,8 @@ export default defineConfig({
   autoDensity: false,
   resizeToContainer: true,
   resizer: {
-    minWidth: 500,
-    minHeight: 768,
+    minWidth: 360,
+    minHeight: 560,
     letterbox: false,
     center: false,
   },

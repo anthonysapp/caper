@@ -22,6 +22,8 @@ const _Base = Focusable(Interactive(Container));
  * is the tap target; Space / Enter toggle it while focused.
  */
 export default class Toggle extends _Base {
+  /** Draws its own focus ring; the app outliner skips it (src/ui/ExampleOutliner.ts). */
+  readonly ownFocusRing = true;
   onChange = new Signal<(value: boolean) => void>();
   readonly toggleWidth: number;
   readonly toggleHeight = HEIGHT;

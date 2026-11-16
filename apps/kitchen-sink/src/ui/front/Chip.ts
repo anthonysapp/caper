@@ -21,6 +21,8 @@ const _Base = Focusable(Interactive(Container));
  * Pressing emits `onPress`; the owner decides which chip is active (they act as radio buttons).
  */
 export class Chip extends _Base {
+  /** Draws its own focus ring; the app outliner skips it (src/ui/ExampleOutliner.ts). */
+  readonly ownFocusRing = true;
   onPress = new Signal<(chip: Chip) => void>();
   readonly label: string;
   readonly chipWidth: number;

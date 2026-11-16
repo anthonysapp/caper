@@ -1,7 +1,7 @@
 import { FONT_BODY } from '@/utils/Constants';
 import { Button, FlexContainer, PopupConfig, PopupId, defineScene } from '@caperjs/core';
 
-import BaseScene from '@/scenes/BaseScene';
+import BaseScene from '@/shell/DemoScene';
 
 export const scene = defineScene({
   id: 'ui-popup',

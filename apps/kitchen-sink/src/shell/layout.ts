@@ -82,3 +82,92 @@ export function wrapCards(cards: CardRow, heights: number[]) {
   }
   return { positions, height: Math.max(0, y - cards.gap) };
 }
+
+export interface Rect {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+export interface DemoLayout {
+  mode: LayoutMode;
+  width: number;
+  height: number;
+  /** Top bar height (56 desktop, 60 phone). */
+  barHeight: number;
+  /** Outer edge of the Label frame ring around the stage. */
+  frame: Rect;
+  /** Width of the Label frame ring (12 desktop, 8 phone). */
+  frameBorder: number;
+  /** The live stage: the hole in the matte (the frame minus its border). */
+  stage: Rect;
+  /** Desktop: the right-hand Label card. Phone: the scroll viewport under the stage block. */
+  panel: Rect;
+  /** Bottom nav strip (back, previous, next). */
+  strip: Rect;
+}
+
+/** D1-Demo `.demo-main` / `.demo-footer`: 12px above, 14px sides, 16px gap, 440 panel, 12 frame, 44 strip. */
+const DEMO = { top: 12, gutter: 14, gap: 16, panel: 440, frame: 12, strip: 44 };
+/** F-PhoneDemo `.phone-demo`: 12px above, 16px sides, a 250px stage block with an 8px frame. */
+const PHONE_DEMO = { top: 12, gutter: 16, gap: 14, stage: 250, maxStageShare: 0.45, frame: 8, strip: 44 };
+
+const inset = (r: Rect, by: number): Rect => ({
+  x: r.x + by,
+  y: r.y + by,
+  width: Math.max(0, r.width - by * 2),
+  height: Math.max(0, r.height - by * 2),
+});
+
+/**
+ * The demo frame: stage on the left and the panel on the right (desktop), or the stage block on
+ * top with the panel scrolling under it (phone). The nav strip runs along the bottom in both.
+ */
+export function layoutDemo(size: ViewSize): DemoLayout {
+  const mode = layoutMode(size);
+  const { width, height } = size;
+  if (mode === 'desktop') {
+    const barHeight = 56;
+    const top = barHeight + DEMO.top;
+    const strip = { x: 0, y: height - DEMO.strip, width, height: DEMO.strip };
+    const frame = {
+      x: DEMO.gutter,
+      y: top,
+      width: Math.max(0, width - DEMO.gutter * 2 - DEMO.gap - DEMO.panel),
+      height: Math.max(0, strip.y - top),
+    };
+    return {
+      mode,
+      width,
+      height,
+      barHeight,
+      frame,
+      frameBorder: DEMO.frame,
+      stage: inset(frame, DEMO.frame),
+      panel: { x: frame.x + frame.width + DEMO.gap, y: top, width: DEMO.panel, height: frame.height },
+      strip,
+    };
+  }
+  const barHeight = 60;
+  const top = barHeight + PHONE_DEMO.top;
+  const strip = { x: 0, y: height - PHONE_DEMO.strip, width, height: PHONE_DEMO.strip };
+  const frame = {
+    x: PHONE_DEMO.gutter,
+    y: top,
+    width: Math.max(0, width - PHONE_DEMO.gutter * 2),
+    height: Math.round(Math.min(PHONE_DEMO.stage, height * PHONE_DEMO.maxStageShare)),
+  };
+  const panelTop = frame.y + frame.height + PHONE_DEMO.gap;
+  return {
+    mode,
+    width,
+    height,
+    barHeight,
+    frame,
+    frameBorder: PHONE_DEMO.frame,
+    stage: inset(frame, PHONE_DEMO.frame),
+    panel: { x: frame.x, y: panelTop, width: frame.width, height: Math.max(0, strip.y - panelTop) },
+    strip,
+  };
+}

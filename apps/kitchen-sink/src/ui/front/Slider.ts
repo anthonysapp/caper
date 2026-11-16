@@ -25,6 +25,8 @@ const _Base = Focusable(Interactive(Container));
  * 18px Brine thumb with a 3px Caper edge. Drag on `globalpointermove`, arrow keys while focused.
  */
 export default class Slider extends _Base {
+  /** Draws its own focus ring; the app outliner skips it (src/ui/ExampleOutliner.ts). */
+  readonly ownFocusRing = true;
   onChange = new Signal<(value: number) => void>();
   readonly sliderWidth: number;
   readonly sliderHeight = HEIGHT;

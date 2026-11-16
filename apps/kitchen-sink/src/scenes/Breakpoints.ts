@@ -1,4 +1,4 @@
-import BaseScene from '@/scenes/BaseScene';
+import BaseScene from '@/shell/DemoScene';
 import { CaperColors } from '@/theme';
 import { FONT_BODY } from '@/utils/Constants';
 import { FlexContainer, UICanvas, defineScene } from '@caperjs/core';

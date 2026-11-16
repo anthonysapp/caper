@@ -1,4 +1,4 @@
-import BaseScene from '@/scenes/BaseScene';
+import BaseScene from '@/shell/DemoScene';
 import { Button, FlexContainer, defineScene } from '@caperjs/core';
 import { type Text } from 'pixi.js';
 

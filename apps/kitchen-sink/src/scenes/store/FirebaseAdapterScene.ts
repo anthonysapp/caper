@@ -2,7 +2,7 @@ import { ActionDetail, Button, FlexContainer, IFocusable, Input, Logger, defineS
 import { collection, DocumentData, limit, onSnapshot, orderBy, QuerySnapshot, where } from 'firebase/firestore';
 import { Container, Graphics, Text } from 'pixi.js';
 
-import BaseScene from '@/scenes/BaseScene';
+import BaseScene from '@/shell/DemoScene';
 import { gsap } from 'gsap';
 
 export const scene = defineScene({

@@ -1,4 +1,4 @@
-import BaseScene from '@/scenes/BaseScene';
+import BaseScene from '@/shell/DemoScene';
 import { RiveEntity } from '@caperjs/plugin-rive';
 import { FlexContainer, defineScene } from '@caperjs/core';
 import { FederatedEvent } from 'pixi.js';

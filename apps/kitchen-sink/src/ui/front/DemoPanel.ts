@@ -156,6 +156,12 @@ export default class DemoPanel extends Container {
     this.layoutPanel();
   }
 
+  /** Draw the Label card at least `height` tall (the demo frame fills its column on resize). */
+  setHeight(height: number | undefined) {
+    this.props.height = height;
+    this.layoutPanel();
+  }
+
   /** Everything focusable in the panel, in reading order, for the scene's focus layer. */
   get focusables(): IFocusable[] {
     return this._focusables;

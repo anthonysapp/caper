@@ -1,5 +1,5 @@
 import type { Actor } from '@/entities/Actor';
-import BaseScene from '@/scenes/BaseScene';
+import BaseScene from '@/shell/DemoScene';
 import { FONT_BODY } from '@/utils/Constants';
 import { Button, defineScene, FlexContainer, Logger, scaleToWidth } from '@caperjs/core';
 import { Text } from 'pixi.js';

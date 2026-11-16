@@ -1,4 +1,4 @@
-import BaseScene from '@/scenes/BaseScene';
+import BaseScene from '@/shell/DemoScene';
 import { bool, Container, defineScene, PointLike, Signal } from '@caperjs/core';
 import {
   Actor,

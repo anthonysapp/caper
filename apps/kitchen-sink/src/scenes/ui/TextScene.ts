@@ -1,6 +1,6 @@
 import { FONT_BODY, FONT_DISPLAY_BITMAP } from '@/utils/Constants';
 import { FlexContainer, Size, defineScene } from '@caperjs/core';
-import BaseScene from '../BaseScene';
+import BaseScene from '@/shell/DemoScene';
 
 export const scene = defineScene({
   id: 'text',
