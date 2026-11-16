@@ -1,7 +1,11 @@
-import { ActionDetail, Button, ButtonAction, ButtonConfig, FlexContainer, defineScene } from '@caperjs/core';
+import { ActionDetail, Button, ButtonAction, ButtonConfig, Container, defineScene, type Size } from '@caperjs/core';
 
-import BaseScene from '@/shell/DemoScene';
-import { FONT_BODY } from '@/utils/Constants';
+import { defineDemo } from '@/shell/demo';
+import DemoScene from '@/shell/DemoScene';
+import { Front } from '@/theme';
+import { pillTexture } from '@/ui/front/textures';
+import { FONT_BODY, FONT_CODE, FONT_DISPLAY } from '@/utils/Constants';
+import type { Graphics, Text } from 'pixi.js';
 
 export const scene = defineScene({
   id: 'music',
@@ -11,54 +15,85 @@ export const scene = defineScene({
   },
 });
 
-export default class AudioScene extends BaseScene {
-  protected readonly title = 'Music';
-  protected readonly subtitle = 'For testing music mute toggle.';
+/** Track pill: `.button` outline on Brine, Caper filled while the track plays. */
+const PILL_W = 240;
+const PILL_H = 48;
+const HEAD_H = 56;
+const BOARD_W = PILL_W;
+const BOARD_H = HEAD_H + PILL_H;
+/** `.stage-label`: 16px in from the stage corner. */
+const LABEL_INSET = 16;
+
+const num = (v: number) => Number(v.toFixed(2));
+
+export default class AudioScene extends DemoScene {
   protected config = {
     master: 0.5,
     music: 0.25,
     muted: false,
     musicMuted: false,
   };
-  protected buttonContainer: FlexContainer;
-  protected musicButtons: FlexContainer;
-  protected sfxButtons: FlexContainer;
+  protected board: Container;
+  protected musicButtons: Container;
+  private stateLabel: Container;
+  private stateText: Text;
+  private stateBg: Graphics;
 
-  constructor() {
-    super();
+  protected demo() {
+    return defineDemo({
+      controls: [
+        { type: 'toggle', label: 'Mute master', value: this.config.muted, onChange: this._handleMuteChanged },
+        { type: 'toggle', label: 'Mute music', value: this.config.musicMuted, onChange: this._handleMuteMusicChanged },
+        {
+          type: 'slider',
+          label: 'Master',
+          min: 0,
+          max: 2,
+          step: 0.05,
+          value: this.config.master,
+          format: (v) => v.toFixed(2),
+          onChange: this._handleMasterVolumeChanged,
+        },
+        {
+          type: 'slider',
+          label: 'Music',
+          min: 0,
+          max: 2,
+          step: 0.05,
+          value: this.config.music,
+          format: (v) => v.toFixed(2),
+          onChange: this._handleMusicVolumeChanged,
+        },
+      ],
+      code: [
+        'this.app.audio.play(',
+        "  action.data.id, 'music', {",
+        '    singleInstance: true,',
+        '    loop: true,',
+        '  });',
+        'this.app.audio.muted = value;',
+        'this.app.audio.music.muted = value;',
+      ].join('\n'),
+      liveLine: 'this.app.audio.music.muted = false;',
+      uses: ['app.audio.muted', 'app.audio.music.muted'],
+      source: 'apps/kitchen-sink/src/scenes/audio/MusicScene.ts',
+    });
   }
 
   public async initialize() {
     await super.initialize();
-    this.app.focus.addFocusLayer(this.id);
 
     this.app.audio.masterVolume = this.config.master;
     this.app.audio.muted = this.config.muted;
     this.app.audio.music.muted = this.config.musicMuted;
     this.app.audio.music.volume = this.config.music;
 
-    this.buttonContainer = this.add.flexContainer({
-      x: -this.app.size.width * 0.5,
-      gap: 50,
-      justifyContent: 'center',
-      flexWrap: 'wrap',
-      layout: { width: this.app.size.width * 0.5 },
-      label: 'Audio Buttons',
-    });
-
-    this.musicButtons = this.buttonContainer.add.flexContainer({
-      gap: 10,
-      flexDirection: 'column',
-      alignItems: 'center',
-      layout: { width: 270 },
-      label: 'Music Buttons',
-    });
+    this.board = this.stage.add.container({ label: 'Audio Buttons' });
+    this.musicButtons = this.board.add.container({ label: 'Music Buttons' });
 
     this.musicButtons.add.text({
-      text: 'MUSIC',
-      resolution: 2,
-      style: { fill: 0xffffff, fontFamily: FONT_BODY, fontSize: 36, fontWeight: 'bold', align: 'center' },
-      layout: { height: 70 },
+      text: 'Music',
+      style: { fontFamily: FONT_DISPLAY, fontSize: 32, fill: Front.label },
     });
 
     this.addButton(this.musicButtons, 'Beach', {
@@ -68,7 +103,17 @@ export default class AudioScene extends BaseScene {
       },
     });
 
+    // Stage label: what the two mute flags are right now.
+    this.stateLabel = this.stage.add.container();
+    this.stateBg = this.stateLabel.add.graphics();
+    this.stateText = this.stateLabel.add.text({
+      text: '',
+      style: { fontFamily: FONT_CODE, fontSize: 12, fill: Front.ink },
+    });
+    this.showState();
+
     this.addSignalConnection(this.app.actions('music').connect(this._handleMusic));
+    this.resizeStage(this.stageSize);
   }
 
   public async start() {}
@@ -78,75 +123,73 @@ export default class AudioScene extends BaseScene {
     this.app.audio.stopAll(true, 0.5, { ease: 'sine.in' });
   }
 
-  addButton(
-    container: FlexContainer,
-    label: string = 'Button',
-    config: Partial<ButtonConfig> = {},
-    callback?: () => void,
-  ) {
+  addButton(container: Container, label: string = 'Button', config: Partial<ButtonConfig> = {}) {
     const btn = container.add.button({
-      scale: 0.5,
       cursor: 'pointer',
       textures: {
-        default: this.app.audio.isPlaying((config?.actions?.click as ButtonAction)?.data?.id, 'music')
-          ? 'btn/red'
-          : 'btn/blue',
-        hover: 'btn/yellow',
-        disabled: 'btn/grey',
-        active: 'btn/red',
+        default: pillTexture(this, 'outline', PILL_W, PILL_H),
+        hover: pillTexture(this, 'outline', PILL_W, PILL_H, 'hover'),
+        active: pillTexture(this, 'outline', PILL_W, PILL_H, 'hover'),
       },
-      sheet: 'ui',
       accessibleTitle: label,
       accessibleHint: `Press me to play a sound`,
       ...config,
-      layout: { height: 70, width: 256 },
     });
 
     btn.addLabel({
       text: label,
-      anchor: 0.5,
-      resolution: 2,
-      style: { fill: 0xffffff, fontFamily: FONT_BODY, fontWeight: 'bold', fontSize: 48, align: 'center' },
+      style: { fill: Front.label, fontFamily: FONT_BODY, fontWeight: '700', fontSize: 16 },
     });
-
-    if (callback) {
-      this.addSignalConnection(btn.onClick.connect(callback));
-    }
-
+    // The hover texture is the focus ring; the app outliner skips it (src/ui/ExampleOutliner.ts).
+    Object.assign(btn, { ownFocusRing: true });
+    btn.y = HEAD_H;
     btn.label = label;
+    this.setPlaying(btn, this.app.audio.isPlaying((config?.actions?.click as ButtonAction)?.data?.id, 'music'));
     this.app.focus.add(btn, this.id, false);
     return btn;
   }
 
+  /** Caper filled with Ink type while the track plays; outline with Label type when it stops. */
+  private setPlaying(button: Button, playing: boolean) {
+    const kind = playing ? 'chipActive' : 'outline';
+    button.setTexture('hover', pillTexture(button, kind, PILL_W, PILL_H, 'hover'));
+    button.setTexture('active', pillTexture(button, kind, PILL_W, PILL_H, 'hover'));
+    button.setTexture('default', pillTexture(button, kind, PILL_W, PILL_H));
+    if (button.textLabel) {
+      button.textLabel.style.fill = playing ? Front.ink : Front.label;
+    }
+  }
+
+  private showState() {
+    const on = (muted: boolean) => (muted ? 'MUTED' : 'ON');
+    this.stateText.text = `MASTER: ${on(this.app.audio.muted)}   MUSIC: ${on(this.app.audio.music.muted)}`;
+    this.stateText.position.set(12, 9);
+    this.stateBg
+      .clear()
+      .roundRect(0, 0, Math.ceil(this.stateText.width) + 24, Math.ceil(this.stateText.height) + 18, 4)
+      .fill(Front.label);
+  }
+
   _handleMasterVolumeChanged(value: number) {
     this.app.audio.masterVolume = value;
+    this.panel?.code.setLiveLine(`this.app.audio.masterVolume = ${num(value)};`);
   }
 
   _handleMusicVolumeChanged(value: number) {
     this.app.audio.setChannelVolume('music', value);
-  }
-
-  _handleSFXVolumeChanged(value: number) {
-    this.app.audio.setChannelVolume('sfx', value);
-  }
-
-  _handleVOVolumeChanged(value: number) {
-    this.app.audio.setChannelVolume('voiceover', value);
+    this.panel?.code.setLiveLine(`this.app.audio.setChannelVolume('music', ${num(value)});`);
   }
 
   _handleMuteChanged(value: boolean) {
     this.app.audio.muted = value;
-  }
-
-  protected configureGUI() {
-    this.gui.add(this.config, 'master', 0, 5, 0.001).name('Master Volume').onChange(this._handleMasterVolumeChanged);
-    this.gui.add(this.config, 'music', 0, 5, 0.001).name('Music Volume').onChange(this._handleMusicVolumeChanged);
-    this.gui.add(this.config, 'muted').name('Mute Master').onChange(this._handleMuteChanged);
-    this.gui.add(this.config, 'musicMuted').name('Mute Music').onChange(this._handleMuteMusicChanged);
+    this.panel?.code.setLiveLine(`this.app.audio.muted = ${value};`);
+    this.showState();
   }
 
   private _handleMuteMusicChanged(value: boolean) {
     this.app.audio.music.muted = value;
+    this.panel?.code.setLiveLine(`this.app.audio.music.muted = ${value};`);
+    this.showState();
   }
 
   private _handleMusic(action: ActionDetail) {
@@ -155,17 +198,19 @@ export default class AudioScene extends BaseScene {
     if (this.app.audio.isPlaying(action.data.id, 'music')) {
       this.app.audio.stop(action.data.id, 'music');
       this.app.audio.play('click', 'sfx');
-      button.setTexture('default', 'btn/blue');
+      this.setPlaying(button, false);
       return;
     }
     this.app.audio.play(action.data.id, 'music', { singleInstance: true, loop: true });
 
-    button.setTexture('default', 'btn/red');
+    this.setPlaying(button, true);
   }
 
-  resize() {
-    super.resize();
-    this.buttonContainer.layoutWidth = this.app.size.width * 0.5;
-    this.buttonContainer.position.set(-this.app.size.width * 0.25, -this.buttonContainer.height * 0.5);
+  protected resizeStage({ width, height }: Size) {
+    if (!this.board) return;
+    const s = Math.min(1, (width - 32) / BOARD_W, (height - 32) / BOARD_H);
+    this.board.scale.set(s);
+    this.board.position.set((-BOARD_W * s) / 2, (-BOARD_H * s) / 2);
+    this.stateLabel.position.set(-width / 2 + LABEL_INSET, -height / 2 + LABEL_INSET);
   }
 }

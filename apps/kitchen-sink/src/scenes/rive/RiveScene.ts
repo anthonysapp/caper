@@ -1,7 +1,10 @@
-import BaseScene from '@/shell/DemoScene';
+import { defineDemo } from '@/shell/demo';
+import DemoScene from '@/shell/DemoScene';
+import { Front } from '@/theme';
+import { FONT_CODE } from '@/utils/Constants';
 import { RiveEntity } from '@caperjs/plugin-rive';
-import { FlexContainer, defineScene } from '@caperjs/core';
-import { FederatedEvent } from 'pixi.js';
+import { type Container, FlexContainer, defineScene, type Size } from '@caperjs/core';
+import type { FederatedEvent, Graphics, Text } from 'pixi.js';
 
 export const scene = defineScene({
   id: 'rive',
@@ -27,61 +30,80 @@ export const scene = defineScene({
   plugins: ['rive'],
 });
 
-export default class RiveScene extends BaseScene {
-  public title = 'Rive';
-  public subtitle = 'Rive animations';
+/** Reactions column (165 wide) + 20 gap + Marty (720 square). Scaled down to fit the stage. */
+const LIST_W = 165;
+const GAP = 20;
+const MARTY = 720;
+const BOARD_W = LIST_W + GAP + MARTY;
+const BOARD_H = MARTY;
+/** `.stage-label`: 16px in from the stage corner. */
+const LABEL_INSET = 16;
 
+export default class RiveScene extends DemoScene {
   animation: RiveEntity;
   currentArtboardIndex: number = 0;
   currentAnimationIndex: number = 0;
 
-  mainContainer: FlexContainer;
+  board: Container;
   reactionsList: FlexContainer;
   private _paused: boolean = false;
+  private animLabel: Container;
+  private animText: Text;
+  private animBg: Graphics;
+
+  protected demo() {
+    return defineDemo({
+      controls: [
+        {
+          type: 'buttons',
+          items: [
+            {
+              label: 'Next animation',
+              line: 'this.animation.playAnimation(name);',
+              onPress: () => this._changeAnimation(),
+            },
+          ],
+        },
+        { type: 'toggle', label: 'Paused', value: false, onChange: (on) => this.setPaused(on) },
+      ],
+      code: [
+        'this.animation = new RiveEntity({',
+        "  asset: 'marty',",
+        '  interactive: true,',
+        '  autoPlay: true,',
+        '});',
+        "reactionInstance.on('pointerover',",
+        '  this._handleHover);',
+        '_handleHover(e: FederatedEvent) {',
+        '  (e.target as RiveEntity)',
+        "    .playAnimation('Hover');",
+        '}',
+      ].join('\n'),
+      liveLine: 'this.animation.playAnimation(name);',
+      uses: ['@caperjs/plugin-rive', 'RiveEntity'],
+      source: 'apps/kitchen-sink/src/scenes/rive/RiveScene.ts',
+    });
+  }
 
   async initialize(): Promise<void> {
     await super.initialize();
 
     this.app.actionContext = 'default';
-    this.app.actions('toggle_pause').connect(() => {
-      this._paused = !this._paused;
-      if (this._paused) {
-        this.animation.pause();
-      } else {
-        this.animation.resume();
-      }
-    });
+    this.addSignalConnection(this.app.actions('toggle_pause').connect(() => this.setPaused(!this._paused)));
 
-    this.mainContainer = this.add.flexContainer({
-      gap: 20,
-      x: -this.app.size.width * 0.5,
-      y: -this.app.size.height * 0.5,
-      alignItems: 'center',
-      justifyContent: 'center',
-      bindToAppSize: true,
-      layout: { paddingTop: 110, paddingBottom: 30 },
-    });
+    this.board = this.stage.add.container({ label: 'Board' });
 
-    this.reactionsList = this.mainContainer.add.flexContainer({
+    this.reactionsList = this.board.add.flexContainer({
       layout: {
         flexDirection: 'column',
-        width: 165,
-        flexGrow: 0,
-        flexShrink: 0,
-        height: `100%`,
+        width: LIST_W,
+        height: BOARD_H,
         justifyContent: 'center',
       },
       label: 'Reactions List',
     });
 
-    const martyContainer = this.mainContainer.add.container({
-      layout: {
-        width: 720,
-        height: 720,
-        flexGrow: 0,
-        flexShrink: 0,
-      },
-    });
+    const martyContainer = this.board.add.container({ x: LIST_W + GAP });
 
     this._addReaction('love');
     this._addReaction('mindblown');
@@ -101,20 +123,21 @@ export default class RiveScene extends BaseScene {
 
     this.animation.label = 'Marty';
 
-    this.animation.layout = {
-      width: 720,
-      height: 720,
-      flexGrow: 0,
-      flexShrink: 0,
-    };
-
     this.animation.onReady.connect(this._handleReady);
     this.animation.onPlay.connect((animations) => {
-      console.log('play', animations);
+      this.setLabel(Array.isArray(animations) ? animations.join(', ') : animations);
     });
     martyContainer.add.existing(this.animation);
 
-    this.mainContainer.updateLayout();
+    // Stage label, names the animation Marty is playing.
+    this.animLabel = this.stage.add.container();
+    this.animBg = this.animLabel.add.graphics();
+    this.animText = this.animLabel.add.text({
+      text: '',
+      style: { fontFamily: FONT_CODE, fontSize: 12, fill: Front.ink },
+    });
+    this.setLabel('');
+    this.resizeStage(this.stageSize);
   }
 
   _addReaction(artboardName: string) {
@@ -147,16 +170,8 @@ export default class RiveScene extends BaseScene {
   }
 
   async _handleReady() {
-    // Logger.log({
-    //   artboards: this.animation.getAvailableArtboards(),
-    //   animations: this.animation.getAvailableAnimations(),
-    //   stateMachines: this.animation.getAvailableStateMachines(),
-    // });
     this.animation.off('click', this._changeAnimation);
-    // this.animation.off('click', this._changeAnimation);
-
     this.animation.on('click', this._changeAnimation);
-    // this.animation.on('click', this._changeArtboard);
   }
 
   _changeArtboard() {
@@ -170,12 +185,16 @@ export default class RiveScene extends BaseScene {
   }
 
   _changeAnimation() {
+    const names = this.animation.getAvailableAnimations();
+    if (!names.length) {
+      return;
+    }
     let anim = this.currentAnimationIndex + 1;
-    if (anim > this.animation.getAvailableAnimations().length - 1) {
+    if (anim > names.length - 1) {
       anim = 0;
     }
     this.currentAnimationIndex = anim;
-    const animationName = this.animation.getAvailableAnimations()[anim];
+    const animationName = names[anim];
     this.animation.playAnimation(animationName);
   }
 
@@ -187,9 +206,30 @@ export default class RiveScene extends BaseScene {
     (e.target as RiveEntity).playAnimation('No_hover');
   }
 
-  resize() {
-    super.resize();
-    this.mainContainer.position.set(-this.app.size.width * 0.5, -this.app.size.height * 0.5);
-    this.reactionsList.layoutHeight = '100%';
+  private setPaused(paused: boolean) {
+    this._paused = paused;
+    if (this._paused) {
+      this.animation.pause();
+    } else {
+      this.animation.resume();
+    }
+    this.panel?.code.setLiveLine(`this.animation.${paused ? 'pause' : 'resume'}();`);
+  }
+
+  private setLabel(name: string) {
+    this.animText.text = `ANIM: ${(name || 'default').toUpperCase()}`;
+    this.animText.position.set(12, 9);
+    this.animBg
+      .clear()
+      .roundRect(0, 0, Math.ceil(this.animText.width) + 24, Math.ceil(this.animText.height) + 18, 4)
+      .fill(Front.label);
+  }
+
+  protected resizeStage({ width, height }: Size) {
+    if (!this.board) return;
+    const s = Math.min(1, (width - LABEL_INSET * 2) / BOARD_W, (height - LABEL_INSET * 2) / BOARD_H);
+    this.board.scale.set(s);
+    this.board.position.set((-BOARD_W * s) / 2, (-BOARD_H * s) / 2);
+    this.animLabel.position.set(-width / 2 + LABEL_INSET, -height / 2 + LABEL_INSET);
   }
 }
