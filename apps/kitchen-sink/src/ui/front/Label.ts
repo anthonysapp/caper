@@ -72,6 +72,8 @@ const COMPACT = {
   padX: 5,
   gap: 4,
   seal: 74,
+  /** Garland stem stroke in the 180-unit garland box (full draws the svg's own 2). */
+  stem: 3.5,
   title: 43,
   caps: MIN_CAPS,
   tracking: 0.07,
@@ -82,7 +84,8 @@ const TILE = { w: 40, radius: 8, inset: 2 };
 const DEFAULT_WIDTH: Record<LabelSize, number> = { full: FULL.large.w, compact: COMPACT.w, tile: TILE.w };
 const ORDER: LabelSize[] = ['full', 'compact', 'tile'];
 
-let garland: GraphicsContext | undefined;
+/** Garland contexts by stem stroke width (2 is the svg as drawn). */
+const garlands = new Map<number, GraphicsContext>();
 
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 
@@ -185,7 +188,7 @@ export default class Label extends Container {
       node.position.set(innerX + copyWidth / 2, y);
       y += node.height + gap;
     }
-    this.addSeal(width - innerX - seal, (height - seal) / 2, seal);
+    this.addSeal(width - innerX - seal, (height - seal) / 2, seal, COMPACT.stem);
   }
 
   private buildTile(width: number) {
@@ -213,8 +216,13 @@ export default class Label extends Container {
   }
 
   /** Garland behind, mascot in front at 90% of the seal square (`.mascot-seal`). */
-  private addSeal(x: number, y: number, seal: number) {
-    garland ??= new GraphicsContext().svg(garlandSvg);
+  private addSeal(x: number, y: number, seal: number, stem = 2) {
+    let garland = garlands.get(stem);
+    if (!garland) {
+      // The stems are the svg's only stroke-width="2" paths (the berries are 1.5).
+      garland = new GraphicsContext().svg(garlandSvg.replace(/stroke-width="2"/g, `stroke-width="${stem}"`));
+      garlands.set(stem, garland);
+    }
     // Svg centres its pivot on the drawn bounds; map the 180-unit viewBox onto the seal square.
     // Pixi's svg parser drops the `<g transform>` that mirrors the right stem, so the right
     // stem is a second Svg flipped about x = 90.
