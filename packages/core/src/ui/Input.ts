@@ -1030,7 +1030,8 @@ export class Input extends Focusable(Interactive(WithSignals(Container))) {
       if (this.error && this.error !== hasError) {
         this.input.style.fill = this.options?.error?.input?.fill || 0x0;
       } else {
-        this.input.style.fill = this.options.input?.style?.fill || 0x0;
+        // The text style lives on `options.style`; `options.input` has no style.
+        this.input.style.fill = this.options.style?.fill ?? 0x0;
       }
       this.drawBg();
     }
