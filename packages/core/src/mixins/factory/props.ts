@@ -20,6 +20,7 @@ import type { ContainerConfig } from '../../display/Container';
 import type { ParticleContainerConfig } from '../../display/ParticleContainer';
 import type { ButtonConfig } from '../../ui/Button';
 import type { AlignItems, FlexContainerConfig, FlexDirection, FlexWrap, JustifyContent, SizeNumber } from '../../ui/FlexContainer';
+import type { ScrollBoxConfig } from '../../ui/ScrollBox';
 import type { UICanvasProps } from '../../ui/UICanvas';
 import type {
   BitmapFontFamilyAsset,
@@ -291,6 +292,8 @@ export interface FlexContainerProps extends PlainContainerProps, FlexContainerCo
   marginBottom: NumberValue;
   marginLeft: NumberValue;
 }
+
+export type ScrollBoxProps = Partial<PlainContainerProps> & ScrollBoxConfig;
 
 export interface UICanvasFactoryProps extends PlainContainerProps, UICanvasProps {}
 

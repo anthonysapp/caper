@@ -3,6 +3,7 @@ export * from './FlexContainer';
 export * from './Input';
 export * from './Joystick';
 export * from './Popup';
+export * from './ScrollBox';
 export * from './Toast';
 export * from './Toaster';
 export * from './UICanvas';
