@@ -75,7 +75,8 @@ const COMPACT = {
   /** Garland stem stroke in the 180-unit garland box (full draws the svg's own 2). */
   stem: 3.5,
   title: 43,
-  caps: MIN_CAPS,
+  /** 12, not MIN_CAPS: the compact is the phone home's label, and phone type is never under 12px. */
+  caps: 12,
   tracking: 0.07,
 };
 /** `.brand-icon`: 40px Label square, 36px mascot, radius 8. */
@@ -173,7 +174,7 @@ export default class Label extends Container {
     this.drawPanel(width, height, COMPACT.radius, pad, rule);
     const title = this.makeTitle(COMPACT.title * s);
     const nodes: Text[] = [title];
-    // The tagline stays when it fits at 11px (renders/D1-Phone.png); the 240px board compact has none.
+    // The tagline stays when it fits at 12px (renders/D1-Phone.png); the 240px board compact has none.
     const tagline = this.makeCaps('A perfectly legitimate business', COMPACT.caps, COMPACT.tracking * COMPACT.caps);
     if (tagline.width <= copyWidth) {
       nodes.push(tagline);

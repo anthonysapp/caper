@@ -4,12 +4,14 @@ import type { Button, Container } from '@caperjs/core';
 import { Rectangle } from 'pixi.js';
 import { drawFocusRing, pillTexture } from './textures';
 
-export type PillButtonKind = 'primary' | 'outline' | 'control' | 'controlActive';
+export type PillButtonKind = 'primary' | 'outline' | 'outlineActive' | 'control' | 'controlActive';
 
 /** `.button` (48 high, 22px sides) and `.button.control` (44 high, 12px sides) in the boards. */
 const SPEC: Record<PillButtonKind, { height: number; pad: number; color: number }> = {
   primary: { height: 48, pad: 22, color: Front.label },
   outline: { height: 48, pad: 22, color: Front.label },
+  /** The pressed sticky control on Brine (F-PhoneDemo `.controls .active`). */
+  outlineActive: { height: 48, pad: 22, color: Front.ink },
   control: { height: 44, pad: 12, color: Front.ink },
   controlActive: { height: 44, pad: 12, color: Front.ink },
 };

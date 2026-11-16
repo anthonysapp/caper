@@ -7,7 +7,11 @@ import { drawFocusRing } from './textures';
 export interface ToggleProps {
   label: string;
   value: boolean;
-  width: number;
+  /** Row width, switch at the right edge. Omitted: just the label, a 10px gap and the switch. */
+  width?: number;
+  /** Phone panel (F-PhoneDemo `.settings .toggle`): Label text, a Caper switch with an Ink knob, Caper ring. */
+  onBrine?: boolean;
+  fontSize?: number;
 }
 
 const HEIGHT = 44;
@@ -31,29 +35,29 @@ export default class Toggle extends _Base {
   private sw: Graphics;
   private ring: Graphics;
   private switchX: number;
+  private onBrine: boolean;
   private _value: boolean;
 
   constructor(props: ToggleProps) {
     super();
-    this.toggleWidth = props.width;
+    this.onBrine = props.onBrine ?? false;
     this.cursor = 'pointer';
     this.accessibleTitle = props.label;
     const label = this.add.text({
       text: props.label,
-      style: { fontFamily: FONT_BODY, fontSize: 15, fill: Front.ink },
+      style: { fontFamily: FONT_BODY, fontSize: props.fontSize ?? 15, fill: this.onBrine ? Front.label : Front.ink },
     });
     label.y = (HEIGHT - label.height) / 2;
-    this.switchX = props.width - W;
-    this.ring = drawFocusRing(this.add.graphics(), {
-      x: this.switchX,
-      y: (HEIGHT - H) / 2,
-      width: W,
-      height: H,
-      radius: H / 2,
-    });
+    this.toggleWidth = props.width ?? Math.ceil(label.width) + 10 + W;
+    this.switchX = this.toggleWidth - W;
+    this.ring = drawFocusRing(
+      this.add.graphics(),
+      { x: this.switchX, y: (HEIGHT - H) / 2, width: W, height: H, radius: H / 2 },
+      this.onBrine ? Front.caper : Front.ink,
+    );
     this.ring.visible = false;
     this.sw = this.add.graphics();
-    this.hitArea = new Rectangle(0, 0, props.width, HEIGHT);
+    this.hitArea = new Rectangle(0, 0, this.toggleWidth, HEIGHT);
     this._value = props.value;
     this.render();
     this.on('pointerover', () => (this.ring.visible = true));
@@ -80,13 +84,16 @@ export default class Toggle extends _Base {
   private render() {
     const y = (HEIGHT - H) / 2;
     const knobX = this._value ? this.switchX + W - 3 - KNOB / 2 : this.switchX + 3 + KNOB / 2;
+    // On Label: a Brine switch, Caper knob. On Brine (phone): a Caper switch, Ink knob.
+    const track = this.onBrine ? Front.caper : Front.brine;
+    const knob = this.onBrine ? Front.ink : Front.caper;
     this.sw.clear();
     if (this._value) {
-      this.sw.roundRect(this.switchX, y, W, H, H / 2).fill(Front.brine);
-      this.sw.circle(knobX, HEIGHT / 2, KNOB / 2).fill(Front.caper);
+      this.sw.roundRect(this.switchX, y, W, H, H / 2).fill(track);
+      this.sw.circle(knobX, HEIGHT / 2, KNOB / 2).fill(knob);
     } else {
-      this.sw.roundRect(this.switchX + 1, y + 1, W - 2, H - 2, H / 2 - 1).stroke({ width: 2, color: Front.brine });
-      this.sw.circle(knobX, HEIGHT / 2, KNOB / 2 - 1).fill(Front.brine);
+      this.sw.roundRect(this.switchX + 1, y + 1, W - 2, H - 2, H / 2 - 1).stroke({ width: 2, color: track });
+      this.sw.circle(knobX, HEIGHT / 2, KNOB / 2 - 1).fill(track);
     }
   }
 }

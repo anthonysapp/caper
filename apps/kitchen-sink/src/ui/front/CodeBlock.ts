@@ -10,6 +10,8 @@ export interface CodeBlockProps {
   code: string;
   liveLine?: string;
   width: number;
+  /** Phone (F-PhoneDemo): starts collapsed, and Copy is a 44px tap target in both states. */
+  phone?: boolean;
 }
 
 const FONT = 13;
@@ -32,6 +34,7 @@ export default class CodeBlock extends Container {
   private code: string;
   private liveLine?: string;
   private collapsed = false;
+  private phone: boolean;
   private body: Container;
   private copyReset?: gsap.core.Tween;
   /** Caper ring 2px outside Copy on hover and keyboard focus. */
@@ -42,6 +45,8 @@ export default class CodeBlock extends Container {
     this.code = props.code.replace(/\n+$/, '');
     this.liveLine = props.liveLine;
     this.blockWidth = props.width;
+    this.phone = props.phone ?? false;
+    this.collapsed = this.phone;
     this.body = this.add.container();
 
     this.copyButton = this.make.button({
@@ -110,15 +115,15 @@ export default class CodeBlock extends Container {
     this.placeCopyButton();
   }
 
-  /** Board: 30 high at top 8 / right 10; collapsed (phone) it is 44 high at top 0 / right 8. */
+  /** Board: 30 high at top 8 / right 10; on phone it is 44 high at top 0 / right 8. */
   private placeCopyButton() {
     const label = this.copyButton.textLabel!;
     const width = Math.ceil(label.width) + 24;
-    const height = this.collapsed ? 44 : 30;
+    const height = this.phone ? 44 : 30;
     this.copyButton.setTexture('hover', pillTexture(this, 'copy', width, height, 'hover'));
     this.copyButton.setTexture('active', pillTexture(this, 'copy', width, height, 'hover'));
     this.copyButton.setTexture('default', pillTexture(this, 'copy', width, height));
-    this.copyButton.position.set(this.blockWidth - (this.collapsed ? 8 : 10) - width, this.collapsed ? 0 : 8);
+    this.copyButton.position.set(this.blockWidth - (this.phone ? 8 : 10) - width, this.phone ? 0 : 8);
     drawFocusRing(this.copyRing, { x: 0, y: 0, width, height, radius: 4 }, Front.caper);
   }
 
@@ -140,8 +145,9 @@ export default class CodeBlock extends Container {
       bg.roundRect(0, 0, w, height, 6).fill(Front.deepBrine);
       bg.rect(0, top, 5, height - top).fill(Front.tomato);
     } else {
-      // `.code-shell` padding-top 42; `.code-block` padding 12 12 8; `.live` margin 5 -12 0, padding 7.
-      let y = 42 + 12;
+      // `.code-shell` padding-top 42 (44 on phone, under the taller Copy); `.code-block` padding 12 12 8;
+      // `.live` margin 5 -12 0, padding 7.
+      let y = (this.phone ? 44 : 42) + 12;
       for (const text of lines) {
         this.body.add.text({ text, style, x: 12, y });
         y += LINE;

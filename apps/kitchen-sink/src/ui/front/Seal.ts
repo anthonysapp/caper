@@ -7,6 +7,8 @@ export interface SealProps {
   job: number;
   /** Diameter: 58 special card, 46 shelf card, 38 phone card, 52 demo panel (boards). */
   size?: number;
+  /** The "JOB" caps size: 11 (boards), 12 on phone (nothing under 12px there). */
+  capsSize?: number;
 }
 
 /** Round Caper "JOB / 01" seal (`.seal` in the boards). Origin is the top-left of its square. */
@@ -23,7 +25,13 @@ export default class Seal extends Container {
     const caps = this.add.text({
       text: 'JOB',
       anchor: [0.5, 0],
-      style: { fontFamily: FONT_BODY, fontWeight: '700', fontSize: 11, letterSpacing: 0.88, fill: Front.ink },
+      style: {
+        fontFamily: FONT_BODY,
+        fontWeight: '700',
+        fontSize: props.capsSize ?? 11,
+        letterSpacing: 0.88,
+        fill: Front.ink,
+      },
     });
     const number = this.add.text({
       text: String(props.job).padStart(2, '0'),

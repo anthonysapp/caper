@@ -57,7 +57,15 @@ function bake(owner: Owner, key: string, style: ShapeStyle): Texture {
   return texture;
 }
 
-export type PillKind = 'primary' | 'outline' | 'control' | 'controlActive' | 'chip' | 'chipActive' | 'copy';
+export type PillKind =
+  | 'primary'
+  | 'outline'
+  | 'outlineActive'
+  | 'control'
+  | 'controlActive'
+  | 'chip'
+  | 'chipActive'
+  | 'copy';
 export type PillState = 'default' | 'hover';
 
 /**
@@ -90,6 +98,13 @@ export function pillTexture(
         width,
         height,
         border: { width: hover ? ring : 2, color: hover ? Front.caper : Front.label },
+      });
+    case 'outlineActive':
+      return bake(owner, key, {
+        width,
+        height,
+        fill: Front.caper,
+        border: hover ? { width: ring, color: Front.label } : undefined,
       });
     case 'control':
       return bake(owner, key, { width, height, border: { width: 1, color: Front.ink } });

@@ -11,6 +11,9 @@ export interface SliderProps {
   value: number;
   format?: (v: number) => string;
   width: number;
+  /** Phone panel (F-PhoneDemo `.settings`): Label text, a Caper track, a Label thumb, Caper ring. */
+  onBrine?: boolean;
+  fontSize?: number;
 }
 
 /** Hit area height; the track and thumb draw small inside it. */
@@ -45,7 +48,8 @@ export default class Slider extends _Base {
     this.cursor = 'pointer';
     this.accessibleTitle = props.label;
 
-    const style = { fontFamily: FONT_BODY, fontSize: 15, fill: Front.ink };
+    const onBrine = props.onBrine ?? false;
+    const style = { fontFamily: FONT_BODY, fontSize: props.fontSize ?? 15, fill: onBrine ? Front.label : Front.ink };
     const label = this.add.text({ text: props.label, style });
     label.y = (HEIGHT - label.height) / 2;
     this.valueText = this.add.text({ text: this.format(props.max), style: { ...style, fontWeight: '700' } });
@@ -57,16 +61,16 @@ export default class Slider extends _Base {
     this.add
       .graphics()
       .roundRect(this.trackX, (HEIGHT - TRACK) / 2, this.trackWidth + THUMB / 2, TRACK, TRACK / 2)
-      .fill(Front.brine);
+      .fill(onBrine ? Front.caper : Front.brine);
     this.ring = this.add.graphics();
     this.ring.visible = false;
     this.thumb = this.add.graphics();
     this.thumb
       .circle(0, 0, THUMB / 2 - 1.5)
-      .fill(Front.brine)
+      .fill(onBrine ? Front.label : Front.brine)
       .stroke({ width: 3, color: Front.caper });
     this.thumb.y = HEIGHT / 2;
-    this.ring.circle(0, 0, THUMB / 2 + 4).stroke({ width: 3, color: Front.ink });
+    this.ring.circle(0, 0, THUMB / 2 + 4).stroke({ width: 3, color: onBrine ? Front.caper : Front.ink });
     this.ring.y = HEIGHT / 2;
 
     this.hitArea = new Rectangle(0, 0, props.width, HEIGHT);

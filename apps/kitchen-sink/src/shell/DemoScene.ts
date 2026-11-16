@@ -5,9 +5,10 @@ import { go, goHome, nextOf, prevOf } from '@/shell/nav';
 import { Front } from '@/theme';
 import DemoPanel from '@/ui/front/DemoPanel';
 import Link from '@/ui/front/Link';
+import { PillButton } from '@/ui/front/PillButton';
 import TopBar from '@/ui/front/TopBar';
 import { type Container, defineScene, type IFocusable, Scene, type ScrollBox, type Size } from '@caperjs/core';
-import type { Graphics } from 'pixi.js';
+import { EventsTicker, type Graphics } from 'pixi.js';
 
 export const scene = defineScene({
   id: 'demo-base',
@@ -29,6 +30,13 @@ const STRIP_FONT = 14;
 const STRIP_PAD = 26;
 const RADIUS = 10;
 const SHADOW = 6;
+/**
+ * Phone: the panel's clipped viewport reaches this far past the panel on the left and right, so focus
+ * rings at the panel's edges are not cut off.
+ */
+const PHONE_BLEED = 8;
+/** F-PhoneDemo `.wayfinding`: 12 under the code, 8 between the two 48px pills; 16 under them. */
+const WAY_GAP = 8;
 
 const isThumb = () => new URLSearchParams(window.location.search).get('thumb') === '1';
 const typing = () =>
@@ -52,6 +60,9 @@ export default abstract class DemoScene<Props = void> extends Scene<Props> {
   private spec: DemoSpec;
   private backdrop: Graphics;
   private panelBox?: ScrollBox;
+  /** Phone: the Previous / Next pills, scrolling under the panel. */
+  private wayfinding?: Container;
+  private panelClipped = false;
   private panelGround?: Graphics;
   private matte?: Graphics;
   private chrome?: Container;
@@ -85,7 +96,7 @@ export default abstract class DemoScene<Props = void> extends Scene<Props> {
       // panel's column. Under the matte, which cuts a hole for the panel's viewport and covers its
       // overflow (no mask). `panelGround` is the Brine behind the panel card inside that hole.
       this.panelGround = this.add.graphics();
-      this.panelBox = this.add.scrollBox({ width: 1, height: 1, clip: false });
+      this.panelBox = this.makePanelBox();
       this.spec = this.demo();
       this.matte = this.add.graphics();
       this.matte.eventMode = 'none';
@@ -140,6 +151,21 @@ export default abstract class DemoScene<Props = void> extends Scene<Props> {
 
   // ---------------------------------------------------------------- chrome
 
+  /**
+   * The panel's scroll viewport. Desktop: `clip: false`, the matte covers its overflow. Phone: clipped,
+   * because the stage hole sits right above the viewport and the matte cannot cover panel content that
+   * scrolls up into it (and the stage must stay under the panel so its overflow stays hidden).
+   */
+  private makePanelBox(): ScrollBox {
+    const phone = this.layoutInfo.mode === 'phone';
+    const box = this.make.scrollBox({ width: 1, height: 1, clip: phone });
+    this.panelClipped = phone;
+    // Pixi re-tests hover only when the pointer moves; after a wheel or drag scroll, ask for one
+    // re-test so a pill that slid away from under the pointer drops its ring.
+    this.addSignalConnection(box.onScroll.connect(() => (EventsTicker.pauseUpdate = false)));
+    return this.addChildAt(box, this.getChildIndex(this.panelGround!) + 1);
+  }
+
   /** Bar, nav strip and (framed) panel for the current mode. Rebuilt when the mode flips. */
   private buildChrome() {
     const chrome = this.chrome!;
@@ -148,6 +174,12 @@ export default abstract class DemoScene<Props = void> extends Scene<Props> {
     chrome.removeChildren().forEach((child) => child.destroy({ children: true }));
     this.panel?.destroy({ children: true });
     this.panel = undefined;
+    this.wayfinding?.destroy({ children: true });
+    this.wayfinding = undefined;
+    if (phone !== this.panelClipped) {
+      this.panelBox!.destroy({ children: true });
+      this.panelBox = this.makePanelBox();
+    }
 
     this.panel = this.panelBox!.content.add.existing(
       new DemoPanel({
@@ -155,10 +187,17 @@ export default abstract class DemoScene<Props = void> extends Scene<Props> {
         spec: this.spec,
         width: this.layoutInfo.panel.width,
         height: phone ? undefined : this.layoutInfo.panel.height,
+        phone,
       }),
     );
+    if (phone) {
+      this.panel.x = PHONE_BLEED;
+    }
     // The code block grows and shrinks (live line, Show all); the scroll range follows.
-    this.panel.code.onSizeChange.connect(() => this.panelBox!.refresh());
+    this.panel.code.onSizeChange.connect(() => {
+      this.placeWayfinding();
+      this.panelBox!.refresh();
+    });
     this.panelBox!.scroll = 0;
 
     this.bar = chrome.add.existing(new TopBar({ mode: 'demo', phone }));
@@ -166,6 +205,18 @@ export default abstract class DemoScene<Props = void> extends Scene<Props> {
 
     this.stripBg = chrome.add.graphics();
     this.strip = chrome.add.container();
+    this.chromeFocus = [
+      ...this.bar.focusables,
+      ...this.panel.focusables,
+      ...(phone ? this.buildWayfinding() : this.buildStrip()),
+    ];
+    if (this.focusJoined) {
+      this.joinFocus();
+    }
+  }
+
+  /** Desktop nav strip: "Back to the shelf", "Previous: 01 View 3D", "Next: 03 Level & Camera". */
+  private buildStrip(): Link[] {
     const links: Link[] = [];
     const id = this.demoId;
     const prev = prevOf(id);
@@ -176,20 +227,65 @@ export default abstract class DemoScene<Props = void> extends Scene<Props> {
       links.push(l);
       return l;
     };
-    if (!phone) {
-      link('Back to the shelf', 'left', () => goHome());
-    }
+    link('Back to the shelf', 'left', () => goHome());
     if (prev) {
-      const name = `${jobNumber(prev)} ${entryOf(prev).name}`;
-      link(phone ? name : `Previous: ${name}`, phone ? 'left' : undefined, () => go(prev));
+      link(`Previous: ${jobNumber(prev)} ${entryOf(prev).name}`, undefined, () => go(prev));
     }
-    this.nextLink = next
-      ? link(`${phone ? '' : 'Next: '}${jobNumber(next)} ${entryOf(next).name}`, 'right', () => go(next))
-      : undefined;
+    this.nextLink = next ? link(`Next: ${jobNumber(next)} ${entryOf(next).name}`, 'right', () => go(next)) : undefined;
+    return links;
+  }
 
-    this.chromeFocus = [...this.bar.focusables, ...this.panel.focusables, ...links];
-    if (this.focusJoined) {
-      this.joinFocus();
+  /**
+   * F-PhoneDemo `.wayfinding`: "Previous · 01" and "Next · 03" as two 48px outline pills, two across,
+   * in the panel's scroll content under the code. The first demo has Next only (right column), the last
+   * Previous only (left column). Returns the pills in reading order.
+   */
+  private buildWayfinding(): IFocusable[] {
+    const id = this.demoId;
+    const prev = prevOf(id);
+    const next = nextOf(id);
+    const width = this.layoutInfo.panel.width;
+    const cell = Math.floor((width - WAY_GAP) / 2);
+    const way = (this.wayfinding = this.panelBox!.content.add.container({ x: PHONE_BLEED }));
+    const pills: IFocusable[] = [];
+    const pill = (target: DemoId, text: string, arrow: 'left' | 'right', x: number) => {
+      const button = way.add.existing(PillButton.make(way, 'outline', text, cell));
+      button.accessibleTitle = `${arrow === 'left' ? 'Previous' : 'Next'}: ${jobNumber(target)} ${entryOf(target).name}`;
+      button.x = x;
+      // The arrow is strokes (as on Link); the label shifts over to keep the pair centred.
+      const label = button.textLabel!;
+      const s = 10;
+      const gap = 6;
+      label.x += ((arrow === 'left' ? 1 : -1) * (s + gap)) / 2;
+      const ax = arrow === 'left' ? label.x - label.width / 2 - gap - s : label.x + label.width / 2 + gap;
+      const y = button.view.height / 2;
+      const g = button.add.graphics();
+      const tip = arrow === 'left' ? ax : ax + s;
+      const back = arrow === 'left' ? 1 : -1;
+      g.moveTo(ax, y)
+        .lineTo(ax + s, y)
+        .moveTo(tip + back * 4.5, y - 4.5)
+        .lineTo(tip, y)
+        .lineTo(tip + back * 4.5, y + 4.5)
+        .stroke({ width: 1.5, color: Front.label, cap: 'round', join: 'round' });
+      button.onClick.connect(() => go(target));
+      pills.push(button);
+    };
+    if (prev) {
+      pill(prev, `Previous · ${jobNumber(prev)}`, 'left', 0);
+    }
+    if (next) {
+      pill(next, `Next · ${jobNumber(next)}`, 'right', cell + WAY_GAP);
+    }
+    // A transparent block keeps 16px under the pills inside the scroll range.
+    way.add.graphics().rect(0, 48, 1, 16).fill({ color: 0, alpha: 0 });
+    this.placeWayfinding();
+    return pills;
+  }
+
+  private placeWayfinding() {
+    if (this.wayfinding && this.panel) {
+      this.wayfinding.y = this.panel.panelHeight + 12;
     }
   }
 
@@ -231,16 +327,26 @@ export default abstract class DemoScene<Props = void> extends Scene<Props> {
     const box = this.panelBox!;
     box.position.set(-L.width / 2 + L.panel.x, -L.height / 2 + L.panel.y);
     if (L.mode === 'phone') {
-      box.setSize(L.panel.width + SHADOW, L.panel.height);
+      box.x -= PHONE_BLEED;
+      box.setSize(L.panel.width + PHONE_BLEED * 2, L.panel.height);
     } else {
       this.panel!.setHeight(L.panel.height);
       box.setSize(L.panel.width + SHADOW, L.panel.height + SHADOW);
     }
     box.refresh();
+    const view = this.panelView();
     this.panelGround!.clear()
-      .rect(box.x, box.y, L.panel.width + SHADOW, L.panel.height + (L.mode === 'phone' ? 0 : SHADOW))
+      .rect(-L.width / 2 + view.x, -L.height / 2 + view.y, view.width, view.height + (L.mode === 'phone' ? 0 : SHADOW))
       .fill(Front.brine);
     this.drawMatte();
+  }
+
+  /** The panel's scroll viewport in screen coordinates (desktop: the card plus its shadow). */
+  private panelView(): Rect {
+    const { panel, mode } = this.layoutInfo;
+    return mode === 'phone'
+      ? { x: panel.x - PHONE_BLEED, y: panel.y, width: panel.width + PHONE_BLEED * 2, height: panel.height }
+      : { x: panel.x, y: panel.y, width: panel.width + SHADOW, height: panel.height };
   }
 
   /**
@@ -253,16 +359,20 @@ export default abstract class DemoScene<Props = void> extends Scene<Props> {
       return;
     }
     const L = this.layoutInfo;
-    const { frame, stage, panel } = L;
+    const { frame, stage } = L;
+    const panel = this.panelView();
     const ox = -L.width / 2;
     const oy = -L.height / 2;
-    const hole = () => g.rect(ox + stage.x, oy + stage.y, stage.width, stage.height).cut();
+    // A hole must sit wholly inside the shape it is cut from, or Pixi drops the cut. The phone's 8px
+    // frame leaves the stage's corner 2px from the shadow block's, outside its 10px rounding, so the
+    // hole is rounded (4px clears it; the Label ring above covers the difference).
+    const hole = (radius = 0) => g.roundRect(ox + stage.x, oy + stage.y, stage.width, stage.height, radius).cut();
     const g = this.matte.clear();
     g.rect(ox, oy, L.width, L.height).fill(Front.brine);
     hole();
-    g.rect(ox + panel.x, oy + panel.y, panel.width + SHADOW, panel.height).cut();
+    g.rect(ox + panel.x, oy + panel.y, panel.width, panel.height).cut();
     g.roundRect(ox + frame.x + SHADOW, oy + frame.y + SHADOW, frame.width, frame.height, RADIUS).fill(Front.deepBrine);
-    hole();
+    hole(L.mode === 'phone' ? 4 : 0);
     g.roundRect(ox + frame.x, oy + frame.y, frame.width, frame.height, RADIUS).fill(Front.label);
     hole();
   }

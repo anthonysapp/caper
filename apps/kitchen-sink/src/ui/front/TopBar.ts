@@ -17,6 +17,8 @@ const PHONE_HEIGHT = 60;
 /** `.search`: 284 x 42 pill, 1px Sage, 16px sides, 20px icon, 12px gap. */
 const SEARCH_W = 284;
 const SEARCH_H = 42;
+/** Phone: the field's row is a 44px tap target (pill and `Input` both). */
+const PHONE_SEARCH_H = 44;
 
 const _Hit = Focusable(Interactive(Container));
 
@@ -127,9 +129,9 @@ export default class TopBar extends Container {
     if (props.mode === 'home') {
       this.search = new Input({
         value: '',
-        minWidth: props.phone ? 200 : SEARCH_W - 16 - 20 - 12 - 12 - 24,
+        minWidth: props.phone ? this.app.size.width - 32 - 16 - 20 - 12 - 16 : SEARCH_W - 16 - 20 - 12 - 12 - 24,
         fixed: true,
-        padding: [11, 0],
+        padding: [props.phone ? 14 : 11, 0],
         style: { fontFamily: FONT_BODY, fontSize: 16, fontWeight: '400', fill: Front.label, align: 'left' },
         placeholder: { text: 'Find a scene', color: Front.sage },
         bg: { radius: 0, fill: { color: Front.deepBrine, alpha: 0 }, stroke: { width: 0 } },
@@ -149,7 +151,7 @@ export default class TopBar extends Container {
         this._focusables.push(icon);
         this.searchRow = this.add.container({ visible: false, y: h });
         this.searchRow.add.graphics().rect(0, 0, 1, 60).fill(Front.deepBrine);
-        this.searchRow.add.existing(this.searchBox!).position.set(16, 9);
+        this.searchRow.add.existing(this.searchBox!).position.set(16, (60 - PHONE_SEARCH_H) / 2);
       }
     } else {
       let rx = 0;
@@ -212,18 +214,19 @@ export default class TopBar extends Container {
   /** Sage pill outline, magnifier, the `Input`, and the "/" key hint (desktop). */
   private buildSearchBox(width: number): Container {
     const w = width || this.app.size.width - 32;
+    const h = this.phone ? PHONE_SEARCH_H : SEARCH_H;
     const box = this.make.container();
     box.add
       .graphics()
-      .roundRect(0.5, 0.5, w - 1, SEARCH_H - 1, SEARCH_H / 2)
+      .roundRect(0.5, 0.5, w - 1, h - 1, h / 2)
       .stroke({ width: 1, color: Front.sage });
-    this.drawSearchIcon(box.add.graphics(), 16, (SEARCH_H - 20) / 2, Front.label);
+    this.drawSearchIcon(box.add.graphics(), 16, (h - 20) / 2, Front.label);
     const input = box.add.existing(this.search!);
     // Input's box is fontSize + vertical padding high (Input.update); centre that, not its bounds.
-    input.position.set(16 + 20 + 12, (SEARCH_H - (16 + 22)) / 2);
+    input.position.set(16 + 20 + 12, (h - (16 + (this.phone ? 28 : 22))) / 2);
     if (!this.phone) {
       const kbd = box.add.text({ text: '/', style: { fontFamily: FONT_CODE, fontSize: 13, fill: Front.sage } });
-      kbd.position.set(w - 16 - kbd.width, (SEARCH_H - kbd.height) / 2);
+      kbd.position.set(w - 16 - kbd.width, (h - kbd.height) / 2);
     }
     return box;
   }

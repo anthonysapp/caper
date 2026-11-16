@@ -2,13 +2,13 @@ import { catalog, type CatalogEntry, type DemoGroup, groups } from '@/shell/cata
 import { type CardRow, type HomeLayout, layoutHome, wrapCards } from '@/shell/layout';
 import { go } from '@/shell/nav';
 import { Front } from '@/theme';
-import Card from '@/ui/front/Card';
+import Card, { type CardSize } from '@/ui/front/Card';
 import { Chip } from '@/ui/front/Chip';
 import { PillButton } from '@/ui/front/PillButton';
 import TopBar from '@/ui/front/TopBar';
 import { FONT_BODY, FONT_TITLE } from '@/utils/Constants';
 import { type Button, Container, defineScene, type IFocusable, Scene, type ScrollBox, type Size } from '@caperjs/core';
-import type { Graphics, Text } from 'pixi.js';
+import { EventsTicker, type Graphics, type Text } from 'pixi.js';
 
 export const scene = defineScene({
   id: 'start',
@@ -22,6 +22,8 @@ export const scene = defineScene({
 type Filter = DemoGroup | 'All';
 
 const SPECIALS = 3;
+/** D1-Phone: one large special (View 3D), then "More to try" holds the rest. */
+const PHONE_SPECIALS = 1;
 const EMPTY = 'Nothing on the shelf by that name.';
 /** D1-Home `.home-hero`: 148 high, 28 gap, 26 under. */
 const HERO_HEIGHT = 148;
@@ -32,11 +34,16 @@ const SPECIALS_HEAD = 28;
 /** `.categories`: chips start 144px in, beside "The shelf"; 16 above, 12 under. */
 const CHIPS_INDENT = 144;
 const CHIP_GAP = 10;
+/** D1-Phone `.special-title` (24px title, 16 above, 12 under) and `.shelf-head` (3px Caper rule, 10 above it, 14 under). */
+const PHONE_SPECIALS_HEAD = 25;
+const PHONE_RULE = 3;
 
 /**
  * The home: hero, "Today's specials" (jobs 01 to 03) and the shelf grid with category chips,
  * in one `ScrollBox` under the opaque `TopBar`. A chip or a search query hides the specials row
  * and filters the whole catalog into the grid. Cards open their demo through `nav.go`.
+ * Phone (D1-Phone): compact label, one large special, then "More to try" two across, no chips
+ * (the bar's search icon filters).
  */
 export default class Start extends Scene {
   private root: Container;
@@ -53,6 +60,8 @@ export default class Start extends Scene {
   private specialsHead: Container;
   private specials: Container;
   private shelfHead: Text;
+  /** Phone only: the 3px Caper rule under "More to try". */
+  private shelfRule: Graphics;
   private chipRow: Container;
   private grid: Container;
   /** The empty state: one line and a "Clear search" pill. */
@@ -79,6 +88,9 @@ export default class Start extends Scene {
       clip: false,
     });
     this.page = this.box.content.add.container();
+    // Pixi re-tests hover only when the pointer moves; after a wheel or drag scroll, ask for one
+    // re-test so a card that slid away from under the pointer drops its ring.
+    this.addSignalConnection(this.box.onScroll.connect(() => (EventsTicker.pauseUpdate = false)));
     this.buildBar();
     this.buildPage();
     this.place();
@@ -147,20 +159,29 @@ export default class Start extends Scene {
     this.page.removeChildren().forEach((child) => child.destroy({ children: true }));
     this.gridCards = [];
     this.page.x = L.padX;
+    const phone = L.mode === 'phone';
+    if (phone) {
+      // No chips on phone; a filter picked on desktop does not carry over.
+      this.filter = 'All';
+    }
 
     this.hero = this.buildHero();
     this.specialsHead = this.buildSpecialsHead();
     this.specials = this.page.add.container();
     this.specialCards = catalog
-      .slice(0, SPECIALS)
-      .map((entry) => this.makeCard(this.specials, entry, 'special', L.specials.cardWidth));
+      .slice(0, phone ? PHONE_SPECIALS : SPECIALS)
+      .map((entry) => this.makeCard(this.specials, entry, phone ? 'phoneSpecial' : 'special', L.specials.cardWidth));
     this.specialsHeight = this.wrap(this.specialCards, L.specials);
 
     this.shelfHead = this.page.add.text({
-      text: 'The shelf',
+      text: phone ? 'More to try' : 'The shelf',
       style: { fontFamily: FONT_TITLE, fontSize: 26, lineHeight: 27, fill: Front.label },
     });
-    this.chipRow = this.page.add.container();
+    this.shelfRule = this.page.add.graphics();
+    if (phone) {
+      this.shelfRule.rect(0, 0, L.contentWidth, PHONE_RULE).fill(Front.caper);
+    }
+    this.chipRow = this.page.add.container({ visible: !phone });
     this.chips = ['All', ...groups].map((label) => {
       const chip = this.chipRow.add.existing(new Chip({ label, active: label === this.filter }));
       chip.onPress.connect(() => this.setFilter(label as Filter));
@@ -202,8 +223,8 @@ export default class Start extends Scene {
       text: 'Small. Sharp.\nGets away with it.',
       style: {
         fontFamily: FONT_TITLE,
-        fontSize: phone ? 34 : 46,
-        lineHeight: Math.round((phone ? 34 : 46) * 1.02),
+        fontSize: phone ? 32 : 46,
+        lineHeight: phone ? 33 : Math.round(46 * 1.02),
         letterSpacing: -0.7,
         fill: Front.label,
         wordWrap: true,
@@ -211,38 +232,54 @@ export default class Start extends Scene {
       },
     });
     const description = copy.add.text({
-      text: 'An opinionated HTML game framework for PixiJS v8: scenes, plugins, assets and UI.',
+      text: phone
+        ? 'An HTML game framework for PixiJS v8.'
+        : 'An opinionated HTML game framework for PixiJS v8: scenes, plugins, assets and UI.',
       style: {
         fontFamily: FONT_BODY,
-        fontSize: 20,
-        lineHeight: 24,
+        fontSize: phone ? 16 : 20,
+        lineHeight: phone ? 20 : 24,
         fill: Front.label,
         wordWrap: true,
         wordWrapWidth: copyWidth,
       },
     });
-    description.y = title.height + 6;
+    description.y = title.height + (phone ? 8 : 6);
+    if (phone) {
+      // D1-Phone `.compact-label`: 14 under the label; the demo count moves to the specials head.
+      copy.y = label.labelHeight + 14;
+      return hero;
+    }
     const meta = copy.add.text({
       text: `${catalog.length} demos on the shelf`,
       style: { fontFamily: FONT_BODY, fontSize: 16, lineHeight: 20, fill: Front.label },
     });
     meta.y = description.y + description.height + 8;
 
-    if (phone) {
-      copy.y = label.labelHeight + 20;
-    } else {
-      // Both columns centred on the 148px band (the copy overhangs it by 4px, as in the board),
-      // which grows when the description wraps (tablet widths).
-      const copyHeight = Math.ceil(meta.y + meta.height);
-      this.heroHeight = description.height > 24 ? Math.max(HERO_HEIGHT, copyHeight) : HERO_HEIGHT;
-      label.y = (this.heroHeight - label.labelHeight) / 2;
-      copy.y = Math.round((this.heroHeight - (meta.y + meta.height)) / 2);
-    }
+    // Both columns centred on the 148px band (the copy overhangs it by 4px, as in the board),
+    // which grows when the description wraps (tablet widths).
+    const copyHeight = Math.ceil(meta.y + meta.height);
+    this.heroHeight = description.height > 24 ? Math.max(HERO_HEIGHT, copyHeight) : HERO_HEIGHT;
+    label.y = (this.heroHeight - label.labelHeight) / 2;
+    copy.y = Math.round((this.heroHeight - (meta.y + meta.height)) / 2);
     return hero;
   }
 
   private buildSpecialsHead(): Container {
     const head = this.page.add.container();
+    if (this.layoutInfo.mode === 'phone') {
+      // D1-Phone `.special-title`: "Today's special" left, "25 DEMOS" caps right.
+      const title = head.add.text({
+        text: "Today's special",
+        style: { fontFamily: FONT_TITLE, fontSize: 24, lineHeight: PHONE_SPECIALS_HEAD, fill: Front.label },
+      });
+      const count = head.add.text({
+        text: `${catalog.length} demos`.toUpperCase(),
+        style: { fontFamily: FONT_BODY, fontSize: 12, fontWeight: '600', letterSpacing: 0.96, fill: Front.sage },
+      });
+      count.position.set(this.layoutInfo.contentWidth - count.width, (title.height - count.height) / 2);
+      return head;
+    }
     const title = head.add.text({
       text: "Today's specials",
       style: { fontFamily: FONT_TITLE, fontSize: 27, lineHeight: 28, fill: Front.label },
@@ -255,7 +292,7 @@ export default class Start extends Scene {
     return head;
   }
 
-  private makeCard(parent: Container, entry: CatalogEntry, size: 'special' | 'shelf', width: number): Card {
+  private makeCard(parent: Container, entry: CatalogEntry, size: CardSize, width: number): Card {
     const card = parent.add.existing(new Card({ entry, size, width }));
     card.onSelect.connect(() => go(entry.id));
     return card;
@@ -294,30 +331,36 @@ export default class Start extends Scene {
   /** "All" and no query: as drawn. Otherwise the specials row hides and the grid holds every match. */
   private applyFilter() {
     const L = this.layoutInfo;
+    const phone = L.mode === 'phone';
     const filtering = this.filter !== 'All' || this.query !== '';
     const q = this.query.toLowerCase();
     const matches = catalog.filter(
       (entry, i) =>
-        (filtering || i >= SPECIALS) &&
+        (filtering || i >= (phone ? PHONE_SPECIALS : SPECIALS)) &&
         (this.filter === 'All' || entry.group === this.filter) &&
         (q === '' || entry.name.toLowerCase().includes(q) || entry.group.toLowerCase().includes(q)),
     );
 
     this.clearCardFocus();
     this.grid.removeChildren().forEach((child) => child.destroy({ children: true }));
-    this.gridCards = matches.map((entry) => this.makeCard(this.grid, entry, 'shelf', L.grid.cardWidth));
+    this.gridCards = matches.map((entry) =>
+      this.makeCard(this.grid, entry, phone ? 'phone' : 'shelf', L.grid.cardWidth),
+    );
     const gridHeight = this.wrap(this.gridCards, L.grid);
 
     // Vertical flow.
     let y = L.padTop;
     this.hero.y = y;
-    y += (L.mode === 'phone' ? this.hero.height : this.heroHeight) + HERO_BOTTOM;
+    y += phone ? this.hero.height + 16 : this.heroHeight + HERO_BOTTOM;
     this.specialsHead.visible = this.specials.visible = !filtering;
     if (!filtering) {
       this.specialsHead.y = y;
-      y += SPECIALS_HEAD + 12;
+      y += (phone ? PHONE_SPECIALS_HEAD : SPECIALS_HEAD) + 12;
       this.specials.y = y;
-      y += this.specialsHeight + 16;
+      y += this.specialsHeight + (phone ? 20 : 16);
+    }
+    if (phone) {
+      this.shelfHead.text = filtering ? 'The shelf' : 'More to try';
     }
     y = this.layoutChips(y);
     this.grid.y = y;
@@ -330,11 +373,16 @@ export default class Start extends Scene {
     this.box.refresh();
   }
 
-  /** "The shelf" beside the chips; chips wrap onto more lines when the row is too narrow. */
+  /** "The shelf" beside the chips; chips wrap onto more lines when the row is too narrow. Phone: the head and its rule. */
   private layoutChips(top: number): number {
     const L = this.layoutInfo;
-    const indent = L.mode === 'phone' ? 0 : CHIPS_INDENT;
-    const chipTop = L.mode === 'phone' ? top + this.shelfHead.height + 12 : top;
+    if (L.mode === 'phone') {
+      this.shelfHead.position.set(0, top);
+      this.shelfRule.y = top + this.shelfHead.height + 10;
+      return this.shelfRule.y + PHONE_RULE + 14;
+    }
+    const indent = CHIPS_INDENT;
+    const chipTop = top;
     let x = 0;
     let line = 0;
     for (const chip of this.chips) {
@@ -366,7 +414,7 @@ export default class Start extends Scene {
   private registerFocus(all: boolean) {
     if (all) {
       this.clearFocus();
-      this.headFocus = [...(this.bar?.focusables ?? []), ...this.chips];
+      this.headFocus = [...(this.bar?.focusables ?? []), ...(this.chipRow?.visible === false ? [] : this.chips)];
       this.app.focus.add(this.headFocus, this.id);
     }
     this.clearCardFocus();

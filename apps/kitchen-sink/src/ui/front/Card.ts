@@ -7,12 +7,12 @@ import Seal from './Seal';
 import Tag from './Tag';
 import { cardTexture } from './textures';
 
-export type CardSize = 'special' | 'shelf' | 'phone';
+export type CardSize = 'special' | 'shelf' | 'phone' | 'phoneSpecial';
 
 export interface CardProps {
   entry: CatalogEntry;
   size: CardSize;
-  /** Card width; defaults to the board's width for the size (440 / 324 / 172). */
+  /** Card width; defaults to the board's width for the size (440 / 324 / 172 / 358). */
   width?: number;
   /** Job number; defaults to the entry's position in the catalog. */
   job?: number;
@@ -33,9 +33,14 @@ interface SizeSpec {
   sealRight: number;
   sealTop: number;
   tag: { x: number; y: number; compact: boolean };
+  /** Small caps (seal "JOB", tag): 11 on desktop, 12 on phone. */
+  caps: number;
 }
 
-/** Numbers from `.card`, `.featured-grid`, `.grid-four` and `.phone .grid-two` in D1-Home / D1-Phone. */
+/**
+ * Numbers from `.card`, `.featured-grid`, `.grid-four` and `.phone .grid-two` in D1-Home / D1-Phone.
+ * `phoneSpecial` is D1-Phone's one large "Today's special" (`main > .card`: 180px thumb, 90px copy).
+ */
 const SIZES: Record<CardSize, SizeSpec> = {
   special: {
     width: 440,
@@ -51,6 +56,7 @@ const SIZES: Record<CardSize, SizeSpec> = {
     sealRight: 14,
     sealTop: -44,
     tag: { x: 12, y: 12, compact: false },
+    caps: 11,
   },
   shelf: {
     width: 324,
@@ -66,6 +72,7 @@ const SIZES: Record<CardSize, SizeSpec> = {
     sealRight: 10,
     sealTop: -31,
     tag: { x: 12, y: 12, compact: false },
+    caps: 11,
   },
   phone: {
     width: 172,
@@ -73,14 +80,31 @@ const SIZES: Record<CardSize, SizeSpec> = {
     padTop: 16,
     padX: 12,
     padBottom: 12,
-    minCopy: 106,
-    title: 20,
+    minCopy: 120,
+    title: 19,
     titleGap: 7,
     blurb: 14,
-    seal: 38,
+    seal: 46,
     sealRight: 9,
-    sealTop: -27,
+    sealTop: -31,
     tag: { x: 7, y: 7, compact: true },
+    caps: 12,
+  },
+  phoneSpecial: {
+    width: 358,
+    thumb: 180 / 358,
+    padTop: 15,
+    padX: 16,
+    padBottom: 15,
+    minCopy: 90,
+    title: 28,
+    titleGap: 8,
+    blurb: 15,
+    seal: 58,
+    sealRight: 14,
+    sealTop: -39,
+    tag: { x: 12, y: 12, compact: false },
+    caps: 12,
   },
 };
 
@@ -166,11 +190,13 @@ export default class Card extends _Base {
     this.add.existing(blurb).position.set(spec.padX, title.y + title.height + spec.titleGap);
 
     const job = props.job ?? catalog.findIndex((e) => e.id === entry.id) + 1;
-    const seal = this.add.existing(new Seal({ job, size: spec.seal }));
+    const seal = this.add.existing(new Seal({ job, size: spec.seal, capsSize: spec.caps }));
     seal.position.set(width - spec.sealRight - spec.seal, thumbHeight + spec.sealTop);
 
     if (entry.experimental) {
-      this.add.existing(new Tag({ compact: spec.tag.compact })).position.set(spec.tag.x, spec.tag.y);
+      this.add
+        .existing(new Tag({ compact: spec.tag.compact, fontSize: spec.caps }))
+        .position.set(spec.tag.x, spec.tag.y);
     }
 
     // Last, so the ring closes over the offset shadow block on all four sides.

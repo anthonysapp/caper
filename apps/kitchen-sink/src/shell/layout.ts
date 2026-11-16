@@ -60,7 +60,7 @@ export function layoutHome(size: ViewSize): HomeLayout {
     height: size.height,
     barHeight: phone ? 60 : 56,
     padX,
-    padTop: 8,
+    padTop: phone ? 16 : 8,
     padBottom: 36,
     contentWidth,
     specials: row(contentWidth, phone ? 1 : 3, gap),
@@ -104,14 +104,19 @@ export interface DemoLayout {
   stage: Rect;
   /** Desktop: the right-hand Label card. Phone: the scroll viewport under the stage block. */
   panel: Rect;
-  /** Bottom nav strip (back, previous, next). */
+  /** Bottom nav strip (back, previous, next). Phone: none (zero height at the bottom edge); the
+   * previous / next pills scroll with the panel instead. */
   strip: Rect;
 }
 
 /** D1-Demo `.demo-main` / `.demo-footer`: 12px above, 14px sides, 16px gap, 440 panel, 12 frame, 44 strip. */
 const DEMO = { top: 12, gutter: 14, gap: 16, panel: 440, frame: 12, strip: 44 };
-/** F-PhoneDemo `.phone-demo`: 12px above, 16px sides, a 250px stage block with an 8px frame. */
-const PHONE_DEMO = { top: 12, gutter: 16, gap: 14, stage: 250, maxStageShare: 0.45, frame: 8, strip: 44 };
+/**
+ * F-PhoneDemo `.phone-demo`: 12px above, 16px sides, an 8px frame, 14 to the job. The board's stage block is
+ * 250 high; on taller screens it grows to 40% of the height (plan, "The phone switch"), because most demos
+ * need more than 234px of stage. Never more than 45% of the height, so the panel keeps its room.
+ */
+const PHONE_DEMO = { top: 12, gutter: 16, gap: 14, stage: 250, stageShare: 0.4, maxStageShare: 0.45, frame: 8 };
 
 const inset = (r: Rect, by: number): Rect => ({
   x: r.x + by,
@@ -121,8 +126,8 @@ const inset = (r: Rect, by: number): Rect => ({
 });
 
 /**
- * The demo frame: stage on the left and the panel on the right (desktop), or the stage block on
- * top with the panel scrolling under it (phone). The nav strip runs along the bottom in both.
+ * The demo frame: stage on the left and the panel on the right with the nav strip along the bottom
+ * (desktop), or the stage block on top with the panel scrolling under it to the bottom edge (phone).
  */
 export function layoutDemo(size: ViewSize): DemoLayout {
   const mode = layoutMode(size);
@@ -151,12 +156,14 @@ export function layoutDemo(size: ViewSize): DemoLayout {
   }
   const barHeight = 60;
   const top = barHeight + PHONE_DEMO.top;
-  const strip = { x: 0, y: height - PHONE_DEMO.strip, width, height: PHONE_DEMO.strip };
+  const strip = { x: 0, y: height, width, height: 0 };
   const frame = {
     x: PHONE_DEMO.gutter,
     y: top,
     width: Math.max(0, width - PHONE_DEMO.gutter * 2),
-    height: Math.round(Math.min(PHONE_DEMO.stage, height * PHONE_DEMO.maxStageShare)),
+    height: Math.round(
+      Math.min(Math.max(PHONE_DEMO.stage, height * PHONE_DEMO.stageShare), height * PHONE_DEMO.maxStageShare),
+    ),
   };
   const panelTop = frame.y + frame.height + PHONE_DEMO.gap;
   return {
