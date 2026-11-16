@@ -1,17 +1,10 @@
-import BaseScene from '@/shell/DemoScene';
-import { FONT_BODY } from '@/utils/Constants';
-import {
-  Application,
-  Button,
-  FlexContainer,
-  Toast,
-  ToastConfig,
-  Toaster,
-  ToastType,
-  UICanvasEdge,
-  defineScene,
-} from '@caperjs/core';
-import { Graphics, TextStyleOptions, Texture } from 'pixi.js';
+import { defineDemo } from '@/shell/demo';
+import DemoScene from '@/shell/DemoScene';
+import { Front } from '@/theme';
+import { FONT_BODY, FONT_DISPLAY } from '@/utils/Constants';
+import { Button, defineScene, type Size, Toast, type ToastConfig, Toaster, type ToastType } from '@caperjs/core';
+import type { Text, Texture } from 'pixi.js';
+
 export const scene = defineScene({
   id: 'ui-toaster',
   debug: {
@@ -21,80 +14,23 @@ export const scene = defineScene({
   },
 });
 
+type Corner = 'top left' | 'top right' | 'bottom right';
+
+/** Ink disc with a Label cross; the scene bakes the texture before the first toast. */
 class ToastCloseButton extends Button {
-  static _texture: Texture;
+  static texture: Texture;
 
-  static get texture() {
-    if (!ToastCloseButton._texture) {
-      ToastCloseButton._texture = ToastCloseButton.getTexture();
-    }
-    return ToastCloseButton._texture;
-  }
-
-  static getTexture() {
-    const circle = new Graphics().circle(0, 0, 10).fill({ color: 0xffffff, alpha: 1 });
-
-    const texture = Application.getInstance().renderer.generateTexture(circle);
-    ToastCloseButton._texture = texture;
-
-    return texture;
-  }
-
-  // Create circular background
   constructor() {
-    super({
-      cursor: 'pointer',
-      textures: {
-        default: ToastCloseButton.texture,
-        hover: ToastCloseButton.texture,
-        active: ToastCloseButton.texture,
-        disabled: ToastCloseButton.texture,
-      },
-    });
-
-    // Add X text
-    this.add.text({
-      text: '×',
-      style: {
-        fontFamily: FONT_BODY,
-        fontSize: 20,
-        fill: 0x0,
-        fontWeight: 'bold',
-        align: 'center',
-        lineHeight: 20,
-      },
-      x: 0.5,
-      y: -1.5,
-      anchor: 0.5,
-    });
-
-    this.onOver.connect(() => {
-      this.view.scale = 1.1;
-    });
-
-    this.onOut.connect(() => {
-      this.view.scale = 1;
-    });
+    const texture = ToastCloseButton.texture;
+    super({ cursor: 'pointer', textures: { default: texture, hover: texture, active: texture, disabled: texture } });
+    this.accessibleTitle = 'Close';
   }
 }
 
-const whiteTextStyle = (size: number): Partial<TextStyleOptions> => ({
-  fontFamily: FONT_BODY,
-  fontWeight: 'bold',
-  fill: 0xffffff,
-  fontSize: size ?? 24,
-  align: 'right',
-});
-
 /**
- * Custom toast class that positions the toast based on the toaster's position
+ * Slides in from its own edge and shrinks on the way out.
  */
 class CustomToast extends Toast {
-  /**
-   * Get the show animation for the toast
-   * implements custom logic for animating the toast based on the toaster's position
-   * @returns The show animation
-   */
   public getShowAnimation(): gsap.core.Timeline {
     const isCenter = this.toaster.toastPosition.indexOf('center') >= 0;
     const isLeftSide = this.toaster.toastPosition.indexOf('left') >= 0;
@@ -107,25 +43,10 @@ class CustomToast extends Toast {
     }
 
     const tl = super.getShowAnimation();
-    tl.to(
-      this.pivot,
-      {
-        x: 0,
-        y: 0,
-        duration: 0.4,
-        ease: 'power2.out',
-      },
-      '<',
-    );
+    tl.to(this.pivot, { x: 0, y: 0, duration: 0.4, ease: 'power2.out' }, '<');
     return tl;
   }
 
-  /**
-   * Get the hide animation for the toast
-   * implements custom logic for closing the toast
-   * scales the toast down to 0.5x its original size using this.view.scale
-   * @returns The hide animation
-   */
   public getHideAnimation(): gsap.core.Timeline {
     const tl = super.getHideAnimation();
     tl.to(this.view.scale, { x: 0.5, y: 0.5, duration: 0.25, ease: 'power2.in' }, '<');
@@ -133,291 +54,171 @@ class CustomToast extends Toast {
   }
 }
 
-export default class UIToasterScene extends BaseScene {
-  protected readonly title = 'UI Toaster';
-  protected readonly subtitle = "Demonstrates the UI Toaster's functionality.";
-  protected toaster: Toaster;
-  protected buttonContainer: FlexContainer;
-  protected config = {
-    toaster: {
-      position: 'bottom right' as UICanvasEdge,
-      maxToasts: 5,
-      spacing: 10,
-      offset: { x: 20, y: 20 },
-      stackDirection: 'up' as 'up' | 'down',
-    },
-    toast: {
-      duration: 3000,
-      width: 300,
-      height: 100,
-      backgroundColor: 0x000000,
-      backgroundAlpha: 0.8,
-      cornerRadius: 8,
-      padding: 20,
-      autoClose: true,
-      fontSize: 16,
-      textColor: 0xffffff,
-    },
-    shadow: {
-      color: 0x000000,
-      alpha: 0.2,
-      offset: { x: 1, y: 3 },
-    },
-    closeButton: {
-      size: 24,
-      offset: 0,
-    },
-  };
+/**
+ * The core Toaster lays toasts out against the whole screen. This one is placed by the scene against the
+ * stage rect instead (see `placeToaster`), so its own resize only re-stacks.
+ */
+class StageToaster extends Toaster {
+  resize() {
+    this.positionToasts(false);
+  }
+}
 
-  configureGUI() {
-    // Toaster settings
-    const toasterFolder = this.gui.addFolder('Toaster Settings');
-    toasterFolder
-      .add(this.config.toaster, 'position', [
-        'top right',
-        'top left',
-        'top center',
-        'bottom right',
-        'bottom left',
-        'bottom center',
-      ])
-      .onChange(() => {
-        this.toaster.config.position = this.config.toaster.position;
-        this.toaster.positionToasts();
-      });
+const MESSAGES: Record<ToastType, string> = {
+  info: 'The kitchen opens at six.',
+  success: 'Order up. Table four.',
+  warning: 'Running low on capers.',
+  error: 'The soup is off. Pull it.',
+};
 
-    toasterFolder.add(this.config.toaster, 'maxToasts', 1, 10, 1).onChange(() => {
-      this.toaster.config.maxToasts = this.config.toaster.maxToasts;
+export default class UIToasterScene extends DemoScene {
+  private toaster: StageToaster;
+  private headline: Text;
+  private corner: Corner = 'bottom right';
+  private autoClose = true;
+  private closeTexture: Texture;
+
+  protected demo() {
+    const toast = (label: string, type: ToastType) => ({
+      label,
+      line: `toaster.show({ type: '${type}', message });`,
+      onPress: () => this.show(type),
     });
-
-    toasterFolder
-      .add(this.config.toaster.offset, 'x', 0, 100, 1)
-      .name('Offset X')
-      .onChange(() => {
-        this.toaster.config.offset = this.config.toaster.offset;
-        this.toaster.positionToasts();
-      });
-
-    toasterFolder
-      .add(this.config.toaster.offset, 'y', 0, 100, 1)
-      .name('Offset Y')
-      .onChange(() => {
-        this.toaster.config.offset = this.config.toaster.offset;
-        this.toaster.positionToasts();
-      });
-
-    toasterFolder.add(this.config.toaster, 'spacing', -50, 50, 1).onChange(() => {
-      this.toaster.config.spacing = this.config.toaster.spacing;
-      this.toaster.positionToasts();
+    const corner = (label: string, value: Corner) => ({
+      label,
+      line: `toaster.config.position = '${value}';`,
+      onPress: () => this.setCorner(value),
     });
-
-    toasterFolder.add(this.config.toaster, 'stackDirection', ['up', 'down']).onChange(() => {
-      this.toaster.config.stackDirection = this.config.toaster.stackDirection;
-      this.toaster.positionToasts();
+    return defineDemo({
+      controls: [
+        {
+          type: 'buttons',
+          items: [
+            toast('Info', 'info'),
+            toast('Success', 'success'),
+            toast('Warning', 'warning'),
+            toast('Error', 'error'),
+          ],
+        },
+        {
+          type: 'buttons',
+          sticky: true,
+          items: [
+            corner('Top left', 'top left'),
+            corner('Top right', 'top right'),
+            corner('Bottom right', 'bottom right'),
+          ],
+        },
+        {
+          type: 'toggle',
+          label: 'Auto close',
+          value: this.autoClose,
+          onChange: (on) => (this.autoClose = on),
+        },
+        {
+          type: 'buttons',
+          items: [{ label: 'Hide all', line: 'toaster.hideAll();', onPress: () => void this.toaster.hideAll() }],
+        },
+      ],
+      code: [
+        'const toaster = this.stage.add.existing(',
+        '  new StageToaster(corner, toastConfig),',
+        ');',
+        'void this.toaster.show({',
+        '  type,',
+        '  message,',
+        '});',
+      ].join('\n'),
+      liveLine: "toaster.config.position = 'bottom right';",
+      uses: ['Toaster', 'toaster.show', 'Toast'],
+      source: 'apps/kitchen-sink/src/scenes/ui/UIToasterScene.ts',
     });
-
-    toasterFolder.add({ hideAll: () => this.toaster.hideAll() }, 'hideAll').name('Hide All Toasts');
-
-    toasterFolder.open();
-
-    // Toast settings
-    const toastFolder = this.gui.addFolder('Toast Settings');
-    toastFolder.add(this.config.toast, 'duration', 500, 10000, 100).name('Duration (ms)');
-    toastFolder.add(this.config.toast, 'width', 100, 800, 10);
-    toastFolder.add(this.config.toast, 'height', 40, 200, 5);
-    toastFolder
-      .addColor({ color: this.config.toast.backgroundColor }, 'color')
-      .name('BG Color')
-      .onChange((value: number) => {
-        this.config.toast.backgroundColor = value;
-      });
-    toastFolder
-      .addColor({ color: this.config.toast.textColor }, 'color')
-      .name('Text Color')
-      .onChange((value: number) => {
-        this.config.toast.textColor = value;
-      });
-    toastFolder.add(this.config.toast, 'backgroundAlpha', 0, 1, 0.1);
-    toastFolder.add(this.config.toast, 'cornerRadius', 0, 20, 1);
-    toastFolder.add(this.config.toast, 'padding', 0, 30, 1);
-    toastFolder.add(this.config.toast, 'autoClose');
-    toastFolder.add(this.config.toast, 'fontSize', 8, 32, 1);
-
-    // Shadow settings
-    const shadowFolder = this.gui.addFolder('Shadow Settings');
-    shadowFolder
-      .addColor({ color: this.config.shadow.color }, 'color')
-      .name('Shadow Color')
-      .onChange((value: number) => {
-        this.config.shadow.color = value;
-      });
-    shadowFolder.add(this.config.shadow, 'alpha', 0, 1, 0.05).name('Shadow Alpha');
-    shadowFolder.add(this.config.shadow.offset, 'x', -20, 20, 1).name('Shadow X');
-    shadowFolder.add(this.config.shadow.offset, 'y', -20, 20, 1).name('Shadow Y');
-    shadowFolder.open();
-
-    toastFolder.open();
   }
 
   async initialize() {
     await super.initialize();
 
-    this.app.focus.addFocusLayer(this.id);
+    this.closeTexture = this.bakeCloseTexture();
+    ToastCloseButton.texture = this.closeTexture;
 
-    // Create button container
-    this.buttonContainer = this.add.flexContainer({
-      x: -128,
-      layout: {
-        flexDirection: 'column',
-        gap: 20,
-        width: 0,
-      },
-    });
-
-    const toastConfig: ToastConfig = {
+    const toastConfig: Partial<ToastConfig> = {
       class: CustomToast,
-      message: `This is a toast notification!`,
-      type: 'success',
-      duration: this.config.toast.duration,
-      width: this.config.toast.width,
-      height: this.config.toast.height,
-      backgroundColor: this.config.toast.backgroundColor,
-      backgroundAlpha: this.config.toast.backgroundAlpha,
-      cornerRadius: this.config.toast.cornerRadius,
-      padding: this.config.toast.padding,
-      autoClose: this.config.toast.autoClose,
+      width: 300,
+      height: 80,
+      backgroundColor: Front.label,
+      backgroundAlpha: 1,
+      cornerRadius: 10,
+      padding: 18,
+      colorBarWidth: 8,
       textAlign: 'left',
-      shadow: {
-        color: this.config.shadow.color,
-        alpha: this.config.shadow.alpha,
-        offset: { ...this.config.shadow.offset },
-      },
-      closeButton: {
-        show: true,
-        class: ToastCloseButton,
-        position: 'top right',
-        size: 12,
-        offset: 8,
-      },
-      style: {
-        fontSize: this.config.toast.fontSize,
-        fill: this.config.toast.textColor,
-        fontFamily: FONT_BODY,
-        fontWeight: 'bold',
-        wordWrap: true,
-      },
+      // Hard offset block, never blurred.
+      shadow: { color: Front.deepBrine, alpha: 1, offset: { x: 6, y: 6 } },
+      textColors: { info: Front.brine, success: Front.caper, warning: Front.sage, error: Front.tomato },
+      closeButton: { show: false, class: ToastCloseButton, position: 'top right', size: 20, offset: 8 },
+      style: { fontFamily: FONT_BODY, fontSize: 16, fontWeight: '600', fill: Front.ink, wordWrap: true },
     };
 
-    // Create toaster with config
-    this.toaster = this.add.toaster(this.config.toaster, toastConfig);
+    this.headline = this.stage.add.text({
+      text: 'Toast, served\nto any corner.',
+      style: { fontFamily: FONT_DISPLAY, fontSize: 56, lineHeight: 58, align: 'center', fill: Front.label },
+    });
+    this.headline.anchor.set(0.5);
 
-    // Add buttons for different toast types
-    this.addToastButton('Info Toast', 'info');
-    this.addToastButton('Success Toast', 'success');
-    this.addToastButton('Warning Toast', 'warning');
-    this.addToastButton('Error Toast', 'error');
-
-    // Add button for custom toast
-    this.addCustomToastButton();
+    const corner = { position: this.corner };
+    const toaster = this.stage.add.existing(new StageToaster(corner, toastConfig));
+    this.toaster = toaster;
+    this.resizeStage(this.stageSize);
+    this.show('success');
   }
 
-  protected addToastButton(label: string, type: ToastType): void {
-    const button = this.buttonContainer.add.button({
-      scale: 0.5,
-      cursor: 'pointer',
-      textures: { default: 'btn/blue', hover: 'btn/yellow', disabled: 'btn/grey', active: 'btn/red' },
-      sheet: 'ui',
-      accessibleTitle: label,
-      accessibleHint: `Click to show a ${type} toast notification`,
-      layout: { height: 70, width: 256 },
-    });
-
-    button.addLabel({
-      text: label,
-      anchor: 0.5,
-      resolution: 2,
-      style: whiteTextStyle(48),
-    });
-
-    this.app.focus.add(button, this.id);
-
-    this.addSignalConnection(
-      button.onClick.connect(() => {
-        const shouldShowCloseButton = this.config.toast.autoClose === true ? false : true;
-        const message = `Toast #${this.toaster.size + 1} - A ${type} toast notification!`;
-        this.toaster.show({
-          type,
-          message,
-          cornerRadius: 10,
-          colorBarWidth: 8,
-          autoClose: this.config.toast.autoClose,
-          closeButton: { show: shouldShowCloseButton },
-        });
-      }),
-    );
+  private bakeCloseTexture() {
+    const g = this.make.graphics();
+    g.circle(10, 10, 10).fill(Front.ink);
+    g.moveTo(6, 6).lineTo(14, 14).moveTo(14, 6).lineTo(6, 14).stroke({ width: 2, color: Front.label, cap: 'round' });
+    const texture = this.app.renderer.generateTexture({ target: g, resolution: 2, antialias: true });
+    g.destroy();
+    return texture;
   }
 
-  protected addCustomToastButton(): void {
-    const button = this.buttonContainer.add.button({
-      scale: 0.5,
-      cursor: 'pointer',
-      textures: { default: 'btn/blue', hover: 'btn/yellow', disabled: 'btn/grey', active: 'btn/red' },
-      sheet: 'ui',
-      accessibleTitle: 'Custom Toast',
-      accessibleHint: 'Click to show a custom toast notification',
-      layout: { height: 70, width: 256 },
+  private show(type: ToastType) {
+    const message = MESSAGES[type];
+    void this.toaster.show({
+      type,
+      message,
+      autoClose: this.autoClose,
+      closeButton: { show: !this.autoClose },
     });
-
-    button.addLabel({
-      text: 'Custom Toast',
-      anchor: 0.5,
-      resolution: 2,
-      style: whiteTextStyle(48),
-    });
-
-    this.app.focus.add(button, this.id);
-
-    this.addSignalConnection(
-      button.onClick.connect(() => {
-        const showCloseButton = this.config.toast.autoClose === true ? false : true;
-        const index = this.toaster.size;
-        const config: ToastConfig = {
-          message: `Toast #${index + 1} - This is a custom toast with different styling!`,
-          width: 400,
-          height: 100,
-          backgroundColor: 0x9b59b6,
-          backgroundAlpha: 1,
-          cornerRadius: 0,
-          colorBarWidth: 15,
-          duration: 5000,
-          padding: 18,
-          autoClose: this.config.toast.autoClose,
-          shadow: {
-            color: 0x9b59b6,
-            alpha: 0.3,
-            offset: { x: 2, y: 6 },
-          },
-          closeButton: {
-            show: showCloseButton,
-            class: ToastCloseButton,
-            position: 'top right',
-            size: 24,
-            offset: 12,
-          },
-          style: {
-            fontSize: 24,
-            fill: this.config.toast.textColor,
-            fontFamily: FONT_BODY,
-            fontWeight: 'bold',
-          },
-        };
-        this.toaster.show(config);
-      }),
-    );
   }
 
-  resize() {
-    super.resize();
-    this.buttonContainer.position.set(-128, -250);
+  private setCorner(corner: Corner) {
+    this.corner = corner;
+    this.toaster.config.position = corner;
+    this.toaster.config.stackDirection = corner.startsWith('top') ? 'down' : 'up';
+    this.placeToaster();
+    this.toaster.positionToasts();
+  }
+
+  /**
+   * The toaster computes positions in an app-sized box with its origin at the screen's top left. Shift that
+   * box so the chosen corner lands on the same corner of the stage.
+   */
+  private placeToaster() {
+    const { width, height } = this.stageSize;
+    const app = this.app.size;
+    const x = this.corner.endsWith('left') ? -width / 2 : width / 2 - app.width;
+    const y = this.corner.startsWith('top') ? -height / 2 : height / 2 - app.height;
+    this.toaster.position.set(x, y);
+  }
+
+  protected resizeStage({ width }: Size) {
+    if (!this.toaster) return;
+    this.headline.scale.set(Math.min(1, (width - 48) / (this.headline.width / this.headline.scale.x)));
+    this.placeToaster();
+    this.toaster.positionToasts(false);
+  }
+
+  public destroy() {
+    super.destroy();
+    this.closeTexture?.destroy(true);
   }
 }

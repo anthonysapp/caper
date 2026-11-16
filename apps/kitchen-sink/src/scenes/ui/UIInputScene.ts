@@ -1,6 +1,9 @@
-import { FlexContainer, Input, defineScene } from '@caperjs/core';
-
-import BaseScene from '@/shell/DemoScene';
+import { defineDemo } from '@/shell/demo';
+import DemoScene from '@/shell/DemoScene';
+import { Front } from '@/theme';
+import { FONT_BODY, FONT_CODE } from '@/utils/Constants';
+import { type Container, defineScene, Input, type InputProps, type Size } from '@caperjs/core';
+import type { Graphics, Text } from 'pixi.js';
 
 export const scene = defineScene({
   id: 'ui-input',
@@ -11,177 +14,213 @@ export const scene = defineScene({
   },
 });
 
+const FIELD_W = 404;
+const FIELD_H = 48;
+const CAPTION_GAP = 8;
+const ROW_GAP = 22;
+/** `.stage-label`: 16px in from the stage corner, 9 / 12 padding, radius 4, JetBrains Mono 12. */
+const LABEL_INSET = 16;
+const CARD_PAD = 32;
+
+/** On phones and touch screens the focused field is cloned big at the top, over a Deep brine backing. */
 const overlaySettings = {
-  activeFilter: ['mobile', 'touch'],
+  activeFilter: ['mobile', 'touch'] as ('mobile' | 'touch')[],
   marginTop: 60,
   scale: 2.5,
-  backing: { active: true, color: 0x0 },
+  backing: { active: true, color: Front.deepBrine },
 };
 
-export default class UIScene extends BaseScene {
-  public title = 'UI Input';
-  public subtitle = 'UI Input components';
+/** Shared look: a Label pill with an Ink edge, Ink text, Caper selection. */
+const base: Partial<InputProps> = {
+  minWidth: FIELD_W,
+  padding: [12, 18],
+  style: { fontFamily: FONT_BODY, fontSize: 18, fontWeight: '600', fill: Front.ink, align: 'left' },
+  bg: { radius: FIELD_H / 2, fill: { color: Front.label }, stroke: { width: 2, color: Front.ink } },
+  placeholder: { alpha: 0.55, color: Front.ink },
+  selection: { color: Front.caper },
+  caret: { color: Front.ink, alpha: 1 },
+};
 
-  protected list: FlexContainer;
+export default class UIInputScene extends DemoScene {
+  private form: Container;
+  private card: Graphics;
+  private fields: Input[] = [];
+  private captions: Text[] = [];
+  /** Extra room above a field, for the placeholder that floats up out of it. */
+  private extra: number[] = [];
+  private status: Container;
+  private statusBg: Graphics;
+  private statusText: Text;
+
+  protected demo() {
+    return defineDemo({
+      controls: [
+        {
+          type: 'buttons',
+          items: [
+            { label: 'Fill in', line: "name.value = 'Ada';", onPress: () => this.fill() },
+            { label: 'Clear', line: "name.value = '';", onPress: () => this.fields.forEach((f) => (f.value = '')) },
+            {
+              label: 'Focus',
+              line: 'this.app.focus.setFocus(name);',
+              onPress: () => this.app.focus.setFocus(this.fields[0]),
+            },
+          ],
+        },
+      ],
+      code: [
+        'const name = form.add.existing(',
+        '  new Input({',
+        '    ...base,',
+        "    placeholder: { text: 'Your name' },",
+        '  }),',
+        ');',
+        'name.onChange.connect(({ value }) =>',
+        '  this.setStatus(`NAME: ${value}`),',
+        ');',
+      ].join('\n'),
+      liveLine: "name.value = 'Ada';",
+      uses: ['Input', 'input.onChange', 'focusOverlay'],
+      source: 'apps/kitchen-sink/src/scenes/ui/UIInputScene.ts',
+    });
+  }
 
   public async initialize() {
     await super.initialize();
 
-    this.app.func.setActionContext('menu');
-    this.app.focus.addFocusLayer(this.id);
-
-    this.list = this.add.flexContainer({
-      alpha: 0,
-      layout: {
-        flexDirection: 'column',
-        gap: 30,
-        justifyContent: 'center',
-        alignItems: 'center',
-        width: this.app.size.width,
-        paddingTop: 200,
-      },
-    });
-
-    const input = this.list.add.existing(
+    // Fields sit in one container so the column can scale down on a narrow stage.
+    const form = this.stage.add.container();
+    this.form = form;
+    this.card = form.add.graphics();
+    const name = form.add.existing(
       new Input({
-        style: { align: 'left', fontSize: 32 },
-        placeholder: { text: 'I am  huge', alpha: 0.5, color: 0x666666 },
-        minWidth: 400,
-        padding: [20, 30],
-        bg: { radius: 200, stroke: { width: 6, color: 0x0 } },
-        selectionColor: 0x00ff00,
-        layout: { width: 412, height: 70 },
+        ...base,
+        placeholder: { ...base.placeholder, text: 'Your name' },
       }),
-      { label: 'input' },
     );
+    name.onChange.connect(({ value }) => this.setStatus(`NAME: ${value}`));
+    this.addField(name, 'TEXT');
 
-    const tel = this.list.add.existing(
+    const tel = this.addField(
       new Input({
-        minWidth: 400,
-        placeholder: { text: 'Valid phone number (regex)' },
-        padding: [12, 15],
-        error: {
-          input: { fill: 0xff0000 },
-          bg: { fill: 0xf5e0df, stroke: { width: 2, color: 0xff0000 } },
-        },
+        ...base,
         type: 'tel',
+        placeholder: { ...base.placeholder, text: 'Phone, checked by a regex' },
         regex: /^1?-?\(?([2-9][0-9]{2})\)?[-. ]?([2-9][0-9]{2})[-. ]?([0-9]{4})$/,
-        bg: {
-          stroke: {
-            width: 2,
-            color: 0x0,
-          },
+        error: {
+          input: { fill: Front.tomato },
+          bg: { fill: Front.label, stroke: { width: 3, color: Front.tomato } },
         },
-        layout: { width: 404, height: 48 },
       }),
-      { label: 'tel' },
+      'TEL',
     );
+    tel.onError.connect(() => this.setStatus('TEL: NOT A PHONE NUMBER'));
 
-    const input2 = this.list.add.existing(
-      new Input({
-        minWidth: 400,
-        style: { align: 'center' },
-        placeholder: { text: 'Align center' },
-        padding: [12, 15],
-        layout: { width: 404, height: 48 },
-      }),
-      { label: 'input2' },
+    this.addField(
+      new Input({ ...base, type: 'password', placeholder: { ...base.placeholder, text: 'Password' } }),
+      'PASSWORD',
     );
-
-    const input3 = this.list.add.existing(
+    this.addField(
       new Input({
-        minWidth: 400,
-        style: { align: 'right' },
-        placeholder: { text: 'Align right' },
-        padding: [12, 15],
-        focusOverlay: overlaySettings,
-        layout: { width: 404, height: 48 },
-      }),
-      { label: 'input3' },
-    );
-
-    const input4 = this.list.add.existing(
-      new Input({
-        minWidth: 400,
-        style: { align: 'left' },
-        placeholder: { text: 'Disallow numbers' },
-        padding: [12, 15],
-        pattern: '[^a-z]*',
-        focusOverlay: overlaySettings,
-        layout: { width: 404, height: 48 },
-      }),
-      { label: 'input4' },
-    );
-
-    const input5 = this.list.add.existing(
-      new Input({
-        minWidth: 400,
-        style: { align: 'left' },
-        placeholder: { text: 'Password' },
-        padding: [12, 15],
-        focusOverlay: overlaySettings,
-        type: 'password',
-        layout: { width: 404, height: 48 },
-      }),
-      { label: 'input5' },
-    );
-
-    const withOverlay = this.list.add.existing(
-      new Input({
-        minWidth: 400,
-        placeholder: { text: 'Touch overlay' },
-        padding: [12, 15],
-        focusOverlay: overlaySettings,
-        bg: {
-          radius: 10,
-          stroke: {
-            width: 3,
-            color: 0x0,
-          },
-        },
-        layout: { width: 404, height: 48 },
-      }),
-      { label: 'overlay' },
-    );
-    const withPersistentPlaceholder = this.list.add.existing(
-      new Input({
-        minWidth: 400,
+        ...base,
         placeholder: {
-          text: 'I am persistent',
-          alpha: 0.4,
+          ...base.placeholder,
+          text: 'Table number',
           positionOnType: 'top',
           scaleOnType: 0.7,
           animationOnType: { duration: 0.2, alpha: 1 },
           offsetOnType: { x: -12, y: 2 },
-          layout: { width: 400, height: 70, transformOrigin: 'top left' },
         },
-        padding: [15, 15],
-        bg: {
-          radius: 0,
-          stroke: {
-            width: 2,
-            color: 0x0,
-          },
-        },
-        layout: { width: 404, height: 48 },
       }),
-      { label: 'persistent' },
+      'FLOATING PLACEHOLDER',
+      14,
+    );
+    this.addField(
+      new Input({
+        ...base,
+        placeholder: { ...base.placeholder, text: 'Grows to fill a phone screen' },
+        focusOverlay: overlaySettings,
+      }),
+      'TOUCH OVERLAY',
     );
 
-    this.app.focus.add([input, tel, input2, input3, input4, input5, withOverlay, withPersistentPlaceholder], this.id);
-  }
-
-  async start() {
-    this.list.updateLayout();
-
-    this.app.ticker.addOnce(() => {
-      this.list.alpha = 1;
+    this.status = this.stage.add.container();
+    this.statusBg = this.status.add.graphics();
+    this.statusText = this.status.add.text({
+      text: '',
+      style: { fontFamily: FONT_CODE, fontSize: 12, fill: Front.ink },
     });
+    this.setStatus('TYPE IN A FIELD');
+
+    this.app.focus.add(this.fields, this.id);
+    this.resizeStage(this.stageSize);
   }
 
-  resize() {
-    super.resize();
-    this.list.layoutWidth = this.app.size.width;
-    this.list.position.set(-this.app.size.width * 0.5, -this.app.size.height * 0.5);
+  private addField(input: Input, caption: string, extra = 0) {
+    this.extra.push(extra);
+    if (!input.parent) {
+      this.form.add.existing(input);
+    }
+    this.fields.push(input);
+    this.captions.push(
+      this.form.add.text({
+        text: caption,
+        style: { fontFamily: FONT_CODE, fontSize: 12, letterSpacing: 1.2, fill: Front.ink },
+      }),
+    );
+    return input;
+  }
+
+  private fill() {
+    // Not the password: a value set from code shows in clear text (KNOWN_BUGS.md).
+    const [name, tel, , table] = this.fields;
+    name.value = 'Ada';
+    tel.value = '555-867-5309';
+    table.value = '4';
+  }
+
+  private setStatus(text: string) {
+    if (this.destroyed || !this.statusText) return;
+    this.statusText.text = text;
+    this.statusText.position.set(12, 9);
+    this.statusBg
+      .clear()
+      .roundRect(0, 0, Math.ceil(this.statusText.width) + 24, Math.ceil(this.statusText.height) + 18, 4)
+      .fill(Front.label);
+  }
+
+  protected resizeStage({ width, height }: Size) {
+    if (!this.status) return;
+    const caption = this.captions[0].height;
+    const pitch = caption + CAPTION_GAP + FIELD_H + ROW_GAP;
+    const total = pitch * this.fields.length - ROW_GAP + this.extra.reduce((a, b) => a + b, 0);
+    const x = -FIELD_W / 2;
+    let y = CARD_PAD;
+    this.fields.forEach((field, i) => {
+      this.captions[i].position.set(x, y);
+      field.position.set(x, y + caption + CAPTION_GAP + this.extra[i]);
+      y += pitch + this.extra[i];
+    });
+    // The form sits on a Label card with a hard Deep brine shadow.
+    const cardW = FIELD_W + CARD_PAD * 2;
+    const cardH = total + CARD_PAD * 2;
+    this.card
+      .clear()
+      .roundRect(x - CARD_PAD + 6, 6, cardW, cardH, 10)
+      .fill(Front.deepBrine)
+      .roundRect(x - CARD_PAD, 0, cardW, cardH, 10)
+      .fill(Front.label);
+    const scale = Math.min(1, (width - 32) / (cardW + 6), (height - 96) / (cardH + 6));
+    this.form.scale.set(scale);
+    this.form.y = (-cardH / 2) * scale;
+    this.status.position.set(-width / 2 + LABEL_INSET, -height / 2 + LABEL_INSET);
+  }
+
+  public destroy() {
+    // Blur first: Input.destroy leaves a focused field's touch overlay behind (KNOWN_BUGS.md); a blur removes it.
+    if (document.activeElement instanceof HTMLInputElement) {
+      document.activeElement.blur();
+    }
+    super.destroy();
   }
 }

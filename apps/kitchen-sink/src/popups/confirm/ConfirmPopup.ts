@@ -1,9 +1,8 @@
-import { Container, definePopup, Focusable, Interactive, IPopup, Popup } from '@caperjs/core';
-import { Text } from 'pixi.js';
+import { type Button, Container, definePopup, IPopup, Popup } from '@caperjs/core';
 
-import { FONT_BODY } from '@/utils/Constants';
-import CaperPanel from '@/ui/CaperPanel';
-import CloseButton from '@/ui/CloseButton';
+import { Front } from '@/theme';
+import { PillButton } from '@/ui/front/PillButton';
+import { FONT_BODY, FONT_DISPLAY } from '@/utils/Constants';
 import { gsap } from 'gsap';
 
 export const popup = definePopup({
@@ -11,104 +10,82 @@ export const popup = definePopup({
   active: true,
 });
 
-const _Button = Focusable(Interactive(Container));
-
-class ConfirmButton extends _Button {
-  constructor(text: string, fill: number) {
-    super();
-    this.cursor = 'pointer';
-    this.add.graphics().roundRect(0, 0, 160, 48, 8).fill(fill);
-    const txt = this.add.existing(
-      new Text({
-        text,
-        resolution: 2,
-        style: { fontFamily: FONT_BODY, fontSize: 22, fontWeight: 'bold', fill: 0xffffff },
-      }),
-      { x: 80, y: 24 },
-    );
-    txt.anchor.set(0.5);
-  }
-}
+const WIDTH = 440;
+const PAD = 32;
+const RADIUS = 10;
+const SHADOW = 6;
+/** The backing over the app: Deep brine, not black. */
+const BACKING_ALPHA = 0.85;
 
 export default class ConfirmPopup extends Popup implements IPopup {
   private window: Container;
-  private panel: CaperPanel;
-  private closeBtn: CloseButton;
-  private confirmBtn: ConfirmButton;
-  private cancelBtn: ConfirmButton;
+  private confirmBtn: Button;
+  private cancelBtn: Button;
   private _showAnimation: gsap.core.Timeline;
 
   initialize() {
-    const panelWidth = Math.min(this.app.size.width - 40, 440);
+    const width = Math.min(this.app.size.width - 40, WIDTH);
+    this.window = this.view.add.container();
+    const bg = this.window.add.graphics();
 
-    this.window = this.view.add.container({ x: -panelWidth / 2, y: -150 });
-    this.panel = this.window.add.existing(
-      new CaperPanel({ width: panelWidth, height: 300, heading: 'Confirm' }),
-    );
-
-    this.window.add.existing(
-      new Text({
-        text: this.config.data?.title ?? 'Are you sure?',
-        resolution: 2,
-        roundPixels: true,
-        style: {
-          fontFamily: FONT_BODY,
-          fontSize: 20,
-          fill: 0xffffff,
-          wordWrap: true,
-          wordWrapWidth: panelWidth - 80,
-        },
-      }),
-      { x: 40, y: 70 },
-    );
-
-    this.closeBtn = this.window.add.existing(new CloseButton(32), {
-      x: panelWidth - 44,
-      y: 12,
+    const heading = this.window.add.text({
+      text: 'Confirm',
+      x: PAD,
+      y: PAD,
+      style: { fontFamily: FONT_DISPLAY, fontSize: 32, lineHeight: 36, fill: Front.ink },
     });
-    this.closeBtn.accessibleTitle = 'Close button';
-    this.closeBtn.accessibleHint = 'Click to close popup';
+    const body = this.window.add.text({
+      text: this.config.data?.title ?? 'Are you sure?',
+      x: PAD,
+      y: heading.y + heading.height + 12,
+      style: {
+        fontFamily: FONT_BODY,
+        fontSize: 18,
+        lineHeight: 25,
+        fill: Front.ink,
+        wordWrap: true,
+        wordWrapWidth: width - PAD * 2,
+      },
+    });
 
-    this.confirmBtn = this.window.add.existing(new ConfirmButton('Confirm', 0x4caf50), {
-      x: panelWidth / 2 - 170,
-      y: 220,
-    });
-    this.cancelBtn = this.window.add.existing(new ConfirmButton('Cancel', 0xef5350), {
-      x: panelWidth / 2 + 10,
-      y: 220,
-    });
+    this.confirmBtn = this.window.add.existing(PillButton.make(this.window, 'primary', 'Confirm'));
+    this.cancelBtn = this.window.add.existing(PillButton.make(this.window, 'control', 'Cancel'));
+    const y = body.y + body.height + 24;
+    this.confirmBtn.position.set(PAD, y);
+    this.cancelBtn.position.set(PAD + this.confirmBtn.view.width + 12, y + 2);
+    const height = y + this.confirmBtn.view.height + PAD;
+
+    bg.roundRect(SHADOW, SHADOW, width, height, RADIUS).fill(Front.ink);
+    bg.roundRect(0, 0, width, height, RADIUS).fill(Front.label);
+    this.window.pivot.set(width / 2, height / 2);
 
     this.firstFocusableEntity = this.confirmBtn;
     this.app.focus.add(this.cancelBtn, this.id, false);
 
     if (this.backing) {
+      this.backing.tint = Front.deepBrine;
       this.backing.alpha = 0;
     }
     this.window.alpha = 0;
-    this.window.pivot.set(0, -10);
+    this.window.y = 10;
   }
 
   async show() {
     this._showAnimation = gsap.timeline();
     if (this.backing) {
-      this._showAnimation.to(this.backing, { alpha: 1, duration: 0.5, ease: 'sine.out' });
+      this._showAnimation.to(this.backing, { alpha: BACKING_ALPHA, duration: 0.4, ease: 'sine.out' });
     }
-    this._showAnimation.to(this.window, { alpha: 1, duration: 0.3, ease: 'sine.out' }, '<+=0.25');
-    this._showAnimation.to(this.window.pivot, { x: 0, y: 0, duration: 0.3, ease: 'sine.out' }, '<');
+    this._showAnimation.to(this.window, { alpha: 1, y: 0, duration: 0.3, ease: 'sine.out' }, '<+=0.15');
     return this._showAnimation;
   }
 
   start() {
     const pick = (choice: 'confirm' | 'cancel') => {
       this.config.data = { ...this.config.data, choice };
-      this.close();
+      void this.close();
     };
-    this.confirmBtn.onInteraction('click').connectOnce(() => pick('confirm'));
-    this.confirmBtn.onInteraction('tap').connectOnce(() => pick('confirm'));
-    this.cancelBtn.onInteraction('click').connectOnce(() => pick('cancel'));
-    this.cancelBtn.onInteraction('tap').connectOnce(() => pick('cancel'));
-    this.closeBtn.onInteraction('click').connectOnce(() => pick('cancel'));
-    this.closeBtn.onInteraction('tap').connectOnce(() => pick('cancel'));
+    this.confirmBtn.onClick.connectOnce(() => pick('confirm'));
+    this.cancelBtn.onClick.connectOnce(() => pick('cancel'));
   }
 
   async hide() {
@@ -116,15 +93,8 @@ export default class ConfirmPopup extends Popup implements IPopup {
     return this._showAnimation.reverse();
   }
 
-  resize() {
-    super.resize();
-    const targetWidth = Math.min(this.app.size.width - 40, 440);
-    if (this.panel.width !== targetWidth) {
-      this.panel.resize(targetWidth, 300);
-    }
-    this.closeBtn.x = targetWidth - 44;
-    this.confirmBtn.x = targetWidth / 2 - 170;
-    this.cancelBtn.x = targetWidth / 2 + 10;
-    this.window.x = -this.window.width * 0.5;
+  destroy(options?: Parameters<Popup['destroy']>[0]) {
+    this._showAnimation?.kill();
+    super.destroy(options);
   }
 }

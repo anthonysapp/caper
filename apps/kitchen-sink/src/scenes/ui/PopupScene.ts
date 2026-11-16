@@ -1,7 +1,10 @@
-import { FONT_BODY } from '@/utils/Constants';
-import { Button, FlexContainer, PopupConfig, PopupId, defineScene } from '@caperjs/core';
-
-import BaseScene from '@/shell/DemoScene';
+import { defineDemo } from '@/shell/demo';
+import DemoScene from '@/shell/DemoScene';
+import { Front } from '@/theme';
+import { PillButton } from '@/ui/front/PillButton';
+import { FONT_BODY, FONT_CODE, FONT_DISPLAY } from '@/utils/Constants';
+import { type Button, type Container, defineScene, type Size } from '@caperjs/core';
+import type { Graphics, Text } from 'pixi.js';
 
 export const scene = defineScene({
   id: 'ui-popup',
@@ -12,111 +15,152 @@ export const scene = defineScene({
   },
 });
 
-export default class PopupScene extends BaseScene {
-  protected readonly title = 'Popups';
-  protected readonly subtitle =
-    'Open a popup by clicking a button.\nThe' + ' different popups have different behaviors.';
-  protected buttons: Button[] = [];
-  protected buttonContainer: FlexContainer;
+const MARGIN = 48;
+/** `.stage-label`: 16px in from the stage corner, 9 / 12 padding, radius 4, JetBrains Mono 12. */
+const LABEL_INSET = 16;
+
+export default class PopupScene extends DemoScene {
+  private block: Container;
+  private headline: Text;
+  private sub: Text;
+  private open: Button;
+  private status: Container;
+  private statusBg: Graphics;
+  private statusText: Text;
+  /** The action context before this scene set `game`, put back on the way out. */
+  private entryContext: typeof this.app.actionContext;
+
+  protected demo() {
+    return defineDemo({
+      controls: [
+        {
+          type: 'buttons',
+          items: [
+            {
+              label: 'Example',
+              line: "this.app.action('show_popup', { id: 'example' });",
+              onPress: () => this.showExample(),
+            },
+            {
+              label: 'No Escape',
+              line: 'closeOnEscape: false,',
+              onPress: () =>
+                this.app.action('show_popup', {
+                  id: 'example',
+                  data: { title: "Escape won't close this one." },
+                  closeOnEscape: false,
+                }),
+            },
+            {
+              label: 'No outside',
+              line: 'closeOnPointerDownOutside: false,',
+              onPress: () =>
+                this.app.action('show_popup', {
+                  id: 'example',
+                  data: { title: "A click outside won't close this one." },
+                  closeOnPointerDownOutside: false,
+                }),
+            },
+            {
+              label: 'Confirm',
+              line: "this.app.action('show_popup', { id: 'confirm' });",
+              onPress: () =>
+                this.app.action('show_popup', {
+                  id: 'confirm',
+                  data: { title: 'Close the shop for the night?' },
+                }),
+            },
+          ],
+        },
+      ],
+      code: [
+        "this.app.action('show_popup', {",
+        "  id: 'example',",
+        "  data: { title: 'Example Popup' },",
+        '  closeOnEscape: false,',
+        '});',
+        'this.app.popups.onHidePopup.connect(',
+        '  ({ id, data }) => this.closed(id, data),',
+        ');',
+      ].join('\n'),
+      liveLine: "this.app.action('show_popup', { id: 'example' });",
+      uses: ['app.popups', "app.action('show_popup')", 'definePopup'],
+      source: 'apps/kitchen-sink/src/scenes/ui/PopupScene.ts',
+    });
+  }
 
   public async initialize() {
     await super.initialize();
+    this.entryContext = this.app.actionContext;
     this.app.func.setActionContext('game');
-    this.app.focus.addFocusLayer(this.id);
 
-    // Popups are now auto-registered from discovery (src/popups/). No
-    // addPopup() calls needed — just reference the discovered ids.
-
-    this.app.popups.onHidePopup.connect((detail) => {
-      if (detail.id === 'confirm') {
-        console.log(`[PopupScene] Confirm popup closed — user picked: ${detail.data?.choice ?? 'unknown'}`);
-      }
-    });
-
-    this.buttonContainer = this.add.flexContainer({
-      gap: 10,
-      flexWrap: 'wrap',
-      justifyContent: 'center',
-      alignItems: 'center',
-      label: 'Popup Buttons',
-      x: this.app.size.width,
-    });
-
-    this.addButton('Example', () => {
-      this.app.action('show_popup', {
-        id: 'example',
-        data: { title: `Example Popup` },
-      });
-    });
-    this.addButton('No ESC Close', () =>
-      this.app.action('show_popup', {
-        id: 'example',
-        data: { title: `Example Popup:\nWon't close on ESC` },
-        closeOnEscape: false,
-      }),
+    // Popups are auto-registered from discovery (src/popups/); just reference their ids.
+    this.addSignalConnection(
+      this.app.popups.onShowPopup.connect(({ id }) => this.setStatus(`OPEN: ${String(id).toUpperCase()}`)),
+      this.app.popups.onHidePopup.connect(({ id, data }) => this.closed(id, data)),
     );
-    this.addButton('No Outside Close', () =>
-      this.app.action('show_popup', {
-        id: 'example',
-        data: { title: "Example Popup:\nWon't close on click outside" },
-        closeOnPointerDownOutside: false,
-        backing: { color: 'red' },
-      }),
-    );
-    this.addButton('Confirm', () =>
-      this.app.action('show_popup', {
-        id: 'confirm',
-        data: { title: 'Confirm Popup' },
-      }),
-    );
-  }
 
-  public async start() {
-    this.app.focus.add(this.buttons, this.id, true);
-  }
-
-  addButton(label: string = 'Button', callback: () => void) {
-    const btn = this.buttonContainer.add.button({
-      scale: 0.5,
-      cursor: 'pointer',
-      textures: { default: 'btn/blue', hover: 'btn/yellow', disabled: 'btn/grey', active: 'btn/red' },
-      sheet: 'ui',
-      accessibleTitle: label,
-      accessibleHint: `Press me to show a popup`,
-      layout: { width: 256, height: 70 },
-      label,
+    this.block = this.stage.add.container();
+    this.headline = this.block.add.text({
+      text: 'Popups sit\nover everything.',
+      style: { fontFamily: FONT_DISPLAY, fontSize: 64, lineHeight: 66, fill: Front.label },
     });
-
-    btn.addLabel({
-      text: label,
-      anchor: 0.5,
-      resolution: 2,
-      style: { fill: 0xffffff, fontFamily: FONT_BODY, fontWeight: 'bold', fontSize: 48, align: 'center' },
+    this.sub = this.block.add.text({
+      text: 'Open one here or from the panel. Escape or a click outside closes it.',
+      style: { fontFamily: FONT_BODY, fontSize: 20, lineHeight: 28, fill: Front.sage, wordWrap: true },
     });
+    this.open = this.block.add.existing(PillButton.make(this.block, 'primary', 'Show a popup'));
+    this.open.onClick.connect(() => this.showExample());
+    this.app.focus.add(this.open, this.id);
 
-    this.addSignalConnection(btn.onClick.connect(callback));
+    this.status = this.stage.add.container();
+    this.statusBg = this.status.add.graphics();
+    this.statusText = this.status.add.text({
+      text: '',
+      style: { fontFamily: FONT_CODE, fontSize: 12, fill: Front.ink },
+    });
+    this.setStatus('NO POPUP OPEN');
 
-    this.buttons.push(btn);
-
-    btn.label = label;
-
-    return btn;
+    this.resizeStage(this.stageSize);
   }
 
-  showPopup(
-    popupId: PopupId,
-    config: Partial<PopupConfig> = {
-      backing: { color: 0x222222 },
-      data: { title: `Example Popup ${popupId}` },
-    },
-  ) {
-    this.app.popups.show(popupId, config);
+  private showExample() {
+    this.app.action('show_popup', { id: 'example', data: { title: 'Example Popup' } });
   }
 
-  resize() {
-    super.resize();
-    this.buttonContainer.layoutWidth = this.app.size.width;
-    this.buttonContainer.x = -this.app.size.width * 0.5;
-    this.buttonContainer.y = -this.buttonContainer.height * 0.5;
+  private closed(id: string | number, data?: { choice?: string }) {
+    const choice = data?.choice ? `, ${data.choice.toUpperCase()}` : '';
+    this.setStatus(`CLOSED: ${String(id).toUpperCase()}${choice}`);
+  }
+
+  private setStatus(text: string) {
+    if (this.destroyed || !this.statusText) return;
+    this.statusText.text = text;
+    this.statusText.position.set(12, 9);
+    this.statusBg
+      .clear()
+      .roundRect(0, 0, Math.ceil(this.statusText.width) + 24, Math.ceil(this.statusText.height) + 18, 4)
+      .fill(Front.label);
+  }
+
+  protected resizeStage({ width, height }: Size) {
+    if (!this.block) return;
+    const margin = Math.min(MARGIN, width * 0.06);
+    const inner = width - margin * 2;
+    const scale = Math.min(1, inner / this.headline.width);
+    this.headline.scale.set(scale);
+    this.sub.style.wordWrapWidth = Math.min(520, inner);
+    this.sub.position.set(2, this.headline.height + 24);
+    this.open.position.set(0, this.sub.y + this.sub.height + 32);
+    this.block.position.set(-width / 2 + margin, -this.block.height / 2);
+    this.status.position.set(-width / 2 + LABEL_INSET, -height / 2 + LABEL_INSET);
+  }
+
+  public destroy() {
+    // A scene change drops open popups without handing back the action context (KNOWN_BUGS: popups on
+    // scene change), so close them here and put the context back ourselves.
+    this.app.popups.removeAllPopups();
+    this.app.actionContext = this.entryContext;
+    super.destroy();
   }
 }

@@ -85,7 +85,11 @@ const SIZES: Record<CardSize, SizeSpec> = {
 };
 
 const RADIUS = 10;
-const THUMB_RADIUS = 8;
+/**
+ * The thumbnails carry a dark frame about 8px wide (of 800) from the capture. Cover the card with the
+ * picture inside it, so no dark sliver shows along the thumb's edges.
+ */
+const THUMB_TRIM = 10 / 800;
 const RING = 3;
 const RING_OFFSET = 4;
 
@@ -150,17 +154,20 @@ export default class Card extends _Base {
 
     this.bg = this.add.sprite({ asset: cardTexture(this, width, this.cardHeight) });
 
-    // Thumb: all four corners rounded, the copy block covers the bottom two.
+    // Thumb: edge to edge, all four corners at the card's radius; the copy block covers the bottom two.
     const texture = this.make.texture({ asset: `thumbs/${entry.id}` });
-    const scale = Math.max(width / texture.width, thumbHeight / texture.height);
+    const scale = Math.max(
+      width / (texture.width * (1 - THUMB_TRIM * 2)),
+      thumbHeight / (texture.height * (1 - THUMB_TRIM * 2)),
+    );
     const matrix = new Matrix()
       .scale(scale, scale)
       .translate((width - texture.width * scale) / 2, (thumbHeight - texture.height * scale) / 2);
     this.add
       .graphics()
-      .roundRect(0, 0, width, thumbHeight + THUMB_RADIUS, THUMB_RADIUS)
+      .roundRect(0, 0, width, thumbHeight + RADIUS, RADIUS)
       .fill({ texture, matrix, textureSpace: 'global' })
-      .rect(0, thumbHeight, width, THUMB_RADIUS)
+      .rect(0, thumbHeight, width, RADIUS)
       .fill(Front.label);
 
     this.add.existing(title).position.set(spec.padX, thumbHeight + spec.padTop);

@@ -4,9 +4,10 @@ import { go } from '@/shell/nav';
 import { Front } from '@/theme';
 import Card from '@/ui/front/Card';
 import { Chip } from '@/ui/front/Chip';
+import { PillButton } from '@/ui/front/PillButton';
 import TopBar from '@/ui/front/TopBar';
 import { FONT_BODY, FONT_TITLE } from '@/utils/Constants';
-import { Container, defineScene, type IFocusable, Scene, type ScrollBox, type Size } from '@caperjs/core';
+import { type Button, Container, defineScene, type IFocusable, Scene, type ScrollBox, type Size } from '@caperjs/core';
 import type { Graphics, Text } from 'pixi.js';
 
 export const scene = defineScene({
@@ -21,7 +22,7 @@ export const scene = defineScene({
 type Filter = DemoGroup | 'All';
 
 const SPECIALS = 3;
-const EMPTY = 'Nothing on the shelf by that name. We were never here.';
+const EMPTY = 'Nothing on the shelf by that name.';
 /** D1-Home `.home-hero`: 148 high, 28 gap, 26 under. */
 const HERO_HEIGHT = 148;
 const HERO_GAP = 28;
@@ -54,7 +55,9 @@ export default class Start extends Scene {
   private shelfHead: Text;
   private chipRow: Container;
   private grid: Container;
-  private empty: Text;
+  /** The empty state: one line and a "Clear search" pill. */
+  private empty: Container;
+  private clearButton: Button;
   private chips: Chip[] = [];
   private specialCards: Card[] = [];
   private gridCards: Card[] = [];
@@ -164,7 +167,8 @@ export default class Start extends Scene {
       return chip;
     });
     this.grid = this.page.add.container();
-    this.empty = this.page.add.text({
+    this.empty = this.page.add.container();
+    const emptyText = this.empty.add.text({
       text: EMPTY,
       style: {
         fontFamily: FONT_BODY,
@@ -175,6 +179,9 @@ export default class Start extends Scene {
         wordWrapWidth: L.contentWidth,
       },
     });
+    this.clearButton = this.empty.add.existing(PillButton.make(this.empty, 'outline', 'Clear search'));
+    this.clearButton.y = Math.ceil(emptyText.height) + 16;
+    this.clearButton.onClick.connect(() => this.clearSearch());
     this.applyFilter();
     this.registerFocus(true);
   }
@@ -264,6 +271,20 @@ export default class Start extends Scene {
     return height;
   }
 
+  /** Empties the search field, shows the shelf again and puts focus on its first card. */
+  private clearSearch() {
+    this.bar.search?.focusOut();
+    if (this.bar.search) {
+      this.bar.search.value = '';
+    }
+    this.query = '';
+    this.applyFilter();
+    const first = this.gridCards[0];
+    if (first) {
+      this.app.focus.focus(first);
+    }
+  }
+
   private setFilter(filter: Filter) {
     this.filter = filter;
     this.chips.forEach((chip) => (chip.active = chip.label === filter));
@@ -349,7 +370,11 @@ export default class Start extends Scene {
       this.app.focus.add(this.headFocus, this.id);
     }
     this.clearCardFocus();
-    this.cardFocus = [...(this.specials?.visible ? this.specialCards : []), ...this.gridCards];
+    this.cardFocus = [
+      ...(this.specials?.visible ? this.specialCards : []),
+      ...this.gridCards,
+      ...(this.empty?.visible ? [this.clearButton] : []),
+    ];
     this.app.focus.add(this.cardFocus, this.id);
   }
 
