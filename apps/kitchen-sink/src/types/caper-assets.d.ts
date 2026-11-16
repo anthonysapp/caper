@@ -334,6 +334,18 @@ export type AssetTPSFramesIn<B extends AssetBundles> = B extends keyof AssetTPSF
  * const font: AssetFonts = 'SpaceGrotesk-Regular';
  */
 export type AssetFonts = 
+  | 'Caprasimo-Regular'
+  | 'Caprasimo-Regular.ttf'
+  | 'FamiljenGrotesk-Bold'
+  | 'FamiljenGrotesk-Bold.ttf'
+  | 'FamiljenGrotesk-Regular'
+  | 'FamiljenGrotesk-Regular.ttf'
+  | 'FamiljenGrotesk-SemiBold'
+  | 'FamiljenGrotesk-SemiBold.ttf'
+  | 'JetBrainsMono-Medium'
+  | 'JetBrainsMono-Medium.ttf'
+  | 'JetBrainsMono-Regular'
+  | 'JetBrainsMono-Regular.ttf'
   | 'SpaceGrotesk-Bold'
   | 'SpaceGrotesk-Bold.ttf'
   | 'SpaceGrotesk-Medium'
@@ -342,6 +354,18 @@ export type AssetFonts =
   | 'SpaceGrotesk-Regular.ttf'
   | 'Syncopate-Bold'
   | 'Syncopate-Bold.ttf'
+  | 'splash/fonts/Caprasimo-Regular'
+  | 'splash/fonts/Caprasimo-Regular.ttf'
+  | 'splash/fonts/FamiljenGrotesk-Bold'
+  | 'splash/fonts/FamiljenGrotesk-Bold.ttf'
+  | 'splash/fonts/FamiljenGrotesk-Regular'
+  | 'splash/fonts/FamiljenGrotesk-Regular.ttf'
+  | 'splash/fonts/FamiljenGrotesk-SemiBold'
+  | 'splash/fonts/FamiljenGrotesk-SemiBold.ttf'
+  | 'splash/fonts/JetBrainsMono-Medium'
+  | 'splash/fonts/JetBrainsMono-Medium.ttf'
+  | 'splash/fonts/JetBrainsMono-Regular'
+  | 'splash/fonts/JetBrainsMono-Regular.ttf'
   | 'splash/fonts/SpaceGrotesk-Bold'
   | 'splash/fonts/SpaceGrotesk-Bold.ttf'
   | 'splash/fonts/SpaceGrotesk-Medium'
@@ -484,6 +508,9 @@ export type AssetModelsIn<B extends AssetBundles> = B extends keyof AssetModelsB
  * const fontFamily: AssetFontFamilies = 'Space Grotesk';
  */
 export type AssetFontFamilies = 
+  | 'Caprasimo'
+  | 'FamiljenGrotesk'
+  | 'JetBrainsMono'
   | 'SpaceGrotesk'
   | 'Syncopate';
 

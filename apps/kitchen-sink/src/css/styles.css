@@ -38,7 +38,7 @@ html {
   height: var(--app-height, 100%);
   background-color: var(--caper-ink);
   overflow: hidden;
-  font-family: 'SpaceGrotesk', sans-serif;
+  font-family: 'FamiljenGrotesk', sans-serif;
   color: var(--caper-text);
 }
 
@@ -196,7 +196,7 @@ body.reel-open .reel {
   border: none;
   border-radius: 4px;
   padding: 5px 10px;
-  font-family: 'SpaceGrotesk', sans-serif;
+  font-family: 'FamiljenGrotesk', sans-serif;
   font-size: 12px;
   font-weight: 500;
   color: var(--caper-ink);
@@ -287,7 +287,7 @@ body.reel-open .reel {
 }
 
 .reel-group-label {
-  font-family: 'SpaceGrotesk', sans-serif;
+  font-family: 'FamiljenGrotesk', sans-serif;
   font-size: 10px;
   font-weight: 700;
   letter-spacing: 0.15em;
@@ -362,7 +362,7 @@ body.reel-open .reel {
 
 .scene-card-thumb-initial {
   position: relative;
-  font-family: 'Syncopate', sans-serif;
+  font-family: 'Caprasimo', sans-serif;
   font-size: 28px;
   font-weight: 700;
   color: var(--caper-olive-hi);
