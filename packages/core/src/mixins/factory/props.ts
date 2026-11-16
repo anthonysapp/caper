@@ -4,6 +4,7 @@ import type { ContainerConfig } from '../../display/Container';
 import type { ParticleContainerConfig } from '../../display/ParticleContainer';
 import type { ButtonConfig } from '../../ui/Button';
 import type { FlexContainerConfig } from '../../ui/FlexContainer';
+import type { ScrollBoxConfig } from '../../ui/ScrollBox';
 import type { UICanvasProps } from '../../ui/UICanvas';
 import type {
   BitmapFontFamilyAsset,
@@ -184,6 +185,8 @@ export interface ContainerProps
 export interface ParticleContainerProps extends AbstractProps, ParticleContainerConfig {}
 
 export interface FlexContainerProps extends ContainerProps, FlexContainerConfig {}
+
+export type ScrollBoxProps = Partial<ContainerProps> & ScrollBoxConfig;
 
 export interface UICanvasFactoryProps extends ContainerProps, UICanvasProps {}
 

@@ -8,14 +8,15 @@
 `@pixi/layout` (a Yoga/flexbox binding for Pixi) rather than raw
 transform math. Two modules carry the layout model — `UICanvas` (a
 9-region, safe-area-aware screen frame) and `FlexContainer` (a thin,
-convenience-heavy wrapper around a single `@pixi/layout`-enabled node) —
-and five widgets build on them: `Button` (press/hover state machine +
+convenience-heavy wrapper around a single `@pixi/layout`-enabled node).
+The layer also includes six widgets: `Button` (press/hover state machine +
 texture swapping), `Input` (a hidden real `<input>` DOM element driving a
 Pixi text render, for actual keyboard/IME text entry), `Joystick`
 (drag-vector-to-direction/power), `Popup` (a `Container` subclass wired
 into the focus system and action-context stack, discovered like scenes
 via `definePopup`), and `Toast`/`Toaster` (a queue-managed stack of
-auto-dismissing notifications). All of it composes the same mixin stack
+auto-dismissing notifications), and `ScrollBox` (a one-axis drag/wheel
+scroll viewport with optional rectangular clip). All of it composes the same mixin stack
 described in [Mixins & the Factory](mixins-and-factory.md) — `Factory()`
 for `this.add`/`this.make`, `WithSignals` for signal-connection lifecycle,
 `Interactive`/`Focusable` for pointer + DOM-focus wiring.
@@ -71,6 +72,20 @@ layout keys into one deferred update. Emits `onLayoutComplete` (`Signal<()
 => void>`) after every `updateLayout()` pass (`FlexContainer.ts:56, 163`)
 — `UICanvas` listens to this on every `FlexContainer` child added via
 `addElement` to re-run its own layout (`UICanvas.ts:635-637`).
+
+**ScrollBox** (`packages/core/src/ui/ScrollBox.ts:20`). Construct via
+`this.add.scrollBox({...})` / `this.make.scrollBox({...})` (`ScrollBoxProps` in
+`mixins/factory/props.ts`). Required: `width`, `height` (viewport size in the
+box's local units); optional `direction` (`'vertical'` | `'horizontal'`, default
+`'vertical'`), `clip` (default `true`, rectangular `Graphics` mask), `drag`
+(default `true`, touch and mouse with inertia), `wheel` (default `true`),
+`followFocus` (default `true`, scrolls focused descendants into view),
+`dragThreshold` (default `8`, px before a press becomes a drag). Public
+surface: `content` (`Container`, where callers parent scrollable children),
+`scroll` get/set (clamped), `maxScroll`, `setSize(width, height)` (re-clamps),
+`refresh()` (re-measure after content size changes), `scrollTo(pos, animate?)`,
+`scrollIntoView(child, padding?)`, `onScroll` (`Signal<(scroll: number) => void>`).
+Does not require `useLayout: true` (unlike `UICanvas` / `FlexContainer`).
 
 **Button** — `packages/core/src/ui/Button.ts:99`. Construct via
 `this.add.button({...})` or `new Button(config)`. Required:
@@ -163,6 +178,8 @@ animate every toast out and clear the stack.
 |---|---|---|
 | `ui/UICanvas.ts` | Screen-frame layout: 9-region edge placement, safe-area-aware padding, free-floating anchored bindings, debug overlay. | `UICanvas`, `UICanvasEdge`, `UICanvasBindFn`, `computeEffectivePadding` |
 | `ui/FlexContainer.ts` | Thin `@pixi/layout` wrapper: convenience getters/setters for flex style keys, auto-`isLeaf` for text measurement, debug overlay. | `FlexContainer`, `FlexContainerConfig`, `isText` |
+| `ui/ScrollBox.ts` | One-axis scroll viewport: drag, wheel, inertia, optional rectangular clip, focus follow, `content` subtree for children. | `ScrollBox`, `ScrollBoxConfig` |
+| `ui/scrollMath.ts` | Pure scroll helpers (no Pixi/Caper imports): clamp, max scroll, inertia decay, reveal math for `scrollIntoView`. | `clampScroll`, `maxScroll`, `stepInertia`, `scrollToReveal` |
 | `ui/Button.ts` | Press/hover/click state machine over a `Sprite`, texture-per-state swapping, optional text label and sound/action hooks. | `Button`, `IButton`, `ButtonConfig` |
 | `ui/Input.ts` | Pixi-rendered text field backed by a real hidden `<input>` DOM element; mobile focus-overlay clone, validation, caret/selection sync. | `Input`, `InputOptions`, `InputDetail` |
 | `ui/Joystick.ts` | Drag-vector virtual joystick: angle/direction/power signal, 8-way direction sectoring. | `Joystick`, `IJoystick`, `JoystickSignalDetail` |
@@ -172,6 +189,8 @@ animate every toast out and clear the stack.
 | `ui/index.ts` | Barrel re-exporting all of the above (external-consumer surface, per the mixins-and-factory cycle rules — internal display/ui code should still prefer concrete imports). | re-exports |
 | `ui/UICanvas.test.ts` | Behavioral evidence for `computeEffectivePadding` only (padding + safe area, non-compounding on repeated calls) — stubs `Application` entirely, no display-tree assertions. | — |
 | `ui/Button.test.ts` | Behavioral evidence for the press-state machine: mid-press disable/re-enable, `pointerupoutside` while disabled, destroy cleanup, synthetic keyboard activation (no `pointerId`). Builds a `Button` via `Object.create(Button.prototype)` and hand-inits only the fields the handlers touch — bypasses the real mixin constructor chain entirely. | — |
+| `ui/ScrollBox.test.ts` | Drag threshold, child click suppression during drag, `setSize` re-clamp, focus follow, real-constructor clip and content measurement. | — |
+| `ui/scrollMath.test.ts` | Unit tests for `scrollMath` pure functions. | — |
 
 ## Layout model
 
@@ -303,6 +322,30 @@ already declared its own layout.
   fn)` defaults the listener's `this` to the emitter when no context is
   passed, but it's a different, implicit mechanism than the rest of the
   module relies on.
+- **`ScrollBox` children go in `box.content`, never on the box itself.**
+  Adding to `content` schedules `refresh()` on the next ticker frame; a direct
+  `FlexContainer` child's `onLayoutComplete` does the same. Call
+  `refresh()` yourself when a child's size changes without add/remove or
+  layout completion (e.g. text edits). Extent is `content.getLocalBounds()`
+  along the scroll axis.
+- **Drag versus tap:** a press that moves more than `dragThreshold` becomes a
+  drag. For the rest of that press the box sets `content.interactiveChildren =
+  false`, so the child under the finger gets `pointerupoutside` instead of a
+  click (`Button` handles that path; see `Button.test.ts`). Restored one
+  ticker frame after release.
+- **`ScrollBox` wheel input** uses Pixi's federated `wheel` event on the box,
+  so scrolling only happens while the pointer is over the viewport.
+- **`followFocus`** listens to `app.focus.onFocusChange` and calls
+  `scrollIntoView` when the new target is inside `content`. That covers Tab
+  and arrow focus moves; core does not handle PageUp/PageDown (call
+  `scrollTo` from app code if needed).
+- **Inertia** runs on `app.ticker` (stops with `app.pause()`), killed in
+  `destroy()`. Animated `scrollTo` uses a direct GSAP tween on `scroll`,
+  not `addAnimation` / the `Animated` mixin.
+- **One axis per box.** No scrollbar art, overscroll bounce, or nested-box
+  arbitration. `clip: false` when caller chrome already hides overflow (opaque
+  bars drawn above the scroll layer); default `clip: true` uses one
+  axis-aligned rectangular mask (plumbing, not art-style masking).
 
 ## Recipes
 
@@ -367,4 +410,26 @@ const panel = this.add.flexContainer({
   flexDirection: 'column',
   gap: 8,
 });
+```
+
+**Scrollable level list inside a fixed viewport:**
+
+```ts
+const list = this.add.scrollBox({ width: 320, height: 480, direction: 'vertical' });
+const column = list.content.add.flexContainer({
+  flexDirection: 'column',
+  gap: 12,
+  layout: { width: 320 },
+});
+for (const level of levels) {
+  column.add.button({
+    textures: { default: 'button/default' },
+    textLabel: { text: level.name },
+    actions: { click: { id: 'pick_level', data: { id: level.id } } },
+  });
+}
+list.onScroll.connect((pos) => { /* sync a scrubber, if any */ });
+this.addSignalConnection(
+  this.app.onResize.connect((size) => list.setSize(size.width - 32, size.height - 120)),
+);
 ```

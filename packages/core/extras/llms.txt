@@ -710,6 +710,7 @@ Definition in [src/mixins/factory/const.ts](../src/mixins/factory/const.ts)
 | `bitmapText(props?)` | Same as `text`; no `resolution`. |
 | `button(props)` | See §7.2. `textures.default` required. |
 | `flexContainer(props?)` | See §7.1. Yoga flexbox. |
+| `scrollBox(props)` | See §7.8. One-axis scroll viewport; `width` and `height` required. |
 | `uiCanvas(props?)` | See §7.5. Root UI layer. |
 | `spine(props?)` | `{ data: 'spine/foo', autoUpdate, animationName, loop, trackIndex }`. `data` is the asset name without extension; skeleton + atlas auto-resolved. |
 | `spineAnimation<Names>(props?)` | Wrapper with typed animation-name generic. |
@@ -894,6 +895,36 @@ For touch input. Wires into the `controls.touch.joystick` bindings set via
 Pixi-native text input primitive. Limited (no browser IME) — acceptable for
 game HUDs, not rich text forms.
 
+### 7.8 `ScrollBox`: one-axis scroll viewport
+
+[src/ui/ScrollBox.ts](../src/ui/ScrollBox.ts). Parent children on `content`,
+not on the box. `clip: false` when shell chrome already covers overflow;
+default `clip: true` applies a rectangular mask.
+
+```ts
+const list = this.add.scrollBox({
+  width: 360,
+  height: 520,
+  direction: 'vertical',
+  drag: true,
+  wheel: true,
+  followFocus: true,
+});
+
+const stack = list.content.add.flexContainer({
+  layout: { flexDirection: 'column', gap: 12, width: 360 },
+});
+
+stack.add.button({
+  textures: { default: 'button/default' },
+  textLabel: { text: 'Level 1' },
+});
+
+list.refresh();
+list.scrollTo(80);
+list.onScroll.connect((pos) => { /* ... */ });
+```
+
 **Source references:** [src/ui/FlexContainer.ts](../src/ui/FlexContainer.ts),
 [src/ui/Button.ts](../src/ui/Button.ts),
 [src/ui/Popup.ts](../src/ui/Popup.ts),
@@ -901,7 +932,9 @@ game HUDs, not rich text forms.
 [src/ui/Toaster.ts](../src/ui/Toaster.ts),
 [src/ui/UICanvas.ts](../src/ui/UICanvas.ts),
 [src/ui/Joystick.ts](../src/ui/Joystick.ts),
-[src/ui/Input.ts](../src/ui/Input.ts).
+[src/ui/Input.ts](../src/ui/Input.ts),
+[src/ui/ScrollBox.ts](../src/ui/ScrollBox.ts),
+[src/ui/scrollMath.ts](../src/ui/scrollMath.ts).
 
 ---
 
@@ -2109,6 +2142,7 @@ Flat jump table. Name → section → one-line.
 | `defineUI({id, ...})` | §4.2 | UI component discovery. |
 | `Entity` | §10 | Game-object base; paired with `defineEntity`. |
 | `FlexContainer` | §7.1 | Yoga flexbox container. |
+| `ScrollBox` | §7.8 | One-axis drag/wheel scroll viewport; children on `content`. |
 | `Focusable` (mixin) | §12.3 | Keyboard/gamepad focus. |
 | `Interactive` (mixin) | §12.3 | Pointer-event signals. |
 | `Joystick` | §7.6 | Virtual touch stick. |
