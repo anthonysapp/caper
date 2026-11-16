@@ -34,12 +34,24 @@ const hr = () => {
   return console.log(bold(green('-'.repeat(80))));
 };
 
-if (!(!args[0] || args[0] === 'version')) {
+// --json output is parsed by tools, so the banner must not land on stdout before it.
+if (!(!args[0] || args[0] === 'version' || args.includes('--json'))) {
   console.log(bold(green(`Caper ${version}`)));
 }
 
 if (args.length === 0) {
-  console.log(bold(green('Caper - Please provide a subcommand.')));
+  console.log('Usage: caper <command>\n');
+  console.log('  create <path>   Start a new game');
+  console.log('  add <thing>     Add a scene, entity, popup or plugin');
+  console.log('  types           Regenerate the app type files');
+  console.log('  doctor          Check the app for problems');
+  console.log('  agent           Set up or drive coding agents');
+  console.log('  native          Set up desktop and phone builds');
+  console.log('  install         Install the peer dependencies');
+  console.log('  update          Update Caper to the latest version');
+  console.log('  audio           Compress audio, build captions');
+  console.log('  vo              Voiceover tools');
+  console.log('  version         Print the Caper version');
   process.exit(1);
 }
 

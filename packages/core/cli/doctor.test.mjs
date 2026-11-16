@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 
 import { agentInit } from './agent.mjs';
-import { parseRustcVersion, runChecks } from './doctor.mjs';
+import { parseRustcVersion, runChecks, summaryLine } from './doctor.mjs';
 import { renderInfoIosPlist, TAURI_PLUGIN_PERMISSIONS } from './native.mjs';
 
 const START_MARKER = '<!-- caper:agent-start -->';
@@ -34,6 +34,34 @@ function setMtime(file, secondsAgo) {
 function find(checks, id) {
   return checks.find((c) => c.id === id);
 }
+
+describe('summaryLine', () => {
+  it('returns the dry line when every check is ok', () => {
+    const checks = [
+      { status: 'ok' },
+      { status: 'ok' },
+      { status: 'ok' },
+    ];
+    expect(summaryLine(checks)).toBe('✓ 3 checks. Nothing has gone off.');
+  });
+
+  it('returns the review line when any check fails', () => {
+    const checks = [
+      { status: 'ok' },
+      { status: 'fail' },
+      { status: 'ok' },
+    ];
+    expect(summaryLine(checks)).toBe('2 passed, 1 to look at.');
+  });
+
+  it('returns the review line when any check warns', () => {
+    const checks = [
+      { status: 'ok' },
+      { status: 'warn' },
+    ];
+    expect(summaryLine(checks)).toBe('1 passed, 1 to look at.');
+  });
+});
 
 describe('runChecks', () => {
   it('reports failures/warnings for an empty app directory', async () => {
