@@ -1,0 +1,56 @@
+import { Front } from '@/theme';
+import { FONT_BODY } from '@/utils/Constants';
+import type { Button, Container } from '@caperjs/core';
+import { Rectangle } from 'pixi.js';
+import { pillTexture } from './textures';
+
+export type PillButtonKind = 'primary' | 'outline' | 'control' | 'controlActive';
+
+/** `.button` (48 high, 22px sides) and `.button.control` (44 high, 12px sides) in the boards. */
+const SPEC: Record<PillButtonKind, { height: number; pad: number; color: number }> = {
+  primary: { height: 48, pad: 22, color: Front.label },
+  outline: { height: 48, pad: 22, color: Front.label },
+  control: { height: 44, pad: 12, color: Front.ink },
+  controlActive: { height: 44, pad: 12, color: Front.ink },
+};
+
+/**
+ * Thin helper over `this.make.button`: a pill with a text label, textures from `textures.ts`.
+ * `primary` is the only Tomato piece; `outline` sits on Brine, `control` / `controlActive` on Label.
+ * Hover and keyboard focus share the `hover` texture (a 3px edge ring).
+ */
+export const PillButton = {
+  make(owner: Container, kind: PillButtonKind, label: string, minWidth = 0): Button {
+    const { height, pad, color } = SPEC[kind];
+    const text = owner.make.text({
+      text: label,
+      style: { fontFamily: FONT_BODY, fontWeight: '700', fontSize: 16, fill: color },
+    });
+    const width = Math.max(minWidth, Math.ceil(text.width) + pad * 2);
+    const button = owner.make.button({
+      textures: {
+        default: pillTexture(owner, kind, width, height),
+        hover: pillTexture(owner, kind, width, height, 'hover'),
+        active: pillTexture(owner, kind, width, height, 'hover'),
+      },
+      cursor: 'pointer',
+    });
+    button.addLabel(text);
+    button.accessibleTitle = label;
+    // Pill textures are never under 44px high, so the sprite bounds are the tap target.
+    button.hitArea = new Rectangle(0, 0, width, height);
+    return button;
+  },
+
+  /** Swap a pill between kinds in place (a sticky control becoming the active one), keeping its size. */
+  setKind(button: Button, kind: PillButtonKind) {
+    const width = button.view.width;
+    const height = button.view.height;
+    button.setTexture('hover', pillTexture(button, kind, width, height, 'hover'));
+    button.setTexture('active', pillTexture(button, kind, width, height, 'hover'));
+    button.setTexture('default', pillTexture(button, kind, width, height));
+    if (button.textLabel) {
+      button.textLabel.style.fill = SPEC[kind].color;
+    }
+  },
+};
