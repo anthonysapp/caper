@@ -224,6 +224,8 @@ export class ScrollBox extends Container {
     this._pressedPointer = undefined;
     if (!this._dragging) return;
     this._dragging = false;
+    // A flick that stopped before release must not fling.
+    if (Date.now() - this._lastMoveTime > 50) this._velocity = 0;
     if (!this._restorePending) {
       this._restorePending = true;
       this.app.ticker.addOnce(this.restoreChildInput);
@@ -236,12 +238,16 @@ export class ScrollBox extends Container {
 
   private restoreChildInput(): void {
     this._restorePending = false;
+    // A new drag may have started in the same frame: leave children off until it ends.
+    if (this._dragging) return;
     this.content.interactiveChildren = true;
   }
 
   private handleWheel(event: FederatedWheelEvent): void {
     if (!this.insideView(event.global)) return;
-    this.scrollTo(this._scroll + (this._config.direction === 'vertical' ? event.deltaY : event.deltaX));
+    // A plain mouse wheel only sends deltaY, so a horizontal box falls back to it.
+    const delta = this._config.direction === 'vertical' ? event.deltaY : event.deltaX || event.deltaY;
+    this.scrollTo(this._scroll + delta);
   }
 
   private stepInertia(ticker: Ticker): void {
