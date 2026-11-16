@@ -1,7 +1,7 @@
 import { Front } from '@/theme';
 import { FONT_BODY } from '@/utils/Constants';
 import type { Button, Container } from '@caperjs/core';
-import { Rectangle } from 'pixi.js';
+import { CanvasTextMetrics, Rectangle, TextStyle } from 'pixi.js';
 import { drawFocusRing, pillTexture } from './textures';
 
 export type PillButtonKind = 'primary' | 'outline' | 'outlineActive' | 'control' | 'controlActive';
@@ -22,14 +22,19 @@ const SPEC: Record<PillButtonKind, { height: number; pad: number; color: number 
  * Hover and keyboard focus share the `hover` texture (a 3px edge ring) on Brine; on Label (`control`,
  * `controlActive`) they show an Ink ring 2px outside the pill instead.
  */
+const labelStyle = (kind: PillButtonKind) =>
+  ({ fontFamily: FONT_BODY, fontWeight: '700', fontSize: 16, fill: SPEC[kind].color }) as const;
+
 export const PillButton = {
+  /** The width a pill of `kind` needs for `label` (no `minWidth`), measured without building it. */
+  measure(kind: PillButtonKind, label: string): number {
+    return Math.ceil(CanvasTextMetrics.measureText(label, new TextStyle(labelStyle(kind))).width) + SPEC[kind].pad * 2;
+  },
+
   make(owner: Container, kind: PillButtonKind, label: string, minWidth = 0): Button {
-    const { height, pad, color } = SPEC[kind];
-    const text = owner.make.text({
-      text: label,
-      style: { fontFamily: FONT_BODY, fontWeight: '700', fontSize: 16, fill: color },
-    });
-    const width = Math.max(minWidth, Math.ceil(text.width) + pad * 2);
+    const { height } = SPEC[kind];
+    const text = owner.make.text({ text: label, style: labelStyle(kind) });
+    const width = Math.max(minWidth, PillButton.measure(kind, label));
     const button = owner.make.button({
       textures: {
         default: pillTexture(owner, kind, width, height),

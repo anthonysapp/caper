@@ -107,8 +107,20 @@ export default abstract class DemoScene<Props = void> extends Scene<Props> {
       this.wireKeys();
     }
     // Demos add their focusables to the scene's layer (`this.id`), so it exists in bare mode too.
-    this.joinFocus();
+    if (!this.app.focus.layers.has(this.id)) {
+      this.app.focus.addFocusLayer(this.id);
+    }
     this.place();
+  }
+
+  /**
+   * The chrome joins the focus layer here, after the subclass's `initialize` has added the stage's
+   * focusables, so Tab reaches the stage first, then bar, panel and strip. Subclasses that override
+   * `enter()` must call `super.enter()`.
+   */
+  public enter() {
+    this.joinFocus();
+    return super.enter();
   }
 
   resize(size?: Size) {

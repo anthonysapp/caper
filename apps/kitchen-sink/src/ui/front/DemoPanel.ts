@@ -205,12 +205,8 @@ export default class DemoPanel extends Container {
     const items = control.items;
     const gap = 6;
     const cell = Math.floor((inner - gap * 3) / 4);
-    let pills = items.map((item) => PillButton.make(this, 'control', item.label));
-    const grid = items.length <= 4 && pills.every((p) => p.view.width <= cell);
-    if (grid) {
-      pills.forEach((p) => p.destroy());
-      pills = items.map((item) => PillButton.make(this, 'control', item.label, cell));
-    }
+    const grid = items.length <= 4 && items.every((item) => PillButton.measure('control', item.label) <= cell);
+    const pills = items.map((item) => PillButton.make(this, 'control', item.label, grid ? cell : 0));
     let active: Button | undefined;
     if (control.sticky) {
       const index = items.findIndex((item) => item.line !== undefined && item.line === this.props.spec.liveLine);
@@ -357,12 +353,8 @@ export default class DemoPanel extends Container {
   private addPhoneButtons(control: Extract<DemoControl, { type: 'buttons' }>, inner: number, gap: number) {
     const items = control.items;
     const cell = Math.floor((inner - PHONE_GAP) / 2);
-    let pills = items.map((item) => PillButton.make(this, 'outline', item.label));
-    const grid = pills.every((p) => p.view.width <= cell);
-    if (grid) {
-      pills.forEach((p) => p.destroy());
-      pills = items.map((item) => PillButton.make(this, 'outline', item.label, cell));
-    }
+    const grid = items.every((item) => PillButton.measure('outline', item.label) <= cell);
+    const pills = items.map((item) => PillButton.make(this, 'outline', item.label, grid ? cell : 0));
     let active: Button | undefined;
     if (control.sticky) {
       const index = items.findIndex((item) => item.line !== undefined && item.line === this.props.spec.liveLine);

@@ -16,19 +16,50 @@ export interface ShapeStyle {
 }
 
 /** Anything with the Caper factory and app (a Caper `Container`, a `Button`). */
-export type Owner = Pick<Container, 'make'> & { app: { renderer: Renderer } };
+export type Owner = Pick<Container, 'make' | 'destroyed'> & { app: { renderer: Renderer } };
 
-const cache = new Map<string, Texture>();
+/** A baked texture and every object that asked for it. */
+interface Entry {
+  texture: Texture;
+  owners: Set<{ destroyed: boolean }>;
+}
+
+const cache = new Map<string, Entry>();
+
+/**
+ * Frees every texture whose owners are all destroyed. Owners are the object that asked for the
+ * texture or an ancestor of the one that shows it, so a freed texture is no longer on screen.
+ * Runs before each new bake, so rebuilding for a new width frees the old width's textures.
+ */
+function sweep() {
+  for (const [key, entry] of cache) {
+    for (const owner of entry.owners) {
+      if (owner.destroyed) {
+        entry.owners.delete(owner);
+      }
+    }
+    if (entry.owners.size === 0) {
+      entry.texture.destroy(true);
+      cache.delete(key);
+    }
+  }
+}
+
+/** How many baked textures are live (for checks: it must stay bounded while the window resizes). */
+export const bakedCount = () => cache.size;
 
 /**
  * Bakes a rounded rect to a texture (`Button` needs textures; there is no rounded-rect widget).
- * Cached for the app's lifetime by `kind:w:h:state`, so every pill of one size and state shares one texture.
+ * Cached by `kind:w:h:state`, so every pill of one size and state shares one texture. A texture lives
+ * while any owner that asked for it lives (see `sweep`); pass the object that shows it, or an ancestor.
  */
 function bake(owner: Owner, key: string, style: ShapeStyle): Texture {
   const hit = cache.get(key);
-  if (hit && !hit.destroyed) {
-    return hit;
+  if (hit && !hit.texture.destroyed) {
+    hit.owners.add(owner);
+    return hit.texture;
   }
+  sweep();
   const { width, height, fill, border, shadow } = style;
   const radius = style.radius ?? height / 2;
   const g = owner.make.graphics();
@@ -53,7 +84,7 @@ function bake(owner: Owner, key: string, style: ShapeStyle): Texture {
     antialias: true,
   });
   g.destroy();
-  cache.set(key, texture);
+  cache.set(key, { texture, owners: new Set([owner]) });
   return texture;
 }
 

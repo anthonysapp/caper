@@ -70,8 +70,15 @@ async function main() {
 
     browser = await chromium.launch({ headless: true });
     const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+    // Any page or console error during a capture fails the run, naming the scene it happened in.
+    const errors = [];
     page.on("pageerror", (err) => {
-      console.warn(`  page error in ${currentId}: ${err.message || String(err)}`);
+      errors.push({ id: currentId, message: `page error: ${err.message || String(err)}` });
+    });
+    page.on("console", (msg) => {
+      if (msg.type() === "error") {
+        errors.push({ id: currentId, message: `console error: ${msg.text()}` });
+      }
     });
 
     await page.goto(URL);
@@ -129,6 +136,16 @@ async function main() {
       const file = path.join(outDir, `${id}.jpg`);
       writeFileSync(file, Buffer.from(dataUrl.split(",")[1], "base64"));
       console.log(`  ${id} -> ${path.relative(appDir, file)}`);
+    }
+
+    if (errors.length) {
+      for (const { id, message } of errors) {
+        console.error(`  ${id}: ${message}`);
+      }
+      const scenes = [...new Set(errors.map((e) => e.id))].join(", ");
+      console.error(`FAIL — ${errors.length} page/console error(s) during capture in: ${scenes}`);
+      process.exitCode = 1;
+      return;
     }
 
     console.log(`PASS — captured ${sceneIds.length} thumbnails`);
