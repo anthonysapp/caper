@@ -1,5 +1,5 @@
 import { defineDemo } from '@/shell/demo';
-import DemoScene from '@/shell/DemoScene';
+import DemoScene, { type StageLabel } from '@/shell/DemoScene';
 import { Front } from '@/theme';
 import { FONT_BODY, FONT_CODE } from '@/utils/Constants';
 import { type Container, defineScene, Input, type InputProps, type ScrollBox, type Size } from '@caperjs/core';
@@ -19,7 +19,6 @@ const FIELD_H = 48;
 const CAPTION_GAP = 8;
 const ROW_GAP = 22;
 /** `.stage-label`: 16px in from the stage corner, 9 / 12 padding, radius 4, JetBrains Mono 12. */
-const LABEL_INSET = 16;
 const CARD_PAD = 32;
 /**
  * Below this stage width (phone) the column is not scaled (its type would fall under 12px): the fields
@@ -56,9 +55,7 @@ export default class UIInputScene extends DemoScene {
   private captions: Text[] = [];
   /** Extra room above a field, for the placeholder that floats up out of it. */
   private extra: number[] = [];
-  private status: Container;
-  private statusBg: Graphics;
-  private statusText: Text;
+  private status: StageLabel;
   /** Narrow only: scrolls the card under the status label. */
   private box?: ScrollBox;
   private fieldW = FIELD_W;
@@ -155,12 +152,7 @@ export default class UIInputScene extends DemoScene {
       'TOUCH OVERLAY',
     );
 
-    this.status = this.stage.add.container();
-    this.statusBg = this.status.add.graphics();
-    this.statusText = this.status.add.text({
-      text: '',
-      style: { fontFamily: FONT_CODE, fontSize: 12, fill: Front.ink },
-    });
+    this.status = this.addStageLabel();
     this.setStatus('TYPE IN A FIELD');
 
     this.app.focus.add(this.fields, this.id);
@@ -191,13 +183,8 @@ export default class UIInputScene extends DemoScene {
   }
 
   private setStatus(text: string) {
-    if (this.destroyed || !this.statusText) return;
-    this.statusText.text = text;
-    this.statusText.position.set(12, 9);
-    this.statusBg
-      .clear()
-      .roundRect(0, 0, Math.ceil(this.statusText.width) + 24, Math.ceil(this.statusText.height) + 18, 4)
-      .fill(Front.label);
+    if (this.destroyed || !this.status) return;
+    this.status.text = text;
   }
 
   protected resizeStage({ width, height }: Size) {
@@ -235,7 +222,6 @@ export default class UIInputScene extends DemoScene {
       // A transparent block keeps NARROW_MARGIN under the card's shadow inside the scroll range.
       this.card.rect(x - pad, cardH, 1, 6 + NARROW_MARGIN).fill({ color: 0, alpha: 0 });
     }
-    this.status.position.set(-width / 2 + LABEL_INSET, -height / 2 + LABEL_INSET);
     if (narrow) {
       this.box ??= this.stage.addChildAt(this.make.scrollBox({ width, height }), this.stage.getChildIndex(this.form));
       this.box.visible = true;

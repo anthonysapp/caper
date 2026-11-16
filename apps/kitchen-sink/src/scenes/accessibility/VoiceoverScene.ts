@@ -1,7 +1,7 @@
 import { defineDemo } from '@/shell/demo';
-import DemoScene from '@/shell/DemoScene';
+import DemoScene, { type StageLabel } from '@/shell/DemoScene';
 import { Front } from '@/theme';
-import { FONT_BODY, FONT_CODE, FONT_DISPLAY } from '@/utils/Constants';
+import { FONT_BODY, FONT_DISPLAY } from '@/utils/Constants';
 import { type ActionDetail, type Container, defineScene, type Size } from '@caperjs/core';
 import type { Graphics, Text } from 'pixi.js';
 
@@ -21,7 +21,6 @@ const MARGIN = 48;
 /** Captions sit this far above the stage's bottom edge. */
 const CAPTION_GAP = 24;
 /** `.stage-label`: 16px in from the stage corner, 9 / 12 padding, radius 4, JetBrains Mono 12. */
-const LABEL_INSET = 16;
 /** Below this stage width (phone) the type steps down and the block tucks under the label, clear of the captions. */
 const NARROW = 600;
 const NARROW_TOP = 56;
@@ -38,9 +37,7 @@ export default class VoiceoverScene extends DemoScene {
   private block: Container;
   private headline: Text;
   private sub: Text;
-  private stageLabel: Container;
-  private stageLabelBg: Graphics;
-  private stageLabelText: Text;
+  private stageLabel: StageLabel;
   private sample: Container;
   private sampleBg: Graphics;
   private sampleText: Text;
@@ -126,14 +123,7 @@ export default class VoiceoverScene extends DemoScene {
       style: { fontFamily: FONT_BODY, fontSize: 20, lineHeight: 28, fill: Front.sage, wordWrap: true },
     });
 
-    this.stageLabel = this.stage.add.container();
-    this.stageLabelBg = this.stageLabel.add.graphics();
-    this.stageLabelText = this.stageLabel.add.text({
-      text: '',
-      x: 12,
-      y: 9,
-      style: { fontFamily: FONT_CODE, fontSize: 12, fill: Front.ink },
-    });
+    this.stageLabel = this.addStageLabel();
     this.sample = this.stage.add.container({ label: 'Caption sample' });
     this.sample.alpha = SAMPLE_ALPHA;
     this.sampleBg = this.sample.add.graphics();
@@ -202,14 +192,10 @@ export default class VoiceoverScene extends DemoScene {
   }
 
   private setState(state: string) {
-    if (this.destroyed || !this.stageLabelText) return;
+    if (this.destroyed || !this.stageLabel) return;
     this.state = state;
     this.drawSample();
-    this.stageLabelText.text = `VOICEOVER: ${state}`;
-    this.stageLabelBg
-      .clear()
-      .roundRect(0, 0, Math.ceil(this.stageLabelText.width) + 24, Math.ceil(this.stageLabelText.height) + 18, 4)
-      .fill(Front.label);
+    this.stageLabel.text = `VOICEOVER: ${state}`;
   }
 
   protected resizeStage({ width, height }: Size) {
@@ -224,7 +210,6 @@ export default class VoiceoverScene extends DemoScene {
     this.sub.style.wordWrapWidth = Math.min(560, inner);
     this.sub.position.set(2, this.headline.height + (narrow ? 10 : 16));
     this.block.position.set(-width / 2 + margin, -height / 2 + (narrow ? NARROW_TOP : Math.round(height * 0.2)));
-    this.stageLabel.position.set(-width / 2 + LABEL_INSET, -height / 2 + LABEL_INSET);
 
     // Float the captions inside the stage: above its bottom edge, and narrow enough to stay in it
     // even though the renderer centres them on the window.

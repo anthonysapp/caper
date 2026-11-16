@@ -1,8 +1,8 @@
 import type { Actor } from '@/entities/Actor';
 import { defineDemo } from '@/shell/demo';
-import DemoScene from '@/shell/DemoScene';
+import DemoScene, { type StageLabel } from '@/shell/DemoScene';
 import { Front } from '@/theme';
-import { FONT_BODY, FONT_CODE, FONT_DISPLAY } from '@/utils/Constants';
+import { FONT_BODY, FONT_DISPLAY } from '@/utils/Constants';
 import { type Button, type Container, defineScene, type Size } from '@caperjs/core';
 import type { Graphics, Text } from 'pixi.js';
 
@@ -18,7 +18,6 @@ const TINTS = [Front.label, Front.caper, Front.sage];
 const GAP = 48;
 const MARGIN = 48;
 /** `.stage-label`: 16px in from the stage corner, 9 / 12 padding, radius 4, JetBrains Mono 12. */
-const LABEL_INSET = 16;
 /** Below this stage width (phone): smaller headline, no keyboard copy, a tighter row, the block under the label. */
 const NARROW = 600;
 const NARROW_TOP = 56;
@@ -42,9 +41,7 @@ export default class FocusScene extends DemoScene {
   /** Drawn on the layer's first actor while keyboard focus is off, so the demo shows a ring at rest. */
   private names: Text[] = [];
   private restRing: Graphics;
-  private stageLabel: Container;
-  private stageLabelBg: Graphics;
-  private stageLabelText: Text;
+  private stageLabel: StageLabel;
 
   protected demo() {
     return defineDemo({
@@ -137,14 +134,7 @@ export default class FocusScene extends DemoScene {
     this.app.focus.addFocusLayer('two', false, this.actor2);
     this.app.focus.setFocusLayer(this.id);
 
-    this.stageLabel = this.stage.add.container();
-    this.stageLabelBg = this.stageLabel.add.graphics();
-    this.stageLabelText = this.stageLabel.add.text({
-      text: '',
-      x: 12,
-      y: 9,
-      style: { fontFamily: FONT_CODE, fontSize: 12, fill: Front.ink },
-    });
+    this.stageLabel = this.addStageLabel();
 
     this.addSignalConnection(
       this.app.focus.onFocusLayerChange.connect(() => this.showLayer()),
@@ -165,14 +155,10 @@ export default class FocusScene extends DemoScene {
   }
 
   private showLayer() {
-    if (this.destroyed || !this.stageLabelText) return;
+    if (this.destroyed || !this.stageLabel) return;
     const two = this.app.focus.currentLayerId === 'two';
     this.restRing.x = (two ? this.actor2 : this.actor1).x;
-    this.stageLabelText.text = `FOCUS LAYER: ${two ? 'TWO' : 'ONE'}`;
-    this.stageLabelBg
-      .clear()
-      .roundRect(0, 0, Math.ceil(this.stageLabelText.width) + 24, Math.ceil(this.stageLabelText.height) + 18, 4)
-      .fill(Front.label);
+    this.stageLabel.text = `FOCUS LAYER: ${two ? 'TWO' : 'ONE'}`;
     this.panel?.code.setLiveLine(
       two ? "this.app.focus.setFocusLayer('two');" : 'this.app.focus.setFocusLayer(this.id);',
     );
@@ -230,6 +216,5 @@ export default class FocusScene extends DemoScene {
     }
     const y = -this.block.height / 2;
     this.block.position.set(-width / 2 + margin, narrow ? Math.max(-height / 2 + NARROW_TOP, y) : y);
-    this.stageLabel.position.set(-width / 2 + LABEL_INSET, -height / 2 + LABEL_INSET);
   }
 }

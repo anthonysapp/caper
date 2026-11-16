@@ -1,11 +1,11 @@
 import { ActionDetail, Button, ButtonAction, ButtonConfig, Container, defineScene, type Size } from '@caperjs/core';
 
 import { defineDemo } from '@/shell/demo';
-import DemoScene from '@/shell/DemoScene';
+import DemoScene, { type StageLabel } from '@/shell/DemoScene';
 import { Front } from '@/theme';
 import { pillTexture } from '@/ui/front/textures';
-import { FONT_BODY, FONT_CODE, FONT_DISPLAY } from '@/utils/Constants';
-import type { Graphics, Text } from 'pixi.js';
+import { FONT_BODY, FONT_DISPLAY } from '@/utils/Constants';
+import type { Text } from 'pixi.js';
 
 export const scene = defineScene({
   id: 'audio',
@@ -24,7 +24,6 @@ const HEAD_H = 56;
 const BOARD_W = PILL_W * 2 + COL_GAP;
 const MARGIN = 48;
 /** `.stage-label`: 16px in from the stage corner, 9 / 12 padding, radius 4, JetBrains Mono 12. */
-const LABEL_INSET = 16;
 /** Below this stage width (phone) the pills go two across and the headings and copy drop out. */
 const NARROW = 600;
 /** Narrow: the block's top, clear of the stage label. */
@@ -49,9 +48,7 @@ export default class AudioScene extends DemoScene {
   private sub: Text;
   /** Track ids playing right now, in the order they started, with their pill names. */
   private playing = new Map<string, string>();
-  private stageLabel: Container;
-  private stageLabelBg: Graphics;
-  private stageLabelText: Text;
+  private stageLabel: StageLabel;
   /** Pill width: PILL_W, or half the stage on a narrow one. */
   private pillW = PILL_W;
 
@@ -168,14 +165,7 @@ export default class AudioScene extends DemoScene {
       this.app.actions('music').connect(this._handleMusic),
     );
 
-    this.stageLabel = this.stage.add.container();
-    this.stageLabelBg = this.stageLabel.add.graphics();
-    this.stageLabelText = this.stageLabel.add.text({
-      text: '',
-      x: 12,
-      y: 9,
-      style: { fontFamily: FONT_CODE, fontSize: 12, fill: Front.ink },
-    });
+    this.stageLabel = this.addStageLabel();
     this.showPlaying();
     this.resizeStage(this.stageSize);
   }
@@ -203,7 +193,6 @@ export default class AudioScene extends DemoScene {
     this.board.position.set(0, narrow ? this.headline.height + 20 : this.sub.y + this.sub.height + 36);
     const y = -this.block.height / 2;
     this.block.position.set(-width / 2 + margin, narrow ? Math.max(-height / 2 + NARROW_TOP, y) : y);
-    this.stageLabel.position.set(-width / 2 + LABEL_INSET, -height / 2 + LABEL_INSET);
   }
 
   /** Wide: two columns under their headings. Narrow: every pill two across, music then Click, no headings. */
@@ -233,11 +222,7 @@ export default class AudioScene extends DemoScene {
   /** The stage label names the tracks that are playing. */
   private showPlaying() {
     const names = [...this.playing.values()];
-    this.stageLabelText.text = `NOW PLAYING: ${names.length ? names.join(', ').toUpperCase() : 'NOTHING'}`;
-    this.stageLabelBg
-      .clear()
-      .roundRect(0, 0, Math.ceil(this.stageLabelText.width) + 24, Math.ceil(this.stageLabelText.height) + 18, 4)
-      .fill(Front.label);
+    this.stageLabel.text = `NOW PLAYING: ${names.length ? names.join(', ').toUpperCase() : 'NOTHING'}`;
   }
 
   private addHeading(container: Container, text: string) {

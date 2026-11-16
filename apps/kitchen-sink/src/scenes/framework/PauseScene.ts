@@ -1,5 +1,5 @@
 import { defineDemo } from '@/shell/demo';
-import DemoScene from '@/shell/DemoScene';
+import DemoScene, { type StageLabel } from '@/shell/DemoScene';
 import { Front } from '@/theme';
 import { FONT_BODY, FONT_CODE, FONT_DISPLAY } from '@/utils/Constants';
 import {
@@ -29,7 +29,6 @@ const LANE_STEP = LANE_H + 38;
 const LOGO = 44;
 const MARGIN = 48;
 /** `.stage-label`: 16px in from the stage corner, 9 / 12 padding, radius 4, JetBrains Mono 12. */
-const LABEL_INSET = 16;
 /** Below this stage width (phone): smaller headline, no copy, slimmer lanes, the block under the label. */
 const NARROW = 600;
 const NARROW_TOP = 56;
@@ -57,9 +56,7 @@ export default class PauseScene extends DemoScene {
   private readouts: Container;
   private stopwatchText: Text;
   private countdownText: Text;
-  private stageLabel: Container;
-  private stageLabelBg: Graphics;
-  private stageLabelText: Text;
+  private stageLabel: StageLabel;
 
   private laneWidth = 600;
   private laneH = LANE_H;
@@ -193,14 +190,7 @@ export default class PauseScene extends DemoScene {
       }),
     );
 
-    this.stageLabel = this.stage.add.container();
-    this.stageLabelBg = this.stageLabel.add.graphics();
-    this.stageLabelText = this.stageLabel.add.text({
-      text: '',
-      x: 12,
-      y: 9,
-      style: { fontFamily: FONT_CODE, fontSize: 12, fill: Front.ink },
-    });
+    this.stageLabel = this.addStageLabel();
     this.showState();
     this.resizeStage(this.stageSize);
   }
@@ -247,21 +237,17 @@ export default class PauseScene extends DemoScene {
 
   /** The stage label names what is paused right now. */
   private showState(config?: Partial<PauseConfig>) {
-    if (this.destroyed || !this.stageLabelText) return;
+    if (this.destroyed || !this.stageLabel) return;
     const names = config
       ? (['pauseAudio', 'pauseAnimations', 'pauseTicker', 'pauseTimers'] as PauseKey[])
           .filter((key) => config[key])
           .map((key) => key.slice(5).toUpperCase())
       : [];
-    this.stageLabelText.text = !this.app.paused
+    this.stageLabel.text = !this.app.paused
       ? 'RUNNING'
       : names.length
         ? `PAUSED: ${names.join(', ')}`
         : 'PAUSED: NOTHING';
-    this.stageLabelBg
-      .clear()
-      .roundRect(0, 0, Math.ceil(this.stageLabelText.width) + 24, Math.ceil(this.stageLabelText.height) + 18, 4)
-      .fill(Front.label);
     if (this.app.paused && !this.app.ticker.started) {
       this.app.render();
     }
@@ -321,7 +307,6 @@ export default class PauseScene extends DemoScene {
     this.readouts.position.set(0, this.lanes.y + this.laneStep + this.laneH + (narrow ? 16 : 40));
     const y = -this.block.height / 2;
     this.block.position.set(-width / 2 + margin, narrow ? Math.max(-height / 2 + NARROW_TOP, y) : y);
-    this.stageLabel.position.set(-width / 2 + LABEL_INSET, -height / 2 + LABEL_INSET);
   }
 
 

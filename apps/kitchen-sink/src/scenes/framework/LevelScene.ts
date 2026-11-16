@@ -1,9 +1,9 @@
 import { defineDemo } from '@/shell/demo';
 import DemoScene from '@/shell/DemoScene';
 import { Front } from '@/theme';
-import { FONT_BODY, FONT_CODE, FONT_DISPLAY } from '@/utils/Constants';
+import { FONT_BODY, FONT_DISPLAY } from '@/utils/Constants';
 import { type Container, defineScene, type Size } from '@caperjs/core';
-import type { Graphics, Text } from 'pixi.js';
+import type { Text } from 'pixi.js';
 
 export const scene = defineScene({
   id: 'level',
@@ -32,7 +32,6 @@ const LEVELS: LevelProps[] = [
 ];
 const MARGIN = 48;
 /** `.stage-label`: 16px in from the stage corner, 9 / 12 padding, radius 4, JetBrains Mono 12. */
-const LABEL_INSET = 16;
 
 const propsLine = ({ levelId, difficulty }: LevelProps) => `{ levelId: ${levelId}, difficulty: '${difficulty}' }`;
 
@@ -40,9 +39,6 @@ export default class LevelScene extends DemoScene<LevelProps> {
   private block: Container;
   private headline: Text;
   private sub: Text;
-  private stageLabel: Container;
-  private stageLabelBg: Graphics;
-  private stageLabelText: Text;
 
   private get level(): LevelProps {
     return this.props ?? DEFAULTS;
@@ -96,17 +92,7 @@ export default class LevelScene extends DemoScene<LevelProps> {
       style: { fontFamily: FONT_BODY, fontSize: 20, lineHeight: 28, fill: Front.sage, wordWrap: true },
     });
 
-    this.stageLabel = this.stage.add.container();
-    this.stageLabelBg = this.stageLabel.add.graphics();
-    this.stageLabelText = this.stageLabel.add.text({
-      text: `PROPS: ${this.props ? 'PASSED' : 'DEFAULTS'}`,
-      x: 12,
-      y: 9,
-      style: { fontFamily: FONT_CODE, fontSize: 12, fill: Front.ink },
-    });
-    this.stageLabelBg
-      .roundRect(0, 0, Math.ceil(this.stageLabelText.width) + 24, Math.ceil(this.stageLabelText.height) + 18, 4)
-      .fill(Front.label);
+    this.addStageLabel(`PROPS: ${this.props ? 'PASSED' : 'DEFAULTS'}`);
 
     this.addSignalConnection(
       this.app.keyboard.onKeyUp('1').connect(() => this.load(LEVELS[0])),
@@ -121,7 +107,7 @@ export default class LevelScene extends DemoScene<LevelProps> {
     void this.app.scenes.loadScene('level', props);
   }
 
-  protected resizeStage({ width, height }: Size) {
+  protected resizeStage({ width }: Size) {
     if (!this.block) return;
     const margin = Math.min(MARGIN, width * 0.06);
     const inner = width - margin * 2;
@@ -130,6 +116,5 @@ export default class LevelScene extends DemoScene<LevelProps> {
     this.sub.style.wordWrapWidth = Math.min(520, inner);
     this.sub.position.set(2, this.headline.height + 20);
     this.block.position.set(-width / 2 + margin, -this.block.height / 2);
-    this.stageLabel.position.set(-width / 2 + LABEL_INSET, -height / 2 + LABEL_INSET);
   }
 }

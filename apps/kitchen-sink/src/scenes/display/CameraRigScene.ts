@@ -1,14 +1,12 @@
 import type Robot from '@/entities/Robot';
 import type SpinCube from '@/entities/SpinCube';
 import { defineDemo } from '@/shell/demo';
-import DemoScene from '@/shell/DemoScene';
+import DemoScene, { type StageLabel } from '@/shell/DemoScene';
 import { Front } from '@/theme';
-import { FONT_CODE } from '@/utils/Constants';
-import { defineScene, type Container, type Size } from '@caperjs/core';
+import { defineScene, type Size } from '@caperjs/core';
 import type { View3D } from '@caperjs/plugin-3d';
 import type { CameraRig } from '@caperjs/plugin-klipp';
 import type { Mesh3D } from '@pixi/3d';
-import type { Graphics, Text } from 'pixi.js';
 
 export const scene = defineScene({
   id: 'camera-rig',
@@ -18,7 +16,6 @@ export const scene = defineScene({
 
 const TRACK = 5;
 /** `.stage-label`: 16px in from the stage corner, 9 / 12 padding, radius 4, JetBrains Mono 12. */
-const LABEL_INSET = 16;
 
 type Shot = 'follow' | 'overview' | 'orbit';
 
@@ -31,9 +28,7 @@ export default class CameraRigScene extends DemoScene {
   private blend = 1;
   private shot: Shot = 'follow';
   private dashes: Mesh3D[] = [];
-  private shotLabel: Container;
-  private shotText: Text;
-  private shotBg: Graphics;
+  private shotLabel: StageLabel;
 
   protected demo() {
     return defineDemo({
@@ -171,12 +166,7 @@ export default class CameraRigScene extends DemoScene {
     });
 
     // Stage label, over the view.
-    this.shotLabel = this.stage.add.container();
-    this.shotBg = this.shotLabel.add.graphics();
-    this.shotText = this.shotLabel.add.text({
-      text: '',
-      style: { fontFamily: FONT_CODE, fontSize: 12, fill: Front.ink },
-    });
+    this.shotLabel = this.addStageLabel();
     this.setShot('follow');
     this.resizeStage(this.stageSize);
   }
@@ -196,12 +186,7 @@ export default class CameraRigScene extends DemoScene {
     if (line) {
       this.panel?.code.setLiveLine(line);
     }
-    this.shotText.text = `SHOT: ${shot.toUpperCase()}`;
-    this.shotText.position.set(12, 9);
-    this.shotBg
-      .clear()
-      .roundRect(0, 0, Math.ceil(this.shotText.width) + 24, Math.ceil(this.shotText.height) + 18, 4)
-      .fill(Front.label);
+    this.shotLabel.text = `SHOT: ${shot.toUpperCase()}`;
   }
 
   update() {
@@ -218,6 +203,5 @@ export default class CameraRigScene extends DemoScene {
     this.view.position.set(-width / 2, -height / 2);
     // Re-fit the camera's field of view to the new aspect.
     this.view.resize();
-    this.shotLabel.position.set(-width / 2 + LABEL_INSET, -height / 2 + LABEL_INSET);
   }
 }

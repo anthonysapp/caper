@@ -1,5 +1,5 @@
 import { defineDemo } from '@/shell/demo';
-import DemoScene from '@/shell/DemoScene';
+import DemoScene, { type StageLabel } from '@/shell/DemoScene';
 import { Front } from '@/theme';
 import Link from '@/ui/front/Link';
 import { FONT_BODY, FONT_CODE, FONT_DISPLAY } from '@/utils/Constants';
@@ -33,7 +33,6 @@ const ROW_H = 40;
 const GAP = 28;
 const MARGIN = 48;
 /** `.stage-label`: 16px in from the stage corner, 9 / 12 padding, radius 4, JetBrains Mono 12. */
-const LABEL_INSET = 16;
 /**
  * Below this stage width (phone) the headline and copy drop out (the stage label keeps the status), the two
  * fields sit side by side with no captions, and the board shows the top three in 44px rows.
@@ -85,9 +84,7 @@ export default class FirebasePluginScene extends DemoScene {
   private deleteLinks: Link[] = [];
   private scores: Score[] = [];
   private unsubscribe?: () => void;
-  private stageLabel: Container;
-  private stageLabelBg: Graphics;
-  private stageLabelText: Text;
+  private stageLabel: StageLabel;
   private formCaptions: Text[] = [];
   private boardCaption: Text;
   /** Card width: CARD_W, or the stage's inner width on a narrow stage. */
@@ -184,14 +181,7 @@ export default class FirebasePluginScene extends DemoScene {
     this.rows = this.board.add.container({ x: CARD_PAD, y: CARD_PAD + 28 });
     this.drawCard(this.boardCard, CARD_PAD * 2 + 28 + ROW_H * 5);
 
-    this.stageLabel = this.stage.add.container();
-    this.stageLabelBg = this.stageLabel.add.graphics();
-    this.stageLabelText = this.stageLabel.add.text({
-      text: '',
-      x: 12,
-      y: 9,
-      style: { fontFamily: FONT_CODE, fontSize: 12, fill: Front.ink },
-    });
+    this.stageLabel = this.addStageLabel();
 
     this.app.focus.add([this.usernameInput, this.scoreInput], this.id);
     this.addSignalConnection(
@@ -335,17 +325,13 @@ export default class FirebasePluginScene extends DemoScene {
   }
 
   private setStatus(status: Status) {
-    if (this.destroyed || !this.stageLabelText) return;
+    if (this.destroyed || !this.stageLabel) return;
     this.status = status;
-    this.stageLabelText.text = {
+    this.stageLabel.text = {
       checking: 'FIREBASE: CHECKING',
       online: 'FIREBASE: CONNECTED',
       offline: 'FIREBASE: NO BACKEND',
     }[status];
-    this.stageLabelBg
-      .clear()
-      .roundRect(0, 0, Math.ceil(this.stageLabelText.width) + 24, Math.ceil(this.stageLabelText.height) + 18, 4)
-      .fill(Front.label);
     this.sub.text =
       status === 'offline'
         ? 'This kitchen-sink has no Firebase project, so nothing is saved. Put your project keys in ' +
@@ -420,7 +406,6 @@ export default class FirebasePluginScene extends DemoScene {
       this.cardW = cardW;
       this.layoutCards();
     }
-    this.stageLabel.position.set(-width / 2 + LABEL_INSET, -height / 2 + LABEL_INSET);
     this.headline.visible = this.sub.visible = !narrow;
     if (narrow) {
       this.block.scale.set(1);

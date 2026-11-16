@@ -1,10 +1,10 @@
 import { defineDemo } from '@/shell/demo';
-import DemoScene from '@/shell/DemoScene';
+import DemoScene, { type StageLabel } from '@/shell/DemoScene';
 import { Front } from '@/theme';
 import { FONT_BODY, FONT_CODE } from '@/utils/Constants';
 import { RiveEntity } from '@caperjs/plugin-rive';
 import { type Container, FlexContainer, defineScene, type Size } from '@caperjs/core';
-import type { FederatedEvent, Graphics, Text } from 'pixi.js';
+import type { FederatedEvent, Text } from 'pixi.js';
 
 export const scene = defineScene({
   id: 'rive',
@@ -58,9 +58,7 @@ export default class RiveScene extends DemoScene {
   board: Container;
   reactionsList: FlexContainer;
   private _paused: boolean = false;
-  private animLabel: Container;
-  private animText: Text;
-  private animBg: Graphics;
+  private animLabel: StageLabel;
   private cardCaptions: Text[] = [];
 
   protected demo() {
@@ -162,12 +160,7 @@ export default class RiveScene extends DemoScene {
     martyContainer.add.existing(this.animation);
 
     // Stage label, names the animation Marty is playing.
-    this.animLabel = this.stage.add.container();
-    this.animBg = this.animLabel.add.graphics();
-    this.animText = this.animLabel.add.text({
-      text: '',
-      style: { fontFamily: FONT_CODE, fontSize: 12, fill: Front.ink },
-    });
+    this.animLabel = this.addStageLabel();
     this.setLabel('');
     this.resizeStage(this.stageSize);
   }
@@ -249,12 +242,7 @@ export default class RiveScene extends DemoScene {
   }
 
   private setLabel(name: string) {
-    this.animText.text = `ANIM: ${(name || 'default').toUpperCase()}`;
-    this.animText.position.set(12, 9);
-    this.animBg
-      .clear()
-      .roundRect(0, 0, Math.ceil(this.animText.width) + 24, Math.ceil(this.animText.height) + 18, 4)
-      .fill(Front.label);
+    this.animLabel.text = `ANIM: ${(name || 'default').toUpperCase()}`;
   }
 
   protected resizeStage({ width, height }: Size) {
@@ -263,6 +251,5 @@ export default class RiveScene extends DemoScene {
     this.board.scale.set(s);
     this.board.position.set((-BOARD_W * s) / 2, (-BOARD_H * s) / 2);
     this.cardCaptions.forEach((caption) => (caption.visible = width >= NARROW));
-    this.animLabel.position.set(-width / 2 + LABEL_INSET, -height / 2 + LABEL_INSET);
   }
 }

@@ -26,7 +26,6 @@ const RULER_MAX = 1920;
 const BOX = 56;
 const MARGIN = 48;
 /** `.stage-label`: 16px in from the stage corner, 9 / 12 padding, radius 4, JetBrains Mono 12. */
-const LABEL_INSET = 16;
 /** Below this stage width (phone) the type steps down, the ruler shows stops only, the block tucks under the label. */
 const NARROW = 600;
 /** Narrow: the block's top, clear of the stage label. */
@@ -49,7 +48,6 @@ export default class BreakpointsScene extends DemoScene {
   private rulerLabels: Text[] = [];
   private boxRow: FlexContainer;
   private stackedBelow = STACKED_BELOW;
-  private stageLabel: Container;
 
   protected demo() {
     return defineDemo({
@@ -112,15 +110,7 @@ export default class BreakpointsScene extends DemoScene {
     }
     this.boxRow = this.block.add.flexContainer({ gap: 12, alignItems: 'flex-start' });
 
-    this.stageLabel = this.stage.add.container();
-    const labelBg = this.stageLabel.add.graphics();
-    const labelText = this.stageLabel.add.text({
-      text: 'MEASURED ON: THE WINDOW',
-      x: 12,
-      y: 9,
-      style: { fontFamily: FONT_CODE, fontSize: 12, fill: Front.ink },
-    });
-    labelBg.roundRect(0, 0, Math.ceil(labelText.width) + 24, Math.ceil(labelText.height) + 18, 4).fill(Front.label);
+    this.addStageLabel('MEASURED ON: THE WINDOW');
 
     const bp = this.app.breakpoints;
     this.addSignalConnection(
@@ -193,7 +183,6 @@ export default class BreakpointsScene extends DemoScene {
     this.boxRow.position.set(0, this.ruler.y + (narrow ? 52 : 80));
     const y = -this.block.height / 2;
     this.block.position.set(-width / 2 + margin, narrow ? Math.max(-height / 2 + NARROW_TOP, y) : y);
-    this.stageLabel.position.set(-width / 2 + LABEL_INSET, -height / 2 + LABEL_INSET);
   }
 
   destroy() {

@@ -7,8 +7,9 @@ import DemoPanel from '@/ui/front/DemoPanel';
 import Link from '@/ui/front/Link';
 import { PillButton } from '@/ui/front/PillButton';
 import TopBar from '@/ui/front/TopBar';
-import { type Container, defineScene, type IFocusable, Scene, type ScrollBox, type Size } from '@caperjs/core';
-import { EventsTicker, type Graphics } from 'pixi.js';
+import { FONT_CODE } from '@/utils/Constants';
+import { Container, defineScene, type IFocusable, Scene, type ScrollBox, type Size } from '@caperjs/core';
+import { EventsTicker, type Graphics, type Text } from 'pixi.js';
 
 export const scene = defineScene({
   id: 'demo-base',
@@ -37,9 +38,47 @@ const PHONE_BLEED = 8;
 const WAY_GAP = space.sm;
 const WAY_TOP = space.lg;
 
+/** The stage label's inset from the stage's top-left corner. */
+const LABEL_INSET = 16;
+
 const isThumb = () => new URLSearchParams(window.location.search).get('thumb') === '1';
 const typing = () =>
   document.activeElement instanceof HTMLInputElement || document.activeElement instanceof HTMLTextAreaElement;
+
+/**
+ * The small status chip in the stage's top-left corner: code type on a Label block. Set `text` to update it.
+ * Made with `DemoScene.addStageLabel`, which places it and hides it in bare mode (thumbnails).
+ */
+export class StageLabel extends Container {
+  private bg: Graphics;
+  private textNode: Text;
+
+  constructor(text: string) {
+    super();
+    this.bg = this.add.graphics();
+    this.textNode = this.add.text({
+      text: '',
+      x: 12,
+      y: 9,
+      style: { fontFamily: FONT_CODE, fontSize: 12, fill: Front.ink },
+    });
+    this.text = text;
+  }
+
+  get text(): string {
+    return this.textNode.text;
+  }
+
+  set text(value: string) {
+    this.textNode.text = value;
+    this.bg.clear();
+    if (value) {
+      this.bg
+        .roundRect(0, 0, Math.ceil(this.textNode.width) + 24, Math.ceil(this.textNode.height) + 18, 4)
+        .fill(Front.label);
+    }
+  }
+}
 
 /**
  * Base class for every demo. A demo adds its content to `this.stage` (origin at the stage centre),
@@ -71,6 +110,7 @@ export default abstract class DemoScene<Props = void> extends Scene<Props> {
   private nextLink?: Link;
   private chromeFocus: IFocusable[] = [];
   private focusJoined = false;
+  private stageLabels: StageLabel[] = [];
 
   /** The demo sheet: controls, code and uses for the panel. */
   protected abstract demo(): DemoSpec;
@@ -78,6 +118,25 @@ export default abstract class DemoScene<Props = void> extends Scene<Props> {
   /** The catalog id; every demo scene has one. */
   protected get demoId(): DemoId {
     return this.id as DemoId;
+  }
+
+  /**
+   * Adds the stage label (the status chip) to `this.stage`, kept in the stage's top-left corner on resize
+   * and hidden in bare mode. Set its `text` to update it.
+   */
+  protected addStageLabel(text = ''): StageLabel {
+    const label = this.stage.add.existing(new StageLabel(text));
+    label.visible = this.stageMode !== 'bare';
+    this.stageLabels.push(label);
+    this.placeStageLabels();
+    return label;
+  }
+
+  private placeStageLabels() {
+    const { width, height } = this.stageSize;
+    for (const label of this.stageLabels) {
+      label.position.set(-width / 2 + LABEL_INSET, -height / 2 + LABEL_INSET);
+    }
   }
 
   /** Called with the new stage size on every resize. Converted demos re-flow here. */
@@ -157,6 +216,7 @@ export default abstract class DemoScene<Props = void> extends Scene<Props> {
     const rect = this.stageRect();
     this.stage.position.set(ox + rect.x + rect.width / 2, oy + rect.y + rect.height / 2);
     this.stageSize = { width: rect.width, height: rect.height };
+    this.placeStageLabels();
     this.resizeStage(this.stageSize);
   }
 

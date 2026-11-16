@@ -1,9 +1,8 @@
 import { defineDemo } from '@/shell/demo';
-import DemoScene from '@/shell/DemoScene';
+import DemoScene, { type StageLabel } from '@/shell/DemoScene';
 import { Front } from '@/theme';
-import { FONT_CODE } from '@/utils/Constants';
-import { type Container, SpineAnimation, defineScene, type Size } from '@caperjs/core';
-import type { Graphics, Text } from 'pixi.js';
+import { SpineAnimation, defineScene, type Size } from '@caperjs/core';
+import type { Graphics } from 'pixi.js';
 
 export const scene = defineScene({
   id: 'spine',
@@ -36,16 +35,13 @@ const PICKS: CharacterAnimations[] = ['idle', 'walk', 'run', 'jump', 'hoverboard
 /** Where the floor starts, as a share of the stage height. */
 const FLOOR = 0.8;
 /** `.stage-label`: 16px in from the stage corner. */
-const LABEL_INSET = 16;
 
 export default class SpineScene extends DemoScene {
   protected hero: SpineAnimation<CharacterAnimations>;
   protected animIndex = 0;
   private heroHeight = 1;
   private floor: Graphics;
-  private animLabel: Container;
-  private animText: Text;
-  private animBg: Graphics;
+  private animLabel: StageLabel;
 
   protected demo() {
     return defineDemo({
@@ -102,12 +98,7 @@ export default class SpineScene extends DemoScene {
     this.hero.on('pointerup', (e) => this._handleSelect(e));
 
     // Stage label, names the live animation.
-    this.animLabel = this.stage.add.container();
-    this.animBg = this.animLabel.add.graphics();
-    this.animText = this.animLabel.add.text({
-      text: '',
-      style: { fontFamily: FONT_CODE, fontSize: 12, fill: Front.ink },
-    });
+    this.animLabel = this.addStageLabel();
     this.setLabel('idle');
     this.resizeStage(this.stageSize);
   }
@@ -131,12 +122,7 @@ export default class SpineScene extends DemoScene {
   }
 
   private setLabel(name: string) {
-    this.animText.text = `ANIM: ${name.toUpperCase()}`;
-    this.animText.position.set(12, 9);
-    this.animBg
-      .clear()
-      .roundRect(0, 0, Math.ceil(this.animText.width) + 24, Math.ceil(this.animText.height) + 18, 4)
-      .fill(Front.label);
+    this.animLabel.text = `ANIM: ${name.toUpperCase()}`;
   }
 
   protected resizeStage({ width, height }: Size) {
@@ -149,6 +135,5 @@ export default class SpineScene extends DemoScene {
     // Spine origin is at the feet: stand on the floor line, about 60% of the stage tall.
     this.hero.scale.set(Math.min(1, (height * 0.6) / this.heroHeight));
     this.hero.position.set(0, floorY);
-    this.animLabel.position.set(-width / 2 + LABEL_INSET, -height / 2 + LABEL_INSET);
   }
 }

@@ -1,11 +1,11 @@
 import type Robot from '@/entities/Robot';
 import { defineDemo } from '@/shell/demo';
-import DemoScene from '@/shell/DemoScene';
+import DemoScene, { type StageLabel } from '@/shell/DemoScene';
 import { Front } from '@/theme';
-import { FONT_CODE, FONT_DISPLAY } from '@/utils/Constants';
+import { FONT_DISPLAY } from '@/utils/Constants';
 import { defineScene, type Container, type Size } from '@caperjs/core';
 import type { View3D } from '@caperjs/plugin-3d';
-import type { Graphics, Text } from 'pixi.js';
+import type { Graphics } from 'pixi.js';
 
 export const scene = defineScene({
   id: 'view-3d',
@@ -21,7 +21,6 @@ export const scene = defineScene({
 });
 
 /** `.stage-label`: 16px in from the stage corner, 9 / 12 padding, radius 4, JetBrains Mono 12. */
-const LABEL_INSET = 16;
 
 export default class View3DScene extends DemoScene {
   view: View3D;
@@ -31,9 +30,7 @@ export default class View3DScene extends DemoScene {
   private nameTag: Container;
   private walk = 0;
   private walkSpeed = 1;
-  private scoreLabel: Container;
-  private scoreText: Text;
-  private scoreBg: Graphics;
+  private scoreLabel: StageLabel;
 
   protected demo() {
     return defineDemo({
@@ -138,23 +135,13 @@ export default class View3DScene extends DemoScene {
     this.view.pin(this.sun, [0, 2, 0]);
 
     // Stage label: the tap count, over the view.
-    this.scoreLabel = this.stage.add.container();
-    this.scoreBg = this.scoreLabel.add.graphics();
-    this.scoreText = this.scoreLabel.add.text({
-      text: '',
-      style: { fontFamily: FONT_CODE, fontSize: 12, fill: Front.ink },
-    });
+    this.scoreLabel = this.addStageLabel();
     this.setScore();
     this.resizeStage(this.stageSize);
   }
 
   private setScore() {
-    this.scoreText.text = `CUBES TAPPED: ${this.taps}`;
-    this.scoreText.position.set(12, 9);
-    this.scoreBg
-      .clear()
-      .roundRect(0, 0, Math.ceil(this.scoreText.width) + 24, Math.ceil(this.scoreText.height) + 18, 4)
-      .fill(Front.label);
+    this.scoreLabel.text = `CUBES TAPPED: ${this.taps}`;
   }
 
   update() {
@@ -177,6 +164,5 @@ export default class View3DScene extends DemoScene {
     this.sun.scale.set(Math.min(width * 0.38, height * 0.25) / 100);
     // On a tall stage aim the camera higher, which lowers the scene.
     this.view.camera.lookAt({ x: 0, y: width < height ? 0.8 : -0.5, z: 0 });
-    this.scoreLabel.position.set(-width / 2 + LABEL_INSET, -height / 2 + LABEL_INSET);
   }
 }

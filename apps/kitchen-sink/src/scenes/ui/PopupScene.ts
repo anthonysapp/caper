@@ -1,10 +1,10 @@
 import { defineDemo } from '@/shell/demo';
-import DemoScene from '@/shell/DemoScene';
+import DemoScene, { type StageLabel } from '@/shell/DemoScene';
 import { Front } from '@/theme';
 import { PillButton } from '@/ui/front/PillButton';
-import { FONT_BODY, FONT_CODE, FONT_DISPLAY } from '@/utils/Constants';
+import { FONT_BODY, FONT_DISPLAY } from '@/utils/Constants';
 import { type Button, type Container, defineScene, type Size } from '@caperjs/core';
-import type { Graphics, Text } from 'pixi.js';
+import type { Text } from 'pixi.js';
 
 export const scene = defineScene({
   id: 'ui-popup',
@@ -17,7 +17,6 @@ export const scene = defineScene({
 
 const MARGIN = 48;
 /** `.stage-label`: 16px in from the stage corner, 9 / 12 padding, radius 4, JetBrains Mono 12. */
-const LABEL_INSET = 16;
 /** Below this stage width (phone) the type steps down and the block sits under the status label. */
 const NARROW = 600;
 /** Narrow: the block's top, clear of the status label. */
@@ -28,9 +27,7 @@ export default class PopupScene extends DemoScene {
   private headline: Text;
   private sub: Text;
   private open: Button;
-  private status: Container;
-  private statusBg: Graphics;
-  private statusText: Text;
+  private status: StageLabel;
   /** The action context before this scene set `game`, put back on the way out. */
   private entryContext: typeof this.app.actionContext;
 
@@ -117,12 +114,7 @@ export default class PopupScene extends DemoScene {
     this.open.onClick.connect(() => this.showExample());
     this.app.focus.add(this.open, this.id);
 
-    this.status = this.stage.add.container();
-    this.statusBg = this.status.add.graphics();
-    this.statusText = this.status.add.text({
-      text: '',
-      style: { fontFamily: FONT_CODE, fontSize: 12, fill: Front.ink },
-    });
+    this.status = this.addStageLabel();
     this.setStatus('NO POPUP OPEN');
 
     this.resizeStage(this.stageSize);
@@ -138,13 +130,8 @@ export default class PopupScene extends DemoScene {
   }
 
   private setStatus(text: string) {
-    if (this.destroyed || !this.statusText) return;
-    this.statusText.text = text;
-    this.statusText.position.set(12, 9);
-    this.statusBg
-      .clear()
-      .roundRect(0, 0, Math.ceil(this.statusText.width) + 24, Math.ceil(this.statusText.height) + 18, 4)
-      .fill(Front.label);
+    if (this.destroyed || !this.status) return;
+    this.status.text = text;
   }
 
   protected resizeStage({ width, height }: Size) {
@@ -161,7 +148,6 @@ export default class PopupScene extends DemoScene {
     this.open.position.set(0, this.sub.y + this.sub.height + (narrow ? 20 : 32));
     const y = -this.block.height / 2;
     this.block.position.set(-width / 2 + margin, narrow ? Math.max(-height / 2 + NARROW_TOP, y) : y);
-    this.status.position.set(-width / 2 + LABEL_INSET, -height / 2 + LABEL_INSET);
   }
 
   public destroy() {

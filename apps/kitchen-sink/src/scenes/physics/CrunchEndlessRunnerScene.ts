@@ -1,7 +1,6 @@
 import { defineDemo } from '@/shell/demo';
-import DemoScene from '@/shell/DemoScene';
+import DemoScene, { type StageLabel } from '@/shell/DemoScene';
 import { Front } from '@/theme';
-import { FONT_CODE } from '@/utils/Constants';
 import { bool, Container, defineScene, PointLike, Signal, type Size } from '@caperjs/core';
 import {
   Actor,
@@ -13,7 +12,7 @@ import {
   Solid,
 } from '@caperjs/plugin-crunch';
 import gsap from 'gsap';
-import { type Graphics, Rectangle, type Text, Ticker } from 'pixi.js';
+import { Rectangle, Ticker } from 'pixi.js';
 
 export const scene = defineScene({
   id: 'endless-runner',
@@ -26,7 +25,6 @@ export const scene = defineScene({
 });
 
 /** `.stage-label`: 16px in from the stage corner. */
-const LABEL_INSET = 16;
 /** The left wall stops the runner this far in from the stage edge, so it never sits half off it. */
 const GUTTER = 24;
 /** The runner is the mascot sprite, this many px square. */
@@ -375,9 +373,7 @@ export default class CrunchEndlessRunnerScene extends DemoScene {
   private segmentWidth = 800;
   private floorLayer: CollisionLayer;
   private score = -1;
-  private scoreLabel: Container;
-  private scoreText: Text;
-  private scoreBg: Graphics;
+  private scoreLabel: StageLabel;
 
   private settings = {
     debug: false,
@@ -514,13 +510,7 @@ export default class CrunchEndlessRunnerScene extends DemoScene {
     this._createInitialSegments();
 
     // Stage label: the score.
-    this.scoreLabel = this.stage.add.container();
-    this.scoreBg = this.scoreLabel.add.graphics();
-    this.scoreText = this.scoreLabel.add.text({
-      text: '',
-      style: { fontFamily: FONT_CODE, fontSize: 12, fill: Front.ink },
-    });
-    this.scoreText.position.set(12, 9);
+    this.scoreLabel = this.addStageLabel();
     this.resizeStage(this.stageSize);
   }
 
@@ -703,11 +693,7 @@ export default class CrunchEndlessRunnerScene extends DemoScene {
     const score = this.runner.getScore();
     if (score !== this.score) {
       this.score = score;
-      this.scoreText.text = `SCORE: ${score}`;
-      this.scoreBg
-        .clear()
-        .roundRect(0, 0, Math.ceil(this.scoreText.width) + 24, Math.ceil(this.scoreText.height) + 18, 4)
-        .fill(Front.label);
+      this.scoreLabel.text = `SCORE: ${score}`;
     }
   }
 
@@ -716,7 +702,6 @@ export default class CrunchEndlessRunnerScene extends DemoScene {
     this.physicsContainer.position.set(-width / 2, -height / 2);
     this.physics.system.boundary = new Rectangle(-100, -100, width + 200, height + 200);
     this.segments.forEach((s) => (s.y = height - 60));
-    this.scoreLabel.position.set(-width / 2 + LABEL_INSET, -height / 2 + LABEL_INSET);
   }
 
   destroy(): void {

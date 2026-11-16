@@ -298,28 +298,16 @@ export default class DemoPanel extends Container {
     }
     this.push(header, height, 0);
 
-    // Controls: buttons two across, slider and toggle as 44px rows (one shared row when they pair up).
+    // Controls: buttons two across, then one slider or toggle per 44px row, all at the same type size.
     if (spec.controls.length) {
       const head = this.add.existing(this.caps('Controls', '700', Front.label));
       this.push(head, head.height, space.xl);
       let gap = space.sm;
       for (let i = 0; i < spec.controls.length; i++) {
         const control = spec.controls[i];
-        const next = spec.controls[i + 1];
         if (control.type === 'buttons') {
-          this.addPhoneButtons(control, inner, gap);
-        } else if (control.type === 'slider' && next?.type === 'toggle') {
-          const row = this.add.container();
-          const toggle = new Toggle({ ...next, width: undefined, onBrine: true, fontSize: 12 });
-          const slider = row.add.existing(
-            new Slider({ ...control, width: inner - toggle.toggleWidth - space.md, onBrine: true, fontSize: 12 }),
-          );
-          row.add.existing(toggle).x = inner - toggle.toggleWidth;
-          slider.onChange.connect(control.onChange);
-          toggle.onChange.connect(next.onChange);
-          this._focusables.push(slider, toggle);
-          this.push(row, 44, gap);
-          i++;
+          // Two button groups in a row read as one list without a bigger gap between them.
+          this.addPhoneButtons(control, inner, spec.controls[i - 1]?.type === 'buttons' ? space.xl : gap);
         } else if (control.type === 'slider') {
           const slider = this.add.existing(new Slider({ ...control, width: inner, onBrine: true }));
           slider.onChange.connect(control.onChange);
@@ -352,12 +340,19 @@ export default class DemoPanel extends Container {
     return code;
   }
 
-  /** F-PhoneDemo `.controls`: outline pills two across (wrapped pills when a label does not fit). */
+  /**
+   * F-PhoneDemo `.controls`: outline pills two across (wrapped pills when a label does not fit). A group of
+   * three goes three across, with tighter sides, when the labels fit.
+   */
   private addPhoneButtons(control: Extract<DemoControl, { type: 'buttons' }>, inner: number, gap: number) {
     const items = control.items;
-    const cell = Math.floor((inner - PHONE_GAP) / 2);
-    const grid = items.every((item) => PillButton.measure('outline', item.label) <= cell);
-    const pills = items.map((item) => PillButton.make(this, 'outline', item.label, grid ? cell : 0));
+    const third = Math.floor((inner - PHONE_GAP * 2) / 3);
+    const three =
+      items.length === 3 && items.every((item) => PillButton.measure('outline', item.label, space.xs) <= third);
+    const pad = three ? space.xs : undefined;
+    const cell = three ? third : Math.floor((inner - PHONE_GAP) / 2);
+    const grid = items.every((item) => PillButton.measure('outline', item.label, pad) <= cell);
+    const pills = items.map((item) => PillButton.make(this, 'outline', item.label, grid ? cell : 0, pad));
     let active: Button | undefined;
     if (control.sticky) {
       const index = items.findIndex((item) => item.line !== undefined && item.line === this.props.spec.liveLine);

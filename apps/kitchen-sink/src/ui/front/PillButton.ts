@@ -26,15 +26,19 @@ const labelStyle = (kind: PillButtonKind) =>
   ({ fontFamily: FONT_BODY, fontWeight: '700', fontSize: 16, fill: SPEC[kind].color }) as const;
 
 export const PillButton = {
-  /** The width a pill of `kind` needs for `label` (no `minWidth`), measured without building it. */
-  measure(kind: PillButtonKind, label: string): number {
-    return Math.ceil(CanvasTextMetrics.measureText(label, new TextStyle(labelStyle(kind))).width) + SPEC[kind].pad * 2;
+  /**
+   * The width a pill of `kind` needs for `label` (no `minWidth`), measured without building it. `pad` (the
+   * side padding) defaults to the kind's.
+   */
+  measure(kind: PillButtonKind, label: string, pad: number = SPEC[kind].pad): number {
+    return Math.ceil(CanvasTextMetrics.measureText(label, new TextStyle(labelStyle(kind))).width) + pad * 2;
   },
 
-  make(owner: Container, kind: PillButtonKind, label: string, minWidth = 0): Button {
+  /** `pad` overrides the kind's side padding (a tight row of three on phone). */
+  make(owner: Container, kind: PillButtonKind, label: string, minWidth = 0, pad?: number): Button {
     const { height } = SPEC[kind];
     const text = owner.make.text({ text: label, style: labelStyle(kind) });
-    const width = Math.max(minWidth, PillButton.measure(kind, label));
+    const width = Math.max(minWidth, PillButton.measure(kind, label, pad));
     const button = owner.make.button({
       textures: {
         default: pillTexture(owner, kind, width, height),

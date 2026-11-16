@@ -1,9 +1,9 @@
 import { defineDemo } from '@/shell/demo';
-import DemoScene from '@/shell/DemoScene';
+import DemoScene, { type StageLabel } from '@/shell/DemoScene';
 import { Front } from '@/theme';
 import { FONT_BODY, FONT_CODE, FONT_DISPLAY } from '@/utils/Constants';
 import { type Container, defineScene, formatTime, type Size, type Timer } from '@caperjs/core';
-import type { Graphics, Text } from 'pixi.js';
+import type { Text } from 'pixi.js';
 
 export const scene = defineScene({
   id: 'timer',
@@ -16,7 +16,6 @@ export const scene = defineScene({
 const COUNTDOWN_MS = 30000;
 const MARGIN = 48;
 /** `.stage-label`: 16px in from the stage corner, 9 / 12 padding, radius 4, JetBrains Mono 12. */
-const LABEL_INSET = 16;
 /** Below this stage width (phone) the type steps down and the readouts close up instead of scaling. */
 const NARROW = 600;
 const NARROW_TOP = 56;
@@ -31,9 +30,7 @@ export default class TimerScene extends DemoScene {
   private stopwatch: Timer;
   private countdown: Timer;
   private loops = 0;
-  private stageLabel: Container;
-  private stageLabelBg: Graphics;
-  private stageLabelText: Text;
+  private stageLabel: StageLabel;
 
   protected demo() {
     const both = (run: (timer: Timer) => void) => () => [this.stopwatch, this.countdown].forEach(run);
@@ -104,14 +101,7 @@ export default class TimerScene extends DemoScene {
       onComplete: () => this.setLoops(this.loops + 1),
     });
 
-    this.stageLabel = this.stage.add.container();
-    this.stageLabelBg = this.stageLabel.add.graphics();
-    this.stageLabelText = this.stageLabel.add.text({
-      text: '',
-      x: 12,
-      y: 9,
-      style: { fontFamily: FONT_CODE, fontSize: 12, fill: Front.ink },
-    });
+    this.stageLabel = this.addStageLabel();
     this.setLoops(0);
     this.resizeStage(this.stageSize);
   }
@@ -144,13 +134,9 @@ export default class TimerScene extends DemoScene {
   }
 
   private setLoops(loops: number) {
-    if (this.destroyed || !this.stageLabelText) return;
+    if (this.destroyed || !this.stageLabel) return;
     this.loops = loops;
-    this.stageLabelText.text = `COUNTDOWN LOOPS: ${loops}`;
-    this.stageLabelBg
-      .clear()
-      .roundRect(0, 0, Math.ceil(this.stageLabelText.width) + 24, Math.ceil(this.stageLabelText.height) + 18, 4)
-      .fill(Front.label);
+    this.stageLabel.text = `COUNTDOWN LOOPS: ${loops}`;
   }
 
   protected resizeStage({ width, height }: Size) {
@@ -174,7 +160,6 @@ export default class TimerScene extends DemoScene {
     this.readouts.position.set(0, this.sub.y + this.sub.height + (narrow ? 24 : 48));
     const y = -this.block.height / 2;
     this.block.position.set(-width / 2 + margin, narrow ? Math.max(-height / 2 + NARROW_TOP, y) : y);
-    this.stageLabel.position.set(-width / 2 + LABEL_INSET, -height / 2 + LABEL_INSET);
   }
 
   destroy() {

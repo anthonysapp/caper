@@ -1,7 +1,7 @@
 import { defineDemo } from '@/shell/demo';
-import DemoScene from '@/shell/DemoScene';
-import { Front } from '@/theme';
-import { FONT_BODY, FONT_CODE } from '@/utils/Constants';
+import DemoScene, { type StageLabel } from '@/shell/DemoScene';
+import { layoutDemo } from '@/shell/layout';
+import { FONT_BODY } from '@/utils/Constants';
 import {
   ActionDetail,
   AnimatedSprite,
@@ -27,7 +27,7 @@ import {
 } from '@caperjs/plugin-crunch';
 import gsap from 'gsap';
 
-import { FederatedPointerEvent, type Graphics, Point, Pool, Rectangle, type Text } from 'pixi.js';
+import { FederatedPointerEvent, Point, Pool, Rectangle } from 'pixi.js';
 
 export const scene = defineScene({
   id: 'crunch-physics',
@@ -47,7 +47,6 @@ export const scene = defineScene({
 /** Where the hills meet the ground in the 2048px Kenney sky (`bg_layer1..4`). */
 const BG_HORIZON = 1480;
 /** `.stage-label`: 16px in from the stage corner. */
-const LABEL_INSET = 16;
 
 type PlatformData = {
   isOneWay: boolean;
@@ -374,7 +373,14 @@ class Portal extends Sensor {
 }
 
 /** Bare mode: the camera zooms so about this much of the world's height fills the canvas. */
-const BARE_VIEW_H = 330;
+const BARE_VIEW_H = 500;
+/**
+ * A framed stage narrower than this (phone) starts at 1x, so the bunny, the platform and the ring are all
+ * in frame, and shrinks the touch joystick to fit inside it.
+ */
+const NARROW_STAGE = 600;
+/** The joystick's scale on a narrow stage. */
+const NARROW_JOYSTICK = 0.55;
 
 export default class CrunchPhysicsScene extends DemoScene {
   private settings = {
@@ -398,9 +404,7 @@ export default class CrunchPhysicsScene extends DemoScene {
   /** The world is built once, at the stage size on entry. */
   private world: Size = { width: 0, height: 0 };
   private particles = -1;
-  private countLabel: Container;
-  private countText: Text;
-  private countBg: Graphics;
+  private countLabel: StageLabel;
 
   ui: UICanvas;
 
@@ -506,9 +510,13 @@ export default class CrunchPhysicsScene extends DemoScene {
     }
   }
 
-  /** Keeps the player low and left of centre, so the camera shows the level ahead and above. */
+  /**
+   * Keeps the player low and left of centre, so the camera shows the level ahead and above. Bare mode (the
+   * home thumbnail) keeps the player just under the middle, so the action sits in the picture's top two
+   * thirds (the card's seal overlaps the bottom).
+   */
   private followOffset(): [number, number] {
-    return [this.stageSize.width * 0.25, -this.stageSize.height * 0.25];
+    return [this.stageSize.width * 0.25, this.stageMode === 'bare' ? 0 : -this.stageSize.height * 0.25];
   }
 
   protected _handleCameraZoomChanged() {
@@ -516,15 +524,20 @@ export default class CrunchPhysicsScene extends DemoScene {
     if (this.camera) {
       // Hold the view inside the world's sides and bottom, so the ground stays at the stage's foot at
       // rest; the sky above is open. The camera divides the follow offset by the zoom, so the bounds do too.
+      // Bare mode lets the view drop below the ground, so the player can sit mid-picture.
       const [offsetX, offsetY] = this.followOffset();
       this.camera.minX = offsetX / zoom;
       this.camera.maxX = -offsetX / zoom;
-      this.camera.maxY = offsetY / zoom;
+      this.camera.maxY = this.stageMode === 'bare' ? Infinity : offsetY / zoom;
       this.camera.zoom(zoom);
     }
   }
 
   async initialize() {
+    // Before the panel reads the zoom for its slider.
+    if (layoutDemo(this.app.size).stage.width < NARROW_STAGE) {
+      this.settings.zoom = 1;
+    }
     await super.initialize();
     this.world = { ...this.stageSize };
     const { width, height } = this.world;
@@ -582,16 +595,10 @@ export default class CrunchPhysicsScene extends DemoScene {
     );
 
     // Stage label: the particle count.
-    this.countLabel = this.stage.add.container();
-    this.countBg = this.countLabel.add.graphics();
-    this.countText = this.countLabel.add.text({
-      text: '',
-      style: { fontFamily: FONT_CODE, fontSize: 12, fill: Front.ink },
-    });
-    this.countText.position.set(12, 9);
+    this.countLabel = this.addStageLabel();
 
     // Bare mode (the home thumbnail) has the whole canvas as its stage: zoom in so the bunny, a ring and the
-    // platforms fill the shot instead of open sky. About 330 world pixels tall, as the framed stage shows.
+    // platforms fill the shot instead of open sky.
     if (this.stageMode === 'bare') {
       this.settings.zoom = Math.max(this.settings.zoom, Math.round((this.stageSize.height / BARE_VIEW_H) * 10) / 10);
     }
@@ -617,7 +624,15 @@ export default class CrunchPhysicsScene extends DemoScene {
 
     const jumpButton = this._addButton('a', 'jump');
 
-    this.ui.addElement(this._joystick, { align: 'bottom left', padding: { left: 0, bottom: 20 } });
+    // A narrow stage (phone): a smaller joystick, wholly inside the stage's bottom left corner (placed in
+    // `resizeStage`; in the UI canvas it measures 0 x 0 and its centre lands on the corner).
+    if (this.stageMode === 'framed' && this.stageSize.width < NARROW_STAGE) {
+      this._joystick.scale.set(NARROW_JOYSTICK);
+      this.stage.add.existing(this._joystick);
+      this.narrowJoystick = true;
+    } else {
+      this.ui.addElement(this._joystick, { align: 'bottom left', padding: { left: 0, bottom: 20 } });
+    }
     this.ui.addElement(jumpButton, { align: 'bottom right', padding: { bottom: 10, right: 10 } });
 
     this.app.controls.touch.addButton(jumpButton);
@@ -646,6 +661,7 @@ export default class CrunchPhysicsScene extends DemoScene {
     });
   }
   private _joystick: Joystick;
+  private narrowJoystick = false;
 
   /**
    * The Kenney sky is 2048px square with its hills low in the picture. Line the hills up with the ground
@@ -821,11 +837,7 @@ export default class CrunchPhysicsScene extends DemoScene {
     const particles = this.physics.system.getActorsByType('FX')?.length || 0;
     if (particles !== this.particles) {
       this.particles = particles;
-      this.countText.text = `PARTICLES: ${particles}`;
-      this.countBg
-        .clear()
-        .roundRect(0, 0, Math.ceil(this.countText.width) + 24, Math.ceil(this.countText.height) + 18, 4)
-        .fill(Front.label);
+      this.countLabel.text = `PARTICLES: ${particles}`;
     }
   }
 
@@ -841,7 +853,10 @@ export default class CrunchPhysicsScene extends DemoScene {
     }
     this.ui.size = { width, height };
     this.ui.position.set(-width / 2, -height / 2);
-    this.countLabel.position.set(-width / 2 + LABEL_INSET, -height / 2 + LABEL_INSET);
+    if (this.narrowJoystick) {
+      const r = this._joystick.width / 2;
+      this._joystick.position.set(-width / 2 + r + 10, height / 2 - r - 10);
+    }
   }
 
   destroy(): void {
