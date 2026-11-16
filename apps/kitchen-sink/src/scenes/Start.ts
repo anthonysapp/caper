@@ -1,8 +1,7 @@
 import { CaperColors } from '@/theme';
-import { FONT_BODY, FONT_DISPLAY } from '@/utils/Constants';
+import { FONT_BODY } from '@/utils/Constants';
 import { FlexContainer, defineScene } from '@caperjs/core';
 import { gsap } from 'gsap';
-import { Sprite } from 'pixi.js';
 import Base from './BaseScene';
 
 export const scene = defineScene({
@@ -16,7 +15,6 @@ export const scene = defineScene({
 export default class Start extends Base {
   title = 'Caper';
   private container: FlexContainer;
-  private mascot: Sprite;
 
   async initialize() {
     await super.initialize();
@@ -33,29 +31,10 @@ export default class Start extends Base {
       },
     });
 
-    // Mascot logo
-    this.mascot = this.add.sprite({
-      asset: 'caper',
-      label: 'Caper Mascot',
-      scale: 0.35,
-      anchor: 0.5,
-      y: -150,
-    });
-
-    // Wordmark
-    this.container.add.text({
-      text: 'CAPER',
-      style: {
-        fontFamily: FONT_DISPLAY,
-        fontSize: 42,
-        fontWeight: 'bold',
-        fill: CaperColors.text,
-        letterSpacing: -1,
-      },
-      layout: {
-        marginTop: 100,
-      },
-    });
+    // The label in its three sizes (temporary; T10 rewrites this scene)
+    this.container.add.ui('label', { size: 'full' });
+    this.container.add.ui('label', { size: 'compact' }).layout = { marginTop: 24 };
+    this.container.add.ui('label', { size: 'tile' }).layout = { marginTop: 24 };
 
     // Tagline
     this.container.add.text({
@@ -80,26 +59,9 @@ export default class Start extends Base {
       },
     });
 
-    // Subtle idle animation on the mascot
-    this.startIdleAnimation();
-
     // Gentle pulse on the CTA
     gsap.to(cta, {
       alpha: 0.75,
-      duration: 1.5,
-      repeat: -1,
-      yoyo: true,
-      ease: 'sine.inOut',
-    });
-  }
-
-  private startIdleAnimation(): void {
-    if (!this.mascot) return;
-
-    // Breathing scale
-    gsap.to(this.mascot.scale, {
-      x: 0.36,
-      y: 0.36,
       duration: 1.5,
       repeat: -1,
       yoyo: true,

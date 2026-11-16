@@ -78,7 +78,8 @@ type AppEntities =
 type AppUIs = 
   | 'caper-button'
   | 'caper-panel'
-  | 'close-button';
+  | 'close-button'
+  | 'label';
 
 // Class maps — typeof-import pointers to the real discovered classes. The
 // framework uses these with ConstructorParameters<> + InstanceType<> + infer
@@ -131,6 +132,7 @@ type AppUIClasses = {
   "caper-button": typeof import('@/ui/CaperButton').default;
   "caper-panel": typeof import('@/ui/CaperPanel').default;
   "close-button": typeof import('@/ui/CloseButton').default;
+  "label": typeof import('@/ui/front/Label').default;
 };
 
 // Locale keys (flattened dot-paths from src/locales/<reference>.ts)

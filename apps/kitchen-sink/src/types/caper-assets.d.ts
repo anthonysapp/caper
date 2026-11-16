@@ -59,6 +59,8 @@ export type AssetTextures =
   | 'focus.jpg'
   | 'game/wordmark'
   | 'game/wordmark.svg'
+  | 'garland'
+  | 'garland.svg'
   | 'kenney/background/bg_layer1'
   | 'kenney/background/bg_layer1.png'
   | 'kenney/background/bg_layer2'
@@ -76,6 +78,8 @@ export type AssetTextures =
   | 'required/bitmap-fonts/Syncopate.png'
   | 'required/caper'
   | 'required/caper.png'
+  | 'required/garland'
+  | 'required/garland.svg'
   | 'rive'
   | 'rive.jpg'
   | 'solid-jsx-prototype'
@@ -159,7 +163,7 @@ export type AssetTextures =
 export type AssetTexturesByBundle = {
     game: 'game/wordmark' | 'game/wordmark.svg' | 'wordmark' | 'wordmark.svg';
     kenney: 'bg_layer1' | 'bg_layer1.png' | 'bg_layer2' | 'bg_layer2.png' | 'bg_layer3' | 'bg_layer3.png' | 'bg_layer4' | 'bg_layer4.png' | 'kenney/background/bg_layer1' | 'kenney/background/bg_layer1.png' | 'kenney/background/bg_layer2' | 'kenney/background/bg_layer2.png' | 'kenney/background/bg_layer3' | 'kenney/background/bg_layer3.png' | 'kenney/background/bg_layer4' | 'kenney/background/bg_layer4.png';
-    required: 'Syncopate.png' | 'caper' | 'caper.png' | 'required/bitmap-fonts/Syncopate.png' | 'required/caper' | 'required/caper.png';
+    required: 'Syncopate.png' | 'caper' | 'caper.png' | 'garland' | 'garland.svg' | 'required/bitmap-fonts/Syncopate.png' | 'required/caper' | 'required/caper.png' | 'required/garland' | 'required/garland.svg';
     thumbs: 'animated-sprites' | 'animated-sprites.jpg' | 'assets' | 'assets.jpg' | 'audio' | 'audio.jpg' | 'breakpoints' | 'breakpoints.jpg' | 'buttons' | 'buttons.jpg' | 'camera-rig' | 'camera-rig.jpg' | 'crunch-physics' | 'crunch-physics.jpg' | 'endless-runner' | 'endless-runner.jpg' | 'firebase' | 'firebase.jpg' | 'flex-container' | 'flex-container.jpg' | 'focus' | 'focus.jpg' | 'level' | 'level.jpg' | 'music' | 'music.jpg' | 'pause' | 'pause.jpg' | 'rive' | 'rive.jpg' | 'solid-jsx-prototype' | 'solid-jsx-prototype.jpg' | 'spine' | 'spine.jpg' | 'text' | 'text.jpg' | 'thumbs/animated-sprites' | 'thumbs/animated-sprites.jpg' | 'thumbs/assets' | 'thumbs/assets.jpg' | 'thumbs/audio' | 'thumbs/audio.jpg' | 'thumbs/breakpoints' | 'thumbs/breakpoints.jpg' | 'thumbs/buttons' | 'thumbs/buttons.jpg' | 'thumbs/camera-rig' | 'thumbs/camera-rig.jpg' | 'thumbs/crunch-physics' | 'thumbs/crunch-physics.jpg' | 'thumbs/endless-runner' | 'thumbs/endless-runner.jpg' | 'thumbs/firebase' | 'thumbs/firebase.jpg' | 'thumbs/flex-container' | 'thumbs/flex-container.jpg' | 'thumbs/focus' | 'thumbs/focus.jpg' | 'thumbs/level' | 'thumbs/level.jpg' | 'thumbs/music' | 'thumbs/music.jpg' | 'thumbs/pause' | 'thumbs/pause.jpg' | 'thumbs/rive' | 'thumbs/rive.jpg' | 'thumbs/solid-jsx-prototype' | 'thumbs/solid-jsx-prototype.jpg' | 'thumbs/spine' | 'thumbs/spine.jpg' | 'thumbs/text' | 'thumbs/text.jpg' | 'thumbs/timer' | 'thumbs/timer.jpg' | 'thumbs/ui-canvas' | 'thumbs/ui-canvas.jpg' | 'thumbs/ui-input' | 'thumbs/ui-input.jpg' | 'thumbs/ui-popup' | 'thumbs/ui-popup.jpg' | 'thumbs/ui-toaster' | 'thumbs/ui-toaster.jpg' | 'thumbs/view-3d' | 'thumbs/view-3d.jpg' | 'thumbs/voiceover' | 'thumbs/voiceover.jpg' | 'timer' | 'timer.jpg' | 'ui-canvas' | 'ui-canvas.jpg' | 'ui-input' | 'ui-input.jpg' | 'ui-popup' | 'ui-popup.jpg' | 'ui-toaster' | 'ui-toaster.jpg' | 'view-3d' | 'view-3d.jpg' | 'voiceover' | 'voiceover.jpg';
   };
 export type AssetTexturesIn<B extends AssetBundles> = B extends keyof AssetTexturesByBundle ? AssetTexturesByBundle[B] : never;
