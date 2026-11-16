@@ -115,7 +115,7 @@ export default class AnalyticsPlugin extends Plugin {
 
 ## Documentation
 
-There's no docs site yet — the upstream `apps/docs/` was deleted in Phase 6 because it almost entirely described the pre-fork state. A new docs surface will land when there's enough audience to justify it. Until then, the [`plan/`](plan/) directory + the kitchen-sink + the JSDoc on `Scene` and `IPlugin` are the documentation:
+The wiki at [`docs/wiki/Home.md`](docs/wiki/Home.md) is the maintainer map of `packages/core`. [`packages/core/extras/llms.txt`](packages/core/extras/llms.txt) is the API reference for agents and developers. The kitchen-sink demo app ([`apps/kitchen-sink/`](apps/kitchen-sink/)) exercises the framework in a real project. [`MIGRATION_GUIDE.md`](MIGRATION_GUIDE.md) covers breaking changes between major versions.
 
 - [`plan/fork-plan.md`](plan/fork-plan.md) — the long-form rationale for every architectural change
 - [`plan/tasks.md`](plan/tasks.md) — execution log: what shipped, why, and what came up along the way
@@ -129,7 +129,7 @@ pnpm kitchen-sink:dev          # run the demo
 pnpm kitchen-sink:build        # build the demo
 pnpm framework:build           # build @caperjs/core only
 pnpm packages:build             # build all @caperjs/plugin-*
-pnpm --filter @caperjs/core test # run framework tests (23 currently)
+pnpm --filter @caperjs/core test # run framework tests
 pnpm plugin:create              # scaffold a new plugin package
 caper add scene MenuScene       # scaffold a new scene/plugin/entity/popup in a Caper app
 ```
