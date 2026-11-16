@@ -1,7 +1,9 @@
-import BaseScene from '@/shell/DemoScene';
-import { FONT_BODY } from '@/utils/Constants';
-import { FlexContainer, formatTime, type SceneAssets, Timer, UICanvas, wait, defineScene } from '@caperjs/core';
-import { Text } from 'pixi.js';
+import { defineDemo } from '@/shell/demo';
+import DemoScene from '@/shell/DemoScene';
+import { Front } from '@/theme';
+import { FONT_BODY, FONT_CODE, FONT_DISPLAY } from '@/utils/Constants';
+import { type Container, defineScene, formatTime, type Size, type Timer } from '@caperjs/core';
+import type { Graphics, Text } from 'pixi.js';
 
 export const scene = defineScene({
   id: 'timer',
@@ -11,290 +13,161 @@ export const scene = defineScene({
   },
 });
 
-export default class TimerScene extends BaseScene {
-  title = 'Timer Scene';
-  subtitle = 'Demonstrates timer manipulation with add/remove functionality';
-  ui: UICanvas;
-  container: FlexContainer;
-  buttonContainer: FlexContainer;
-  stopwatchContainer: FlexContainer;
-  countdownContainer: FlexContainer;
-  stopwatchDisplay: Text;
-  countdownDisplay: Text;
-  stopwatchTimer: Timer;
-  countdownTimer: Timer;
+const COUNTDOWN_MS = 30000;
+const MARGIN = 48;
+/** `.stage-label`: 16px in from the stage corner, 9 / 12 padding, radius 4, JetBrains Mono 12. */
+const LABEL_INSET = 16;
 
-  _paused: boolean = false;
+export default class TimerScene extends DemoScene {
+  private block: Container;
+  private headline: Text;
+  private sub: Text;
+  private readouts: Container;
+  private stopwatchText: Text;
+  private countText: Text;
+  private stopwatch: Timer;
+  private countdown: Timer;
+  private loops = 0;
+  private stageLabel: Container;
+  private stageLabelBg: Graphics;
+  private stageLabelText: Text;
 
-  public get assets(): SceneAssets {
-    return {
-      preload: {
-        bundles: ['required'],
-      },
-    };
+  protected demo() {
+    const both = (run: (timer: Timer) => void) => () => [this.stopwatch, this.countdown].forEach(run);
+    return defineDemo({
+      controls: [
+        {
+          type: 'buttons',
+          items: [
+            { label: 'Start', line: 'countdown.start();', onPress: both((t) => t.start()) },
+            { label: 'Pause', line: 'countdown.pause();', onPress: both((t) => t.pause()) },
+            { label: 'Reset', line: 'countdown.reset();', onPress: both((t) => t.reset()) },
+          ],
+        },
+        {
+          type: 'buttons',
+          items: [
+            { label: 'Stopwatch +5', line: 'stopwatch.addTime(5000);', onPress: () => this.stopwatch.addTime(5000) },
+            { label: 'Countdown +5', line: 'countdown.addTime(5000);', onPress: () => this.countdown.addTime(5000) },
+            {
+              label: 'Countdown -5',
+              line: 'countdown.removeTime(5000);',
+              onPress: () => this.countdown.removeTime(5000),
+            },
+          ],
+        },
+      ],
+      code: [
+        'const countdown =',
+        '  this.app.timers.createTimer({',
+        '    duration: 30000,',
+        '    useWorker: true,',
+        '    loop: true,',
+        '    onTick: (ms) =>',
+        '      this.show(this.countText, ms),',
+        '  });',
+        'countdown.start();',
+      ].join('\n'),
+      liveLine: 'countdown.addTime(5000);',
+      uses: ['app.timers.createTimer', 'timer.addTime', 'formatTime'],
+      source: 'apps/kitchen-sink/src/scenes/framework/TimerScene.ts',
+    });
   }
 
   public async initialize() {
     await super.initialize();
 
-    this.ui = this.add.uiCanvas({ useAppSize: true });
-
-    this.container = this.ui.addElement(
-      this.make.flexContainer({
-        flexDirection: 'column',
-        gap: 50,
-        layout: { width: '100%', paddingLeft: 30, paddingRight: 30 },
-      }),
-      { align: 'center' },
-    );
-
-    // Stopwatch Section
-    const stopwatchContainer = this.container.add.flexContainer({
-      layout: {
-        gap: 20,
-        alignItems: 'center',
-        justifyContent: 'center',
-        width: '100%',
-        flexWrap: 'wrap',
-      },
+    this.block = this.stage.add.container();
+    this.headline = this.block.add.text({
+      text: 'Keep time.',
+      style: { fontFamily: FONT_DISPLAY, fontSize: 72, lineHeight: 76, fill: Front.label },
     });
-
-    stopwatchContainer.add.text({
-      text: 'Stopwatch',
-      style: { fill: 0xffffff, fontFamily: FONT_BODY, fontWeight: 'bold', fontSize: 24, align: 'right' },
-      layout: { width: 200 },
+    this.sub = this.block.add.text({
+      text: 'A stopwatch counts up on the main thread. A 30 second countdown loops in a web worker.',
+      style: { fontFamily: FONT_BODY, fontSize: 20, lineHeight: 28, fill: Front.sage, wordWrap: true },
     });
+    this.readouts = this.block.add.container();
+    this.stopwatchText = this.addReadout('STOPWATCH', 0);
+    this.countText = this.addReadout('COUNTDOWN', 300);
 
-    this.stopwatchDisplay = stopwatchContainer.add.text({
-      text: '00:00:00',
-      anchor: 0.5,
-      style: { fill: 0xffffff, fontFamily: FONT_BODY, fontWeight: 'bold', fontSize: 48, align: 'center' },
-      layout: { width: 300 },
+    this.stopwatch = this.app.timers.createTimer({
+      onTick: (ms) => this.show(this.stopwatchText, ms),
     });
-
-    // Countdown Section
-    const countdownContainer = this.container.add.flexContainer({
-      layout: {
-        gap: 20,
-        alignItems: 'center',
-        justifyContent: 'center',
-        width: '100%',
-        flexWrap: 'wrap',
-      },
-    });
-
-    countdownContainer.add.text({
-      text: 'Countdown',
-      style: { fill: 0xffffff, fontFamily: FONT_BODY, fontWeight: 'bold', fontSize: 24, align: 'right' },
-      layout: { width: 200 },
-    });
-
-    this.countdownDisplay = countdownContainer.add.text({
-      text: '00:00:00',
-      anchor: 0.5,
-      style: {
-        fill: 0xffffff,
-        fontFamily: FONT_BODY,
-        fontWeight: 'bold',
-        fontSize: 48,
-        align: 'center',
-      },
-      layout: { width: 300 },
-    });
-
-    // Stopwatch Controls
-    const addStopwatchBtn = stopwatchContainer.add.button({
-      scale: 0.5,
-      cursor: 'pointer',
-      textures: {
-        default: 'btn/blue',
-        hover: 'btn/yellow',
-      },
-      sheet: 'ui',
-      accessibleTitle: 'Add 5 seconds to stopwatch',
-      accessibleHint: 'Press to add 5 seconds to the stopwatch',
-      layout: { width: 256, height: 70 },
-    });
-
-    addStopwatchBtn.addLabel({
-      text: '+5s',
-      anchor: 0.5,
-      resolution: 2,
-      style: {
-        fill: 0xffffff,
-        fontFamily: FONT_BODY,
-        fontWeight: 'bold',
-        fontSize: 48,
-        align: 'center',
-      },
-    });
-
-    const removeStopwatchBtn = stopwatchContainer.add.button({
-      scale: 0.5,
-      cursor: 'pointer',
-      textures: {
-        default: 'btn/red',
-        hover: 'btn/yellow',
-      },
-      sheet: 'ui',
-      accessibleTitle: 'Remove 5 seconds from stopwatch',
-      accessibleHint: 'Press to remove 5 seconds from the stopwatch',
-      layout: { width: 256, height: 70 },
-    });
-
-    removeStopwatchBtn.addLabel({
-      text: '-5s',
-      anchor: 0.5,
-      resolution: 2,
-      style: { fill: 0xffffff, fontFamily: FONT_BODY, fontWeight: 'bold', fontSize: 48, align: 'center' },
-    });
-
-    // Countdown Controls
-
-    const addCountdownBtn = countdownContainer.add.button({
-      scale: 0.5,
-      cursor: 'pointer',
-      textures: {
-        default: 'btn/blue',
-        hover: 'btn/yellow',
-      },
-      sheet: 'ui',
-      accessibleTitle: 'Add 5 seconds to countdown',
-      accessibleHint: 'Press to add 5 seconds to the countdown',
-      layout: { width: 256, height: 70 },
-    });
-
-    addCountdownBtn.addLabel({
-      text: '+5s',
-      anchor: 0.5,
-      resolution: 2,
-      style: { fill: 0xffffff, fontFamily: FONT_BODY, fontWeight: 'bold', fontSize: 48, align: 'center' },
-    });
-
-    const removeCountdownBtn = countdownContainer.add.button({
-      scale: 0.5,
-      cursor: 'pointer',
-      textures: {
-        default: 'btn/red',
-        hover: 'btn/yellow',
-      },
-      sheet: 'ui',
-      accessibleTitle: 'Remove 5 seconds from countdown',
-      accessibleHint: 'Press to remove 5 seconds from the countdown',
-      layout: { width: 256, height: 70 },
-    });
-
-    removeCountdownBtn.addLabel({
-      text: '-5s',
-      anchor: 0.5,
-      resolution: 2,
-      style: { fill: 0xffffff, fontFamily: FONT_BODY, fontWeight: 'bold', fontSize: 48, align: 'center' },
-    });
-
-    // Button Event Handlers
-    addStopwatchBtn.onClick.connect(() => {
-      if (this.stopwatchTimer) {
-        this.stopwatchTimer.start();
-        this.stopwatchTimer.addTime(5000);
-        this._paused = false;
-      }
-    });
-
-    removeStopwatchBtn.onClick.connect(() => {
-      if (this.stopwatchTimer) {
-        this.stopwatchTimer.start();
-        this.stopwatchTimer.addTime(-5000);
-        this._paused = false;
-      }
-    });
-
-    addCountdownBtn.onClick.connect(() => {
-      if (this.countdownTimer) {
-        this.countdownTimer.start();
-        this.countdownTimer.addTime(5000);
-        this._paused = false;
-      }
-    });
-
-    removeCountdownBtn.onClick.connect(() => {
-      if (this.countdownTimer) {
-        this.countdownTimer.start();
-        this.countdownTimer.addTime(-5000);
-        this._paused = false;
-      }
-    });
-
-    // Initialize Timers
-    this.stopwatchTimer = this.app.timers.createTimer({
-      onTick: this._updateStopWatch,
-    });
-
-    this.countdownTimer = this.app.timers.createTimer({
-      duration: 30000, // 30 seconds initial duration
+    this.countdown = this.app.timers.createTimer({
+      duration: COUNTDOWN_MS,
       useWorker: true,
       loop: true,
-      onTick: this._updateCountdown,
-      onComplete: () => {
-        console.log('Countdown completed!');
-      },
+      onTick: (ms) => this.show(this.countText, ms),
+      onComplete: () => this.setLoops(this.loops + 1),
     });
 
-    this.stopwatchContainer = stopwatchContainer;
-    this.countdownContainer = countdownContainer;
-
-    this.ui.updateLayout();
+    this.stageLabel = this.stage.add.container();
+    this.stageLabelBg = this.stageLabel.add.graphics();
+    this.stageLabelText = this.stageLabel.add.text({
+      text: '',
+      x: 12,
+      y: 9,
+      style: { fontFamily: FONT_CODE, fontSize: 12, fill: Front.ink },
+    });
+    this.setLoops(0);
+    this.resizeStage(this.stageSize);
   }
 
   async start() {
-    this.logTime();
-    this.stopwatchTimer.start();
-    this.countdownTimer.start();
-    await wait(2);
-    this.stopwatchTimer.pause();
-    this.countdownTimer.pause();
-    this._paused = true;
+    this.stopwatch.start();
+    this.countdown.start();
   }
 
-  _updateStopWatch(elapsed: number) {
-    const timeString = formatTime(elapsed, 'ms');
-    this.stopwatchDisplay.text = timeString;
+  private addReadout(name: string, x: number) {
+    this.readouts.add.text({
+      text: name,
+      x,
+      style: { fontFamily: FONT_CODE, fontSize: 12, letterSpacing: 1.2, fill: Front.sage },
+    });
+    return this.readouts.add.text({
+      text: formatTime(0, 'ms', 'string'),
+      x,
+      y: 22,
+      style: { fontFamily: FONT_DISPLAY, fontSize: 64, fill: Front.label },
+    });
   }
 
-  _updateCountdown(elapsed: number) {
-    const timeString = formatTime(elapsed, 'ms');
-    this.countdownDisplay.text = timeString;
+  private show(text: Text, ms: number) {
+    if (text.destroyed) return;
+    text.text = formatTime(ms, 'ms', 'string');
     if (this.app.paused) {
-      this.app.render(); // needed to update the display
+      this.app.render(); // a paused app does not draw; the worker countdown still should
     }
   }
 
-  logTime() {
-    if (this.stopwatchTimer && this.countdownTimer) {
-      console.log(
-        'stopwatchTimer',
-        this.stopwatchTimer.getTime(),
-        'countdownTimer',
-        this.countdownTimer.getRemainingTime(),
-      );
-    }
+  private setLoops(loops: number) {
+    if (this.destroyed || !this.stageLabelText) return;
+    this.loops = loops;
+    this.stageLabelText.text = `COUNTDOWN LOOPS: ${loops}`;
+    this.stageLabelBg
+      .clear()
+      .roundRect(0, 0, Math.ceil(this.stageLabelText.width) + 24, Math.ceil(this.stageLabelText.height) + 18, 4)
+      .fill(Front.label);
   }
 
-  update() {
-    if (this._paused) return;
-    // this.logTime();
-  }
-
-  resize() {
-    super.resize();
+  protected resizeStage({ width, height }: Size) {
+    if (!this.block) return;
+    const margin = Math.min(MARGIN, width * 0.06);
+    const inner = width - margin * 2;
+    this.headline.scale.set(1);
+    this.headline.scale.set(Math.min(1, inner / this.headline.width));
+    this.sub.style.wordWrapWidth = Math.min(560, inner);
+    this.sub.position.set(2, this.headline.height + 16);
+    this.readouts.scale.set(1);
+    this.readouts.scale.set(Math.min(1, inner / this.readouts.width));
+    this.readouts.position.set(0, this.sub.y + this.sub.height + 48);
+    this.block.position.set(-width / 2 + margin, -this.block.height / 2);
+    this.stageLabel.position.set(-width / 2 + LABEL_INSET, -height / 2 + LABEL_INSET);
   }
 
   destroy() {
+    this.stopwatch?.destroy();
+    this.countdown?.destroy();
     super.destroy();
-    if (this.stopwatchTimer) {
-      this.stopwatchTimer.destroy();
-    }
-    if (this.countdownTimer) {
-      this.countdownTimer.destroy();
-    }
   }
 }

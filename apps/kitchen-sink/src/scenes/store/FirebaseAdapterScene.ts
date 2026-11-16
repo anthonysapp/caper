@@ -1,9 +1,11 @@
-import { ActionDetail, Button, FlexContainer, IFocusable, Input, Logger, defineScene } from '@caperjs/core';
-import { collection, DocumentData, limit, onSnapshot, orderBy, QuerySnapshot, where } from 'firebase/firestore';
-import { Container, Graphics, Text } from 'pixi.js';
-
-import BaseScene from '@/shell/DemoScene';
-import { gsap } from 'gsap';
+import { defineDemo } from '@/shell/demo';
+import DemoScene from '@/shell/DemoScene';
+import { Front } from '@/theme';
+import Link from '@/ui/front/Link';
+import { FONT_BODY, FONT_CODE, FONT_DISPLAY } from '@/utils/Constants';
+import { type ActionDetail, type Container, defineScene, Input, type InputProps, type Size } from '@caperjs/core';
+import { collection as collectionRef, limit, onSnapshot, orderBy, where } from 'firebase/firestore';
+import type { Graphics, Text } from 'pixi.js';
 
 export const scene = defineScene({
   id: 'firebase',
@@ -19,462 +21,363 @@ type Score = {
   score: number;
 };
 
-export default class FirebasePluginScene extends BaseScene {
-  protected readonly title = 'Firebase Plugin';
-  protected readonly subtitle = 'Demonstrates Firebase Plugin functionality';
+type Status = 'checking' | 'online' | 'offline';
 
-  protected list: FlexContainer;
+const COLLECTION = 'users';
+/** Firestore never rejects without a backend; it retries quietly. So every call races this. */
+const ANSWER_MS = 8000;
+const CARD_W = 360;
+const CARD_PAD = 24;
+const FIELD_H = 50;
+const ROW_H = 40;
+const GAP = 28;
+const MARGIN = 48;
+/** `.stage-label`: 16px in from the stage corner, 9 / 12 padding, radius 4, JetBrains Mono 12. */
+const LABEL_INSET = 16;
 
-  protected buttonContainer: FlexContainer;
-  protected buttons: Button[] = [];
+/** The UI Input demo's look: a Label pill with an Ink edge, Ink text, Caper selection. */
+const field: Partial<InputProps> = {
+  minWidth: CARD_W - CARD_PAD * 2,
+  padding: [12, 18],
+  style: { fontFamily: FONT_BODY, fontSize: 18, fontWeight: '600', fill: Front.ink, align: 'left' },
+  bg: { radius: FIELD_H / 2, fill: { color: Front.label }, stroke: { width: 2, color: Front.ink } },
+  placeholder: { alpha: 0.55, color: Front.ink },
+  selection: { color: Front.caper },
+  caret: { color: Front.ink, alpha: 1 },
+};
 
-  protected inputContainer: FlexContainer;
-  protected usernameInput: Input;
-  protected scoreInput: Input;
-  protected errorText: Text;
+const answer = <T>(promise: Promise<T>) =>
+  Promise.race([
+    promise,
+    new Promise<never>((_, reject) =>
+      setTimeout(() => reject(new Error('Firebase did not answer in 8 seconds.')), ANSWER_MS),
+    ),
+  ]);
 
-  protected scoreboardHeading: Text;
-  protected scoreboardMessage: Text;
-  protected scoreboard: FlexContainer;
+/**
+ * Save, load and clear a high-score table through the Firebase plugin. The kitchen-sink ships without a
+ * Firebase project (the keys in .env are placeholders), so the scene first asks Firestore for the table,
+ * and if nothing answers it says so on the stage instead of hanging.
+ */
+export default class FirebasePluginScene extends DemoScene {
+  private status: Status = 'checking';
+  private block: Container;
+  private headline: Text;
+  private sub: Text;
+  private form: Container;
+  private formCard: Graphics;
+  private usernameInput: Input;
+  private scoreInput: Input;
+  private board: Container;
+  private boardCard: Graphics;
+  private boardMessage: Text;
+  private rows: Container;
+  private deleteLinks: Link[] = [];
+  private scores: Score[] = [];
+  private unsubscribe?: () => void;
+  private stageLabel: Container;
+  private stageLabelBg: Graphics;
+  private stageLabelText: Text;
 
-  protected scores: Score[] = [];
-
-  constructor() {
-    super();
+  protected demo() {
+    return defineDemo({
+      controls: [
+        {
+          type: 'buttons',
+          items: [
+            { label: 'Save', line: 'this.app.firebase.save(collection, data);', onPress: () => this.sendSave() },
+            {
+              label: 'Reload',
+              line: "this.app.action('load_from_firebase');",
+              onPress: () => this.app.action('load_from_firebase'),
+            },
+            {
+              label: 'Clear',
+              line: 'this.app.firebase.deleteCollection(collection);',
+              onPress: () => this.app.action('clear_firebase', { collection: COLLECTION }),
+            },
+          ],
+        },
+      ],
+      code: [
+        "this.app.action('save_to_firebase', {",
+        '  collection: COLLECTION,',
+        '  data: { username, score },',
+        '});',
+        'this.app.firebase.queryCollection(',
+        '  COLLECTION,',
+        "  orderBy('score', 'desc'),",
+        '  limit(5),',
+        "  where('score', '>', 0),",
+        ');',
+      ].join('\n'),
+      liveLine: 'this.app.firebase.save(collection, data);',
+      uses: ['@caperjs/plugin-firebase', 'app.firebase', 'app.action'],
+      source: 'apps/kitchen-sink/src/scenes/store/FirebaseAdapterScene.ts',
+    });
   }
 
   public async initialize() {
     await super.initialize();
-    // add a focus layer
-    this.app.focus.addFocusLayer(this.id);
 
-    this.list = this.add.flexContainer({
-      bindToAppSize: true,
-      layout: {
-        gap: 50,
-        paddingTop: 110,
-        flexDirection: 'column',
-        justifyContent: 'center',
-        alignItems: 'center',
-      },
+    this.block = this.stage.add.container();
+    this.headline = this.block.add.text({
+      text: 'High scores.',
+      style: { fontFamily: FONT_DISPLAY, fontSize: 72, lineHeight: 76, fill: Front.label },
     });
-
-    // create inputs
-    this.createInputs();
-
-    // add a container for some buttons
-    this.buttonContainer = this.list.add.flexContainer({
-      gap: 10,
-      layout: {
-        justifyContent: 'center',
-        width: '100%',
-        flexGrow: 0,
-        flexShrink: 0,
-      },
-    });
-
-    // add a save button
-    const saveButton = this.createButton('Save', 'green', this._sendSaveScoreAction);
-    this.buttonContainer.addChild(saveButton);
-
-    // add a load button
-    const loadButton = this.createButton('Reload', 'blue', () => {
-      this.app.action('load_from_firebase');
-    });
-    this.buttonContainer.addChild(loadButton);
-
-    // add a clear button
-    const clearButton = this.createButton('Clear', 'red', () => {
-      this.app.action('clear_firebase', {
-        collection: 'users',
-      });
-    });
-    this.buttonContainer.addChild(clearButton);
-
-    this.app.actions('save_to_firebase').connect(this._handleSave);
-    this.app.actions('load_from_firebase').connect(this._handleLoad);
-    this.app.actions('clear_firebase').connect(this._handleClear);
-    this.app.actions('delete_from_firebase').connect(this._handleDelete);
-
-    // create scoreboard
-    this.createScoreboard();
-
-    // add error text
-    this.errorText = this.add.text({
+    this.sub = this.block.add.text({
       text: '',
-      style: { fill: 0xff0000, fontSize: 18, align: 'center' },
+      style: { fontFamily: FONT_BODY, fontSize: 20, lineHeight: 28, fill: Front.sage, wordWrap: true },
     });
 
-    this.errorText.anchor = 0.5;
-    this.errorText.y = this.inputContainer.y + 130;
+    // New score: two fields on a Label card.
+    this.form = this.block.add.container();
+    this.formCard = this.form.add.graphics();
+    this.formCaption('NAME', CARD_PAD);
+    this.usernameInput = this.form.add.existing(
+      new Input({ ...field, placeholder: { ...field.placeholder, text: 'Who played' } }),
+    );
+    this.formCaption('SCORE', CARD_PAD + 22 + FIELD_H + 20);
+    this.scoreInput = this.form.add.existing(
+      new Input({ ...field, type: 'number', placeholder: { ...field.placeholder, text: 'How many points' } }),
+    );
+    this.usernameInput.position.set(CARD_PAD, CARD_PAD + 22);
+    this.scoreInput.position.set(CARD_PAD, CARD_PAD + 22 + FIELD_H + 20 + 22);
+    this.drawCard(this.formCard, CARD_PAD * 2 + (22 + FIELD_H) * 2 + 20);
 
-    // listen for changes to the users collection
-    const colRef = collection(this.app.firebase.db, 'users');
+    // Top five: a second Label card.
+    this.board = this.block.add.container();
+    this.boardCard = this.board.add.graphics();
+    this.board.add.text({
+      text: 'TOP FIVE',
+      x: CARD_PAD,
+      y: CARD_PAD,
+      style: { fontFamily: FONT_CODE, fontSize: 12, letterSpacing: 1.2, fill: Front.ink },
+    });
+    this.boardMessage = this.board.add.text({
+      text: '',
+      x: CARD_PAD,
+      y: CARD_PAD + 28,
+      style: {
+        fontFamily: FONT_BODY,
+        fontSize: 16,
+        lineHeight: 22,
+        fill: Front.ink,
+        wordWrap: true,
+        wordWrapWidth: CARD_W - CARD_PAD * 2,
+      },
+    });
+    this.rows = this.board.add.container({ x: CARD_PAD, y: CARD_PAD + 28 });
+    this.drawCard(this.boardCard, CARD_PAD * 2 + 28 + ROW_H * 5);
 
-    // runs immediately
-    onSnapshot(colRef, (snapshot: QuerySnapshot<DocumentData>) => {
-      snapshot.docChanges().forEach((change: { type: any; doc: { data: () => any } }) => {
-        Logger.log(`Change type: ${change.type}`);
-        Logger.log(`Change details: ${JSON.stringify(change.doc.data())}`);
-      });
-
-      snapshot.docChanges().length && this.refreshScoreboard();
+    this.stageLabel = this.stage.add.container();
+    this.stageLabelBg = this.stageLabel.add.graphics();
+    this.stageLabelText = this.stageLabel.add.text({
+      text: '',
+      x: 12,
+      y: 9,
+      style: { fontFamily: FONT_CODE, fontSize: 12, fill: Front.ink },
     });
 
-    this.app.focus.sortFocusablesByPosition();
+    this.app.focus.add([this.usernameInput, this.scoreInput], this.id);
+    this.addSignalConnection(
+      this.scoreInput.onEnter.connect(() => this.sendSave()),
+      this.app.actions('save_to_firebase').connect((action) => void this.handleSave(action)),
+      this.app.actions('load_from_firebase').connect(() => void this.refresh()),
+      this.app.actions('clear_firebase').connect((action) => void this.handleClear(action)),
+    );
+
+    this.setStatus('checking');
+    this.resizeStage(this.stageSize);
+    void this.connect();
   }
 
-  resize() {
-    super.resize();
-    this.list.x = -this.app.size.width * 0.5;
-    this.list.y = -this.app.size.height * 0.5;
+  /** Ask for the table once; if Firestore answers, also listen for changes to it. */
+  private async connect() {
+    if (!(await this.refresh())) return;
+    this.unsubscribe = onSnapshot(collectionRef(this.app.firebase.db, COLLECTION), (snapshot) => {
+      if (snapshot.docChanges().length) {
+        void this.refresh();
+      }
+    });
   }
 
-  private _sendSaveScoreAction() {
-    const username = this.usernameInput.value;
-    const scoreAsNum = parseInt(this.scoreInput.value, 10);
+  private sendSave() {
+    const username = this.usernameInput.value || 'Caper';
+    const score = parseInt(this.scoreInput.value, 10) || Math.ceil(Math.random() * 900) + 100;
     this.app.action('save_to_firebase', {
-      collection: 'users',
-      data: { username, score: scoreAsNum },
+      collection: COLLECTION,
+      data: { username, score },
     });
   }
 
-  private async _handleSave(action: ActionDetail) {
-    this.errorText.text = '';
-
+  private async handleSave(action: ActionDetail) {
+    const { collection, data } = action.data;
+    this.setMessage('Saving...');
     try {
-      // await this.app.store.save('firebase', action.data.collection, action.data.data);
-      await this.app.firebase.save(action.data.collection, action.data.data);
+      await answer(this.app.firebase.save(collection, data));
+      if (this.destroyed) return;
       this.usernameInput.value = '';
       this.scoreInput.value = '';
-    } catch (error: any) {
-      console.error('Error saving data:', error);
-      this.errorText.text = error.message || 'An error occurred';
+      this.setStatus('online');
+      await this.refresh();
+    } catch (error) {
+      this.failed(error);
     }
   }
 
-  private _handleLoad() {
-    this.refreshScoreboard();
-  }
-
-  private async _handleClear(action: ActionDetail) {
-    this.errorText.text = '';
+  private async handleClear(action: ActionDetail) {
+    const { collection } = action.data;
+    this.setMessage('Clearing...');
     try {
-      await this.app.firebase.deleteCollection(action.data.collection);
-      // this.refreshScoreboard();
-    } catch (error: any) {
-      console.error('Error clearing data:', error);
-      this.errorText.text = error.message || 'An error occurred';
+      await answer(this.app.firebase.deleteCollection(collection));
+      await this.refresh();
+    } catch (error) {
+      this.failed(error);
     }
   }
 
-  private async _handleDelete(action: ActionDetail) {
-    this.errorText.text = '';
-
+  private async deleteScore(score: Score) {
     try {
-      await this.removeScoreFromScoreboard(action.data.data);
-      await this.app.firebase.deleteDocumentById('users', action.data.data.id);
-    } catch (error: any) {
-      console.error('Error deleting data:', error);
-      this.errorText.text = error.message || 'An error occurred';
+      await answer(this.app.firebase.deleteDocumentWhere(COLLECTION, 'username', score.username));
+      await this.refresh();
+    } catch (error) {
+      this.failed(error);
     }
   }
 
-  private createButton(label: string, color: string, callback: () => void) {
-    const btn = this.make.button({
-      scale: 0.5,
-      cursor: 'pointer',
-      textures: { default: `btn/${color}`, hover: 'btn/yellow', disabled: 'btn/grey', active: 'btn/red' },
-      sheet: 'ui',
-      accessibleTitle: label,
-      accessibleHint: `Press me to play a sound`,
-      layout: {
-        width: 256,
-        height: 70,
-      },
-    });
-
-    btn.addLabel({
-      text: label,
-      anchor: 0.5,
-      style: { fill: 0xffffff, fontWeight: 'bold', fontSize: 48, align: 'center' },
-    });
-
-    this.addSignalConnection(btn.onClick.connect(callback));
-
-    this.buttons.push(btn);
-
-    btn.label = label;
-    this.app.focus.add(btn, this.id, false);
-    return btn;
-  }
-
-  private createInputs() {
-    // add a container for some inputs
-    this.inputContainer = this.list.add.flexContainer({
-      gap: 10,
-      flexDirection: 'column',
-      layout: {
-        width: 381,
-        flexGrow: 0,
-        flexShrink: 0,
-      },
-    });
-
-    // add inputs
-    this.usernameInput = this.createInput('Username');
-    this.scoreInput = this.createInput('Score');
-
-    this.inputContainer.add.existing(this.usernameInput);
-    this.inputContainer.add.existing(this.scoreInput);
-
-    this.addSignalConnection(this.scoreInput.onEnter.connect(this._sendSaveScoreAction));
-
-    this.app.focus.add([this.usernameInput, this.scoreInput], this.id, true);
-  }
-
-  private createInput(placeholder: string) {
-    return new Input({
-      minWidth: 375,
-      fixed: true,
-      padding: [10, 15],
-      bg: { radius: 20, stroke: { color: 0xdcb000, width: 3 } },
-      style: {
-        align: 'center',
-        fill: '#728779',
-        fontSize: 22,
-        fontWeight: 'bold',
-      },
-      placeholder: {
-        text: placeholder,
-      },
-      layout: {
-        width: '100%',
-        height: 50,
-        flexGrow: 0,
-        flexShrink: 0,
-      },
-    });
-  }
-
-  private createScoreboard() {
-    const scoreboardContainer = this.list.add.flexContainer({
-      gap: 10,
-      flexDirection: 'column',
-      layout: {
-        width: '100%',
-        alignItems: 'center',
-        height: 500,
-        overflow: 'scroll',
-        flexGrow: 0,
-        flexShrink: 0,
-      },
-    });
-
-    // scoreboard heading
-    this.scoreboardHeading = scoreboardContainer.add.text({
-      text: 'Scoreboard',
-      style: { fill: 0xffffff, fontSize: 42, align: 'center', fontWeight: 'bold' },
-    });
-
-    // scoreboard message
-    this.scoreboardMessage = scoreboardContainer.add.text({
-      text: '',
-      style: { fill: 0xffffff, fontSize: 18, align: 'center' },
-    });
-
-    this.scoreboard = scoreboardContainer.add.flexContainer({
-      gap: 10,
-      flexDirection: 'column',
-    });
-
-    this.scoreboardMessage.anchor = 0.5;
-  }
-
-  private removeScoreFromScoreboard(score: Score): Promise<void> {
-    return new Promise((resolve) => {
-      // delete the score
-      const scoreToDelete = this.scores.find((s) => {
-        return s.id === score.id;
-      });
-
-      if (!scoreToDelete) {
-        this.errorText.text = 'Score not found';
-        resolve();
-        return;
-      }
-
-      const index = this.scores.indexOf(scoreToDelete);
-      this.scores.splice(index, 1);
-
-      const scoreElement = this.scoreboard.getChildAt(index) as Container;
-      gsap.to(scoreElement, {
-        alpha: 0,
-        x: -10,
-        duration: 0.3,
-        onComplete: () => {
-          // this.scoreboard.removeChildAt(index);
-          Logger.log('removing', scoreElement);
-          this.scoreboard.removeChild(scoreElement);
-          const btn = scoreElement.getChildByLabel('delete-button') as unknown as IFocusable;
-          if (btn) {
-            this.app.focus.remove(btn);
-          }
-          resolve();
-        },
-      });
-    });
-  }
-
-  private async clearScoreboard(): Promise<void> {
-    return new Promise((resolve) => {
-      // clear the scoreboard
-      if (!this.scoreboard.children.length) {
-        this.scores = [];
-        resolve();
-        return;
-      }
-
-      const reversedChildren = [...this.scoreboard.children].reverse(); // makes for a nicer animation
-      reversedChildren.forEach((child, idx) => {
-        gsap.to(child, {
-          alpha: 0,
-          x: '-=10',
-          duration: 0.3,
-          delay: idx * 0.1,
-          onComplete: () => {
-            // resolve when the last child is removed
-            if (idx === reversedChildren.length - 1) {
-              const children = this.scoreboard.removeChildren();
-              children.forEach((child) => {
-                this.app.focus.remove(child.getChildByLabel('delete-button') as unknown as IFocusable);
-              });
-              // clear scores
-              this.scores = [];
-              resolve();
-            }
-          },
-        });
-      });
-    });
-  }
-
-  private createScoreUI(score: Score) {
-    const scoreContainer = this.scoreboard.add.flexContainer({
-      alignItems: 'center',
-      gap: 4,
-    });
-
-    scoreContainer.alpha = 0;
-
-    const scoreUI = this.make.container();
-
-    const bg = new Graphics()
-      .roundRect(0, 0, 200, 45, 25 + 5)
-      .fill('#FFFFFF')
-      .roundRect(5, 5, 200 - 5 * 2, 45 - 5 * 2, 25)
-      .fill('#DCB000');
-
-    const text = this.make.text({
-      text: `${score.username}: ${score.score}`,
-      style: { fill: 0xffffff, fontSize: 18, align: 'center', fontWeight: 'bold' },
-    });
-    text.anchor = 0.5;
-    text.x = bg.width / 2;
-    text.y = bg.height / 2;
-
-    scoreUI.addChild(bg);
-    scoreUI.addChild(text);
-    scoreContainer.addChild(scoreUI);
-
-    const deleteButton = this.make.container();
-
-    const deleteButtonBg = new Button({});
-    deleteButtonBg.label = 'delete-button';
-    deleteButtonBg.accessibleTitle = 'Delete';
-    deleteButtonBg.accessibleHint = 'Press to delete this score';
-    deleteButtonBg.onInteraction('click').connect(async () => {
-      // 1. via the adapter:
-      await this.removeScoreFromScoreboard(score);
-
-      // using field value
-      await this.app.firebase.deleteDocumentWhere('users', 'username', score.username);
-
-      // using ID
-      // await this.app.firebase.deleteDocumentById('users', 'id-here');
-
-      // 2. via the action:
-      // this.app.action('delete_from_firebase', {
-      //   collection: 'users',
-      //   data: score,
-      // });
-      this.app.focus.remove(deleteButtonBg);
-    });
-    deleteButton.scale = 0.7;
-
-    const deleteButtonText = this.make.text({
-      text: '✖',
-      style: { fill: 0xffffff, align: 'center' },
-    });
-    deleteButtonText.anchor = 0.5;
-    deleteButtonText.x = deleteButtonBg.width / 2;
-    deleteButtonText.y = deleteButtonBg.height / 2;
-    deleteButtonText.eventMode = 'none';
-
-    deleteButton.addChild(deleteButtonBg);
-    deleteButton.addChild(deleteButtonText);
-    scoreContainer.addChild(deleteButton);
-
-    this.app.focus.add(deleteButtonBg, this.id);
-
-    return scoreContainer;
-  }
-
-  private async refreshScoreboard() {
-    Logger.log('Refreshing scoreboard...');
-    this.errorText.text = '';
-    let data;
-
-    // add scores
+  /** Loads the top five. Resolves false (and says why) when Firestore does not answer. */
+  private async refresh(): Promise<boolean> {
+    if (this.status !== 'online') {
+      this.setMessage('Asking Firestore...');
+    }
     try {
-      //* Option 1:
-      // data = await this.app.firebase.getCollection('users');
-
-      //* Option 2:
-      data = await this.app.firebase.queryCollection(
-        'users',
-        orderBy('score', 'desc'),
-        limit(5),
-        where('score', '>', 0),
+      const data = await answer(
+        this.app.firebase.queryCollection(COLLECTION, orderBy('score', 'desc'), limit(5), where('score', '>', 0)),
       );
-    } catch (error: any) {
-      console.error('Error loading data during scoreboard refresh:', error);
-      this.errorText.text = error.message || 'An error occurred';
+      if (this.destroyed) return false;
+      this.setStatus('online');
+      this.scores = data.map(({ id, username, score }) => ({ id, username: String(username), score: Number(score) }));
+      this.showScores();
+      return true;
+    } catch (error) {
+      this.failed(error);
+      return false;
+    }
+  }
+
+  private failed(error: unknown) {
+    if (this.destroyed) return;
+    this.setStatus('offline');
+    this.clearRows();
+    const reason = error instanceof Error ? error.message : 'Firebase did not answer.';
+    this.setMessage(`${reason} Nothing was saved or loaded.`);
+  }
+
+  private showScores() {
+    this.clearRows();
+    if (!this.scores.length) {
+      this.setMessage('No scores yet. Save one.');
       return;
     }
-
-    // clear the scoreboard
-    await this.clearScoreboard();
-
-    data.forEach((score: any) => {
-      this.scores.push({
-        id: score.id,
-        username: score.username,
-        score: score.score,
+    this.setMessage('');
+    this.scores.forEach((score, i) => {
+      const row = this.rows.add.container({ y: i * ROW_H });
+      row.add.text({
+        text: `${i + 1}. ${score.username}`,
+        style: { fontFamily: FONT_BODY, fontWeight: '700', fontSize: 18, fill: Front.ink },
       });
+      row.add.text({
+        text: String(score.score),
+        x: 200,
+        style: { fontFamily: FONT_CODE, fontSize: 16, fill: Front.ink },
+      });
+      const remove = row.add.existing(
+        new Link({ text: 'Delete', fontSize: 14, color: Front.ink, underline: true, ring: Front.ink }),
+      );
+      remove.x = CARD_W - CARD_PAD * 2 - remove.linkWidth;
+      remove.onPress.connect(() => void this.deleteScore(score));
+      this.deleteLinks.push(remove);
     });
+    this.app.focus.add(this.deleteLinks, this.id);
+  }
 
-    if (this.scores.length) {
-      this.scoreboardMessage.text = '';
-      this.scores.forEach((score: any, idx: number) => {
-        const scoreUI = this.createScoreUI(score);
-        this.scoreboard.addChild(scoreUI);
-        gsap.fromTo(scoreUI, { alpha: 0, y: 10 }, { alpha: 1, y: 0, duration: 0.3, delay: idx * 0.1 });
-      });
-
-      // if scoreboard has text, remove it
-    } else {
-      this.scoreboardMessage.text = 'No scores yet.';
+  private clearRows() {
+    if (this.deleteLinks.length) {
+      this.app.focus.remove(this.deleteLinks);
+      this.deleteLinks = [];
     }
+    this.rows.removeChildren().forEach((row) => row.destroy({ children: true }));
+  }
+
+  private setMessage(text: string) {
+    if (this.destroyed || !this.boardMessage) return;
+    this.boardMessage.text = text;
+  }
+
+  private setStatus(status: Status) {
+    if (this.destroyed || !this.stageLabelText) return;
+    this.status = status;
+    this.stageLabelText.text = {
+      checking: 'FIREBASE: CHECKING',
+      online: 'FIREBASE: CONNECTED',
+      offline: 'FIREBASE: NO BACKEND',
+    }[status];
+    this.stageLabelBg
+      .clear()
+      .roundRect(0, 0, Math.ceil(this.stageLabelText.width) + 24, Math.ceil(this.stageLabelText.height) + 18, 4)
+      .fill(Front.label);
+    this.sub.text =
+      status === 'offline'
+        ? 'This kitchen-sink has no Firebase project, so nothing is saved. Put your project keys in ' +
+          'apps/kitchen-sink/.env and Save, Reload and Clear go to Firestore.'
+        : 'Save a name and a score. The table below is the top five, read back from Firestore.';
+    this.resizeStage(this.stageSize);
+  }
+
+  private formCaption(text: string, y: number) {
+    this.form.add.text({
+      text,
+      x: CARD_PAD,
+      y,
+      style: { fontFamily: FONT_CODE, fontSize: 12, letterSpacing: 1.2, fill: Front.ink },
+    });
+  }
+
+  /** A Label card with a hard Deep brine shadow. */
+  private drawCard(g: Graphics, height: number) {
+    g.clear()
+      .roundRect(6, 6, CARD_W, height, 10)
+      .fill(Front.deepBrine)
+      .roundRect(0, 0, CARD_W, height, 10)
+      .fill(Front.label);
+  }
+
+  protected resizeStage({ width, height }: Size) {
+    if (!this.block || !this.board) return;
+    const margin = Math.min(MARGIN, width * 0.06);
+    const inner = width - margin * 2;
+    this.headline.scale.set(1);
+    this.headline.scale.set(Math.min(1, inner / this.headline.width));
+    this.sub.style.wordWrapWidth = Math.min(600, inner);
+    this.sub.position.set(2, this.headline.height + 16);
+    const top = this.sub.y + this.sub.height + 36;
+    // Side by side when they fit, stacked otherwise; scaled down on narrow stages.
+    const side = inner >= CARD_W * 2 + GAP;
+    this.form.position.set(0, top);
+    this.board.position.set(side ? CARD_W + GAP : 0, side ? top : top + this.formCard.height + GAP);
+    const scale = Math.min(1, inner / (side ? CARD_W * 2 + GAP + 6 : CARD_W + 6));
+    this.block.scale.set(scale);
+    this.block.position.set(-width / 2 + margin, -this.block.height / 2);
+    this.stageLabel.position.set(-width / 2 + LABEL_INSET, -height / 2 + LABEL_INSET);
+  }
+
+  public destroy() {
+    this.unsubscribe?.();
+    // Blur first: Input.destroy leaves a focused field's touch overlay behind (KNOWN_BUGS.md); a blur removes it.
+    if (document.activeElement instanceof HTMLInputElement) {
+      document.activeElement.blur();
+    }
+    super.destroy();
   }
 }
