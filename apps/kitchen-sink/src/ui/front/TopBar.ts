@@ -2,6 +2,7 @@ import { Front } from '@/theme';
 import { FONT_BODY, FONT_CODE, FONT_TITLE } from '@/utils/Constants';
 import { Container, Focusable, type IFocusable, Input, Interactive, Signal, type Size } from '@caperjs/core';
 import { type Graphics, Rectangle } from 'pixi.js';
+import { space } from '@/shell/layout';
 import Link from './Link';
 
 export interface TopBarProps {
@@ -19,6 +20,8 @@ const SEARCH_W = 284;
 const SEARCH_H = 42;
 /** Phone: the field's row is a 44px tap target (pill and `Input` both). */
 const PHONE_SEARCH_H = 44;
+/** Side padding, matching the home's page margins. */
+const padXFor = (phone: boolean) => (phone ? space.lg : space.page);
 
 const _Hit = Focusable(Interactive(Container));
 
@@ -78,7 +81,7 @@ export default class TopBar extends Container {
     this.phone = props.phone;
     this.barHeight = props.phone ? PHONE_HEIGHT : DESKTOP_HEIGHT;
     const h = this.barHeight;
-    const padX = props.phone ? 16 : 36;
+    const padX = padXFor(props.phone);
     this.bg = this.add.graphics();
 
     // Left: (phone demo) back link, then the brand tile + wordmark, which goes home.
@@ -88,7 +91,7 @@ export default class TopBar extends Container {
       back.position.set(x, (h - back.linkHeight) / 2);
       back.onPress.connect(() => this.onHome.emit());
       this._focusables.push(back);
-      x += back.linkWidth + 22;
+      x += back.linkWidth + space.xl;
     }
     const brand = this.add.container({ x, y: 0 });
     brand.add.ui('label', { size: 'tile', width: 40 }).position.set(0, (h - 40) / 2);
@@ -129,7 +132,7 @@ export default class TopBar extends Container {
     if (props.mode === 'home') {
       this.search = new Input({
         value: '',
-        minWidth: props.phone ? this.app.size.width - 32 - 16 - 20 - 12 - 16 : SEARCH_W - 16 - 20 - 12 - 12 - 24,
+        minWidth: props.phone ? this.app.size.width - padX * 2 - 16 - 20 - 12 - 16 : SEARCH_W - 16 - 20 - 12 - 12 - 24,
         fixed: true,
         padding: [props.phone ? 14 : 11, 0],
         style: { fontFamily: FONT_BODY, fontSize: 16, fontWeight: '400', fill: Front.label, align: 'left' },
@@ -151,7 +154,7 @@ export default class TopBar extends Container {
         this._focusables.push(icon);
         this.searchRow = this.add.container({ visible: false, y: h });
         this.searchRow.add.graphics().rect(0, 0, 1, 60).fill(Front.deepBrine);
-        this.searchRow.add.existing(this.searchBox!).position.set(16, (60 - PHONE_SEARCH_H) / 2);
+        this.searchRow.add.existing(this.searchBox!).position.set(padX, (60 - PHONE_SEARCH_H) / 2);
       }
     } else {
       let rx = 0;
@@ -189,7 +192,7 @@ export default class TopBar extends Container {
 
   resize(_size?: Size) {
     const width = this.app.size.width;
-    const padX = this.phone ? 16 : 36;
+    const padX = padXFor(this.phone);
     this.bg.clear().rect(0, 0, width, this.barHeight).fill(Front.deepBrine);
     this.right.x = width - padX - this.right.width;
     if (this.searchRow) {
@@ -213,7 +216,7 @@ export default class TopBar extends Container {
 
   /** Sage pill outline, magnifier, the `Input`, and the "/" key hint (desktop). */
   private buildSearchBox(width: number): Container {
-    const w = width || this.app.size.width - 32;
+    const w = width || this.app.size.width - padXFor(this.phone) * 2;
     const h = this.phone ? PHONE_SEARCH_H : SEARCH_H;
     const box = this.make.container();
     box.add

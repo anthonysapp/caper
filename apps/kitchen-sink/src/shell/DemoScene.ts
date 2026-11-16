@@ -1,6 +1,6 @@
 import { type DemoId, entryOf, jobNumber } from '@/shell/catalog';
 import type { DemoSpec } from '@/shell/demo';
-import { type DemoLayout, layoutDemo, type Rect } from '@/shell/layout';
+import { type DemoLayout, layoutDemo, type Rect, space } from '@/shell/layout';
 import { go, goHome, nextOf, prevOf } from '@/shell/nav';
 import { Front } from '@/theme';
 import DemoPanel from '@/ui/front/DemoPanel';
@@ -26,8 +26,6 @@ export type StageMode = 'framed' | 'bare';
 const MATTE_Z = 1000;
 const CHROME_Z = 1001;
 const STRIP_FONT = 14;
-/** `.demo-footer` side padding. */
-const STRIP_PAD = 26;
 const RADIUS = 10;
 const SHADOW = 6;
 /**
@@ -35,8 +33,9 @@ const SHADOW = 6;
  * rings at the panel's edges are not cut off.
  */
 const PHONE_BLEED = 8;
-/** F-PhoneDemo `.wayfinding`: 12 under the code, 8 between the two 48px pills; 16 under them. */
-const WAY_GAP = 8;
+/** F-PhoneDemo `.wayfinding` (with more air): 20 under the code, 12 between the two 48px pills; 20 under them. */
+const WAY_GAP = space.sm;
+const WAY_TOP = space.lg;
 
 const isThumb = () => new URLSearchParams(window.location.search).get('thumb') === '1';
 const typing = () =>
@@ -289,15 +288,15 @@ export default abstract class DemoScene<Props = void> extends Scene<Props> {
     if (next) {
       pill(next, `Next · ${jobNumber(next)}`, 'right', cell + WAY_GAP);
     }
-    // A transparent block keeps 16px under the pills inside the scroll range.
-    way.add.graphics().rect(0, 48, 1, 16).fill({ color: 0, alpha: 0 });
+    // A transparent block keeps 20px under the pills inside the scroll range.
+    way.add.graphics().rect(0, 48, 1, WAY_TOP).fill({ color: 0, alpha: 0 });
     this.placeWayfinding();
     return pills;
   }
 
   private placeWayfinding() {
     if (this.wayfinding && this.panel) {
-      this.wayfinding.y = this.panel.panelHeight + 12;
+      this.wayfinding.y = this.panel.panelHeight + WAY_TOP;
     }
   }
 
@@ -321,7 +320,8 @@ export default abstract class DemoScene<Props = void> extends Scene<Props> {
     strip.position.set(0, L.strip.y);
     this.stripBg!.clear().rect(0, L.strip.y, L.width, L.strip.height).fill(Front.brine);
     const links = strip.children as Link[];
-    const pad = L.mode === 'phone' ? 16 : STRIP_PAD;
+    // The links line up with the stage's inner edge.
+    const pad = L.frame.x + L.frameBorder;
     const total = links.reduce((sum, l) => sum + l.linkWidth, 0);
     const gap = links.length > 1 ? (L.width - pad * 2 - total) / (links.length - 1) : 0;
     let x = pad;

@@ -21,6 +21,9 @@ const COMPACT_MIN = 160;
 /** Small-caps lines are never drawn under this size. */
 const MIN_CAPS = 11;
 const SHADOW = 6;
+const TAGLINE = 'A perfectly legitimate game framework';
+/** Most letter-spacing the full lockup's caps take (em) when they spread to fill their column. */
+const CAPS_SPREAD = 0.2;
 
 /**
  * Numbers from the `.lockup*` rules in plan/the-front/boards/F-Flourish.dc.html.
@@ -34,15 +37,12 @@ const FULL = {
     pad: 10,
     radius: 10,
     rule: 3,
-    padY: 24,
     padX: 24,
-    gap: 28,
     seal: 264,
     title: 134,
     titleTop: 12,
     titleBottom: 20,
     caps: 14,
-    tracking: 0.12,
   },
   small: {
     w: 420,
@@ -50,15 +50,12 @@ const FULL = {
     pad: 5,
     radius: 6,
     rule: 2,
-    padY: 6,
     padX: 10,
-    gap: 8,
     seal: 98,
     title: 57,
     titleTop: 4,
     titleBottom: 6,
     caps: 8,
-    tracking: 0.07,
   },
 };
 /** `.compact-lockup`, 240px wide. Narrower compacts scale down, wider ones keep these numbers. */
@@ -68,9 +65,7 @@ const COMPACT = {
   pad: 5,
   radius: 6,
   rule: 2,
-  padY: 5,
-  padX: 5,
-  gap: 4,
+  padX: 6,
   seal: 74,
   /** Garland stem stroke in the 180-unit garland box (full draws the svg's own 2). */
   stem: 3.5,
@@ -129,24 +124,25 @@ export default class Label extends Container {
     const rule = v('rule');
     const seal = v('seal');
     const caps = Math.max(MIN_CAPS, v('caps'));
-    const tracking = lerp(FULL.small.tracking, FULL.large.tracking, t) * caps;
+    // One padding inside the rule on every side; the copy-to-mascot gap matches it.
+    const inset = v('padX');
+    const edge = pad + rule + inset;
+    const copyWidth = width - edge * 2 - inset - seal;
 
-    const innerX = pad + rule + v('padX');
-    const copyWidth = width - innerX * 2 - v('gap') - seal;
-
-    const top = this.makeCaps('Fine pickled capers', caps, tracking);
-    const bottom = this.makeCaps('A perfectly legitimate business', caps, tracking);
-    if (Math.max(top.width, bottom.width) > copyWidth) {
-      top.destroy();
-      bottom.destroy();
+    // The caps spread (up to 0.2em) so the column fills the room left of the mascot.
+    const lines = this.fitCaps(['Fine pickled capers', TAGLINE], caps, CAPS_SPREAD, copyWidth);
+    if (!lines) {
       return false;
     }
+    const [top, bottom] = lines;
 
     const title = this.makeTitle(v('title'));
-    const copyCenterX = innerX + copyWidth / 2;
+    const copyCenterX = edge + copyWidth / 2;
+    // Caprasimo's line box carries more room above the caps than under the baseline, so the gap
+    // under the wordmark is the board's larger one and the two read even.
     const stack = top.height + v('titleTop') + title.height + v('titleBottom') + bottom.height;
-    // The 11px caps floor can make the copy taller than the board's height; grow to fit.
-    const height = Math.max(v('h'), stack + (pad + rule + v('padY')) * 2);
+    // Grow past the board's height when the copy or the mascot would crowd the padding.
+    const height = Math.max(v('h'), stack + edge * 2, seal + edge * 2);
     this.drawPanel(width, height, v('radius'), pad, rule);
     let y = (height - stack) / 2;
     for (const [node, after] of [
@@ -158,38 +154,38 @@ export default class Label extends Container {
       node.position.set(copyCenterX, y);
       y += node.height + after;
     }
-    this.addSeal(width - innerX - seal, (height - seal) / 2, seal);
+    this.addSeal(width - edge - seal, (height - seal) / 2, seal);
     return true;
   }
 
   private buildCompact(width: number) {
     const s = Math.min(1, width / COMPACT.w);
-    const height = COMPACT.h * s;
     const pad = COMPACT.pad * s;
     const rule = COMPACT.rule;
+    // One padding inside the rule on every side; the copy-to-mascot gap matches it.
+    const inset = COMPACT.padX * s;
+    const edge = pad + rule + inset;
     const seal = COMPACT.seal * s;
-    const innerX = pad + rule + COMPACT.padX * s;
-    const copyWidth = width - innerX * 2 - COMPACT.gap * s - seal;
+    const height = Math.max(COMPACT.h * s, seal + edge * 2);
+    const copyWidth = width - edge * 2 - inset - seal;
 
     this.drawPanel(width, height, COMPACT.radius, pad, rule);
     const title = this.makeTitle(COMPACT.title * s);
     const nodes: Text[] = [title];
     // The tagline stays when it fits at 12px (renders/D1-Phone.png); the 240px board compact has none.
-    const tagline = this.makeCaps('A perfectly legitimate business', COMPACT.caps, COMPACT.tracking * COMPACT.caps);
-    if (tagline.width <= copyWidth) {
-      nodes.push(tagline);
-    } else {
-      tagline.destroy();
+    const tagline = this.fitCaps([TAGLINE], COMPACT.caps, COMPACT.tracking, copyWidth);
+    if (tagline) {
+      nodes.push(tagline[0]);
     }
     const gap = 2;
     const stack = nodes.reduce((sum, n) => sum + n.height, 0) + gap * (nodes.length - 1);
     let y = (height - stack) / 2;
     for (const node of nodes) {
       this.addChild(node);
-      node.position.set(innerX + copyWidth / 2, y);
+      node.position.set(edge + copyWidth / 2, y);
       y += node.height + gap;
     }
-    this.addSeal(width - innerX - seal, (height - seal) / 2, seal, COMPACT.stem);
+    this.addSeal(width - edge - seal, (height - seal) / 2, seal, COMPACT.stem);
   }
 
   private buildTile(width: number) {
@@ -246,6 +242,22 @@ export default class Label extends Container {
     });
     title.anchor.set(0.5, 0);
     return title;
+  }
+
+  /**
+   * Small-caps lines at `fontSize` with up to `tracking` em of letter-spacing, all with the same
+   * spacing, tightened (never shrunk) until the widest fits `width`. Null when they cannot fit.
+   */
+  private fitCaps(texts: string[], fontSize: number, tracking: number, width: number): Text[] | null {
+    const lines = texts.map((text) => this.makeCaps(text, fontSize, 0));
+    const room = Math.min(...lines.map((line) => (width - line.width) / Math.max(1, (line.text as string).length)));
+    if (room < 0) {
+      lines.forEach((line) => line.destroy());
+      return null;
+    }
+    const spacing = Math.min(tracking * fontSize, room);
+    lines.forEach((line) => (line.style.letterSpacing = spacing));
+    return lines;
   }
 
   private makeCaps(text: string, fontSize: number, letterSpacing: number): Text {

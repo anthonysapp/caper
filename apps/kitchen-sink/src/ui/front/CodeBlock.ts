@@ -1,3 +1,4 @@
+import { space } from '@/shell/layout';
 import { Front } from '@/theme';
 import { FONT_BODY, FONT_CODE } from '@/utils/Constants';
 import { type Button, Container, Signal } from '@caperjs/core';
@@ -17,6 +18,11 @@ export interface CodeBlockProps {
 const FONT = 13;
 const LINE = Math.round(FONT * 1.4);
 const COPY_FONT = 12;
+/** Side padding of the lines, and Copy's inset from the right (desktop). */
+const INSET = space.md;
+/** Desktop: the band above the lines that holds Copy (30 high, 8 from the top). */
+const COPY_TOP = space.xs;
+const COPY_BAND = 42;
 
 /**
  * Code lines on Deep brine (`.code-shell` + `.code-block` in D1-Demo), one `Text` per line in
@@ -115,7 +121,7 @@ export default class CodeBlock extends Container {
     this.placeCopyButton();
   }
 
-  /** Board: 30 high at top 8 / right 10; on phone it is 44 high at top 0 / right 8. */
+  /** 30 high at top 8 / right 16; on phone it is 44 high at top 0 / right 8. */
   private placeCopyButton() {
     const label = this.copyButton.textLabel!;
     const width = Math.ceil(label.width) + 24;
@@ -123,7 +129,7 @@ export default class CodeBlock extends Container {
     this.copyButton.setTexture('hover', pillTexture(this, 'copy', width, height, 'hover'));
     this.copyButton.setTexture('active', pillTexture(this, 'copy', width, height, 'hover'));
     this.copyButton.setTexture('default', pillTexture(this, 'copy', width, height));
-    this.copyButton.position.set(this.blockWidth - (this.phone ? 8 : 10) - width, this.phone ? 0 : 8);
+    this.copyButton.position.set(this.blockWidth - (this.phone ? space.xs : INSET) - width, this.phone ? 0 : COPY_TOP);
     drawFocusRing(this.copyRing, { x: 0, y: 0, width, height, radius: 4 }, Front.caper);
   }
 
@@ -145,21 +151,21 @@ export default class CodeBlock extends Container {
       bg.roundRect(0, 0, w, height, 6).fill(Front.deepBrine);
       bg.rect(0, top, 5, height - top).fill(Front.tomato);
     } else {
-      // `.code-shell` padding-top 42 (44 on phone, under the taller Copy); `.code-block` padding 12 12 8;
-      // `.live` margin 5 -12 0, padding 7.
-      let y = (this.phone ? 44 : 42) + 12;
+      // `.code-shell` band for Copy (44 on phone, under the taller Copy); lines 12 under it and 16 in;
+      // `.live` 8 under the lines, padding 8; 12 under the last line.
+      let y = (this.phone ? 44 : COPY_BAND) + space.sm;
       for (const text of lines) {
-        this.body.add.text({ text, style, x: 12, y });
+        this.body.add.text({ text, style, x: INSET, y });
         y += LINE;
       }
       if (this.liveLine) {
-        const bandTop = y + 5;
-        const bandHeight = 7 + LINE + 7;
+        const bandTop = y + space.xs;
+        const bandHeight = space.xs + LINE + space.xs;
         bg.rect(0, bandTop, w, bandHeight).fill(Front.brine).rect(0, bandTop, 5, bandHeight).fill(Front.tomato);
-        this.body.add.text({ text: this.liveLine, style, x: 12, y: bandTop + 7 });
+        this.body.add.text({ text: this.liveLine, style, x: INSET, y: bandTop + space.xs });
         y = bandTop + bandHeight;
       }
-      height = y + 8;
+      height = y + space.sm;
       // The shell goes under the lines and band.
       const shell = this.body.add.graphics().roundRect(0, 0, w, height, 6).fill(Front.deepBrine);
       this.body.setChildIndex(shell, 0);

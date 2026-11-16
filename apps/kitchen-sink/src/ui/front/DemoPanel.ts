@@ -1,6 +1,7 @@
 import type { CatalogEntry } from '@/shell/catalog';
 import { catalog } from '@/shell/catalog';
 import type { DemoControl, DemoSpec } from '@/shell/demo';
+import { space } from '@/shell/layout';
 import { Front } from '@/theme';
 import { FONT_BODY, FONT_TITLE } from '@/utils/Constants';
 import { type Button, Container, type IFocusable } from '@caperjs/core';
@@ -25,11 +26,13 @@ export interface DemoPanelProps {
 }
 
 const REPO = 'https://github.com/anthonysapp/caper/blob/main/';
-const PAD = 20;
+const PAD = space.xl;
 /** Slider and toggle rows have 44px hit areas but sit closer than that (board pitch is about 33). */
-const ROW_PITCH = 36;
-/** F-PhoneDemo `.controls`: 8px gaps, 48px pills. */
-const PHONE_GAP = 8;
+const ROW_PITCH = 38;
+/** Between the panel's sections (Controls, Code, Uses). */
+const SECTION = space.lg;
+/** F-PhoneDemo `.controls`: 12px gaps, 48px pills. */
+const PHONE_GAP = space.sm;
 
 type Row = { node: PixiContainer; height: number; gap: number };
 
@@ -48,7 +51,7 @@ export default class DemoPanel extends Container {
   private rows: Row[] = [];
   private caption?: Text;
   /** Side and top / bottom padding of the card (none on phone, where there is no card). */
-  private pad = PAD;
+  private pad: number = PAD;
   private _focusables: IFocusable[] = [];
 
   constructor(props: DemoPanelProps) {
@@ -92,7 +95,7 @@ export default class DemoPanel extends Container {
         wordWrapWidth: inner,
       },
     });
-    this.push(title, title.height, 12);
+    this.push(title, title.height, space.sm);
     const blurb = this.add.text({
       text: entry.blurb,
       style: {
@@ -104,15 +107,15 @@ export default class DemoPanel extends Container {
         wordWrapWidth: inner,
       },
     });
-    this.push(blurb, blurb.height, 8);
+    this.push(blurb, blurb.height, space.xs);
     const rule = this.add.graphics().rect(0, 0, inner, 2).fill(Front.brine);
-    this.push(rule, 2, 14);
+    this.push(rule, 2, space.md);
 
     // Controls
     let sticky: { label: string } | undefined;
     if (spec.controls.length) {
       const head = this.add.existing(this.caps('Controls'));
-      this.push(head, head.height, 13);
+      this.push(head, head.height, space.md);
       let first = true;
       for (const control of spec.controls) {
         const pressed = this.addControl(control, inner, first);
@@ -131,9 +134,9 @@ export default class DemoPanel extends Container {
     source.onPress.connect(() => window.open(REPO + spec.source, '_blank', 'noopener'));
     const lang = codeHead.add.existing(this.caps('TypeScript'));
     lang.x = inner - lang.width;
-    this.push(codeHead, codeCaps.height, 16);
+    this.push(codeHead, codeCaps.height, SECTION);
     this.code = this.add.existing(new CodeBlock({ code: spec.code, liveLine: spec.liveLine, width: inner }));
-    this.push(this.code, 0, 9);
+    this.push(this.code, 0, space.sm);
     this.addSignalConnection(this.code.onSizeChange.connect(() => this.layoutPanel()));
     if (sticky) {
       this.caption = this.add.text({
@@ -141,13 +144,13 @@ export default class DemoPanel extends Container {
         style: { fontFamily: FONT_BODY, fontSize: 11, fill: Front.ink },
       });
       this.setCaption(sticky.label);
-      this.push(this.caption, this.caption.height, 6);
+      this.push(this.caption, this.caption.height, space.xs);
     }
 
     // Uses
     if (spec.uses.length) {
       const usesHead = this.add.existing(this.caps('Uses'));
-      this.push(usesHead, usesHead.height, 16);
+      this.push(usesHead, usesHead.height, SECTION);
       const chips = this.add.container();
       let x = 0;
       let y = 0;
@@ -156,13 +159,13 @@ export default class DemoPanel extends Container {
         const chip = chips.add.existing(new UsesChip(use));
         if (x > 0 && x + chip.chipWidth > inner) {
           x = 0;
-          y += rowHeight + 6;
+          y += rowHeight + space.xs;
         }
         chip.position.set(x, y);
-        x += chip.chipWidth + 6;
+        x += chip.chipWidth + space.xs;
         rowHeight = chip.chipHeight;
       }
-      this.push(chips, y + rowHeight, 9);
+      this.push(chips, y + rowHeight, space.sm);
     }
 
     this._focusables.push(source, this.code.copyButton, this.code.showAll);
@@ -190,20 +193,20 @@ export default class DemoPanel extends Container {
       const slider = this.add.existing(new Slider({ ...control, width: inner }));
       slider.onChange.connect(control.onChange);
       this._focusables.push(slider);
-      this.push(slider, ROW_PITCH, first ? 4 : 0);
+      this.push(slider, ROW_PITCH, first ? space.xs : 0);
       return undefined;
     }
     if (control.type === 'toggle') {
       const toggle = this.add.existing(new Toggle({ ...control, width: inner }));
       toggle.onChange.connect(control.onChange);
       this._focusables.push(toggle);
-      this.push(toggle, ROW_PITCH, first ? 4 : 0);
+      this.push(toggle, ROW_PITCH, first ? space.xs : 0);
       return undefined;
     }
 
     // Buttons: four equal columns when they fit (D1-Demo `.controls`), otherwise wrapped pills (F-Scene).
     const items = control.items;
-    const gap = 6;
+    const gap = space.xs;
     const cell = Math.floor((inner - gap * 3) / 4);
     const grid = items.length <= 4 && items.every((item) => PillButton.measure('control', item.label) <= cell);
     const pills = items.map((item) => PillButton.make(this, 'control', item.label, grid ? cell : 0));
@@ -242,7 +245,7 @@ export default class DemoPanel extends Container {
       });
       this._focusables.push(pill);
     });
-    this.push(box, y + 44, first ? 10 : 12);
+    this.push(box, y + 44, space.sm);
     return active ? { label: items[pills.indexOf(active)].label } : undefined;
   }
 
@@ -298,8 +301,8 @@ export default class DemoPanel extends Container {
     // Controls: buttons two across, slider and toggle as 44px rows (one shared row when they pair up).
     if (spec.controls.length) {
       const head = this.add.existing(this.caps('Controls', '700', Front.label));
-      this.push(head, head.height, 16);
-      let gap = 10;
+      this.push(head, head.height, space.xl);
+      let gap = space.sm;
       for (let i = 0; i < spec.controls.length; i++) {
         const control = spec.controls[i];
         const next = spec.controls[i + 1];
@@ -309,7 +312,7 @@ export default class DemoPanel extends Container {
           const row = this.add.container();
           const toggle = new Toggle({ ...next, width: undefined, onBrine: true, fontSize: 12 });
           const slider = row.add.existing(
-            new Slider({ ...control, width: inner - toggle.toggleWidth - 10, onBrine: true, fontSize: 12 }),
+            new Slider({ ...control, width: inner - toggle.toggleWidth - space.md, onBrine: true, fontSize: 12 }),
           );
           row.add.existing(toggle).x = inner - toggle.toggleWidth;
           slider.onChange.connect(control.onChange);
@@ -339,11 +342,11 @@ export default class DemoPanel extends Container {
     const source = codeHead.add.existing(new Link({ text: 'View source', fontSize: 12, underline: true, arrow: 'ne' }));
     source.x = inner - source.linkWidth;
     source.onPress.connect(() => window.open(REPO + spec.source, '_blank', 'noopener'));
-    this.push(codeHead, 44, 12);
+    this.push(codeHead, 44, space.md);
     const code = this.add.existing(
       new CodeBlock({ code: spec.code, liveLine: spec.liveLine, width: inner, phone: true }),
     );
-    this.push(code, 0, 6);
+    this.push(code, 0, space.xs);
     this.addSignalConnection(code.onSizeChange.connect(() => this.layoutPanel()));
     this._focusables.push(source, code.copyButton, code.showAll);
     return code;

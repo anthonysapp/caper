@@ -1,8 +1,8 @@
 import { catalog, type CatalogEntry, type DemoGroup, groups } from '@/shell/catalog';
-import { type CardRow, type HomeLayout, layoutHome, wrapCards } from '@/shell/layout';
+import { type CardRow, type HomeLayout, layoutHome, space, wrapCards } from '@/shell/layout';
 import { go } from '@/shell/nav';
 import { Front } from '@/theme';
-import Card, { type CardSize } from '@/ui/front/Card';
+import Card from '@/ui/front/Card';
 import { Chip } from '@/ui/front/Chip';
 import { PillButton } from '@/ui/front/PillButton';
 import TopBar from '@/ui/front/TopBar';
@@ -21,28 +21,25 @@ export const scene = defineScene({
 
 type Filter = DemoGroup | 'All';
 
-const SPECIALS = 3;
-/** D1-Phone: one large special (View 3D), then "More to try" holds the rest. */
-const PHONE_SPECIALS = 1;
 const EMPTY = 'Nothing on the shelf by that name.';
-/** D1-Home `.home-hero`: 148 high, 28 gap, 26 under. */
-const HERO_HEIGHT = 148;
-const HERO_GAP = 28;
-const HERO_BOTTOM = 26;
-/** `.featured-heading`: one 27px Caprasimo line (line-height 1.02), 12 under. */
-const SPECIALS_HEAD = 28;
-/** `.categories`: chips start 144px in, beside "The shelf"; 16 above, 12 under. */
-const CHIPS_INDENT = 144;
-const CHIP_GAP = 10;
-/** D1-Phone `.special-title` (24px title, 16 above, 12 under) and `.shelf-head` (3px Caper rule, 10 above it, 14 under). */
+/** D1-Home `.home-hero`: label and copy 40 apart, centred on each other; 12 between the copy's lines. */
+const HERO_GAP = space.xxxl;
+const HERO_LINE_GAP = space.sm;
+/** Between the page's sections (hero, specials, shelf): 40 desktop, 28 phone. */
+const SECTION_GAP = space.xxxl;
+const PHONE_SECTION_GAP = space.xxl;
+/** `.categories`: chips start 28px past "The shelf", 12 apart, 20 under. */
+const CHIP_GAP = space.sm;
+/** D1-Phone `.special-title` (24px title, 16 under) and `.shelf-head` (3px Caper rule, 12 above it, 16 under). */
 const PHONE_SPECIALS_HEAD = 25;
 const PHONE_RULE = 3;
 
 /**
- * The home: hero, "Today's specials" (jobs 01 to 03) and the shelf grid with category chips,
- * in one `ScrollBox` under the opaque `TopBar`. A chip or a search query hides the specials row
+ * The home: hero, "Today's specials" (the first row of cards: jobs 01 to 03, or 01 and 02 when
+ * the grid is two across) and the shelf grid with category chips, in one `ScrollBox` under the
+ * opaque `TopBar`. Every card is the same size. A chip or a search query hides the specials row
  * and filters the whole catalog into the grid. Cards open their demo through `nav.go`.
- * Phone (D1-Phone): compact label, one large special, then "More to try" two across, no chips
+ * Phone (D1-Phone): compact label, two specials, then "More to try" two across, no chips
  * (the bar's search icon filters).
  */
 export default class Start extends Scene {
@@ -55,7 +52,7 @@ export default class Start extends Scene {
 
   // Page sections, rebuilt when the width changes.
   private hero: Container;
-  private heroHeight = HERO_HEIGHT;
+  private heroHeight = 0;
   private specialsHeight = 0;
   private specialsHead: Container;
   private specials: Container;
@@ -73,6 +70,8 @@ export default class Start extends Scene {
   private headFocus: IFocusable[] = [];
   private cardFocus: IFocusable[] = [];
   private bottom?: Graphics;
+  /** The copy block height every card shares at the current width. */
+  private copyHeight = 0;
 
   private filter: Filter = 'All';
   private query = '';
@@ -168,10 +167,9 @@ export default class Start extends Scene {
     this.hero = this.buildHero();
     this.specialsHead = this.buildSpecialsHead();
     this.specials = this.page.add.container();
-    this.specialCards = catalog
-      .slice(0, phone ? PHONE_SPECIALS : SPECIALS)
-      .map((entry) => this.makeCard(this.specials, entry, phone ? 'phoneSpecial' : 'special', L.specials.cardWidth));
-    this.specialsHeight = this.wrap(this.specialCards, L.specials);
+    this.copyHeight = Card.copyHeight(phone ? 'phone' : 'shelf', L.cards.cardWidth);
+    this.specialCards = catalog.slice(0, L.cards.columns).map((entry) => this.makeCard(this.specials, entry));
+    this.specialsHeight = this.wrap(this.specialCards, L.cards);
 
     this.shelfHead = this.page.add.text({
       text: phone ? 'More to try' : 'The shelf',
@@ -201,7 +199,7 @@ export default class Start extends Scene {
       },
     });
     this.clearButton = this.empty.add.existing(PillButton.make(this.empty, 'outline', 'Clear search'));
-    this.clearButton.y = Math.ceil(emptyText.height) + 16;
+    this.clearButton.y = Math.ceil(emptyText.height) + space.md;
     this.clearButton.onClick.connect(() => this.clearSearch());
     this.applyFilter();
     this.registerFocus(true);
@@ -234,7 +232,7 @@ export default class Start extends Scene {
     const description = copy.add.text({
       text: phone
         ? 'An HTML game framework for PixiJS v8.'
-        : 'An opinionated HTML game framework for PixiJS v8: scenes, plugins, assets and UI.',
+        : 'An opinionated HTML game framework for PixiJS v8:\nscenes, plugins, assets and UI.',
       style: {
         fontFamily: FONT_BODY,
         fontSize: phone ? 16 : 20,
@@ -244,33 +242,32 @@ export default class Start extends Scene {
         wordWrapWidth: copyWidth,
       },
     });
-    description.y = title.height + (phone ? 8 : 6);
+    description.y = title.height + (phone ? space.xs : HERO_LINE_GAP);
     if (phone) {
-      // D1-Phone `.compact-label`: 14 under the label; the demo count moves to the specials head.
-      copy.y = label.labelHeight + 14;
+      // D1-Phone `.compact-label`: 16 under the label; the demo count moves to the specials head.
+      copy.y = label.labelHeight + space.md;
       return hero;
     }
     const meta = copy.add.text({
       text: `${catalog.length} demos on the shelf`,
       style: { fontFamily: FONT_BODY, fontSize: 16, lineHeight: 20, fill: Front.label },
     });
-    meta.y = description.y + description.height + 8;
+    meta.y = description.y + description.height + HERO_LINE_GAP;
 
-    // Both columns centred on the 148px band (the copy overhangs it by 4px, as in the board),
-    // which grows when the description wraps (tablet widths).
+    // The label and the copy centred on each other; the band is as tall as the taller one.
     const copyHeight = Math.ceil(meta.y + meta.height);
-    this.heroHeight = description.height > 24 ? Math.max(HERO_HEIGHT, copyHeight) : HERO_HEIGHT;
-    label.y = (this.heroHeight - label.labelHeight) / 2;
-    copy.y = Math.round((this.heroHeight - (meta.y + meta.height)) / 2);
+    this.heroHeight = Math.max(label.labelHeight, copyHeight);
+    label.y = Math.round((this.heroHeight - label.labelHeight) / 2);
+    copy.y = Math.round((this.heroHeight - copyHeight) / 2);
     return hero;
   }
 
   private buildSpecialsHead(): Container {
     const head = this.page.add.container();
     if (this.layoutInfo.mode === 'phone') {
-      // D1-Phone `.special-title`: "Today's special" left, "25 DEMOS" caps right.
+      // D1-Phone `.special-title`: "Today's specials" left, "25 DEMOS" caps right.
       const title = head.add.text({
-        text: "Today's special",
+        text: "Today's specials",
         style: { fontFamily: FONT_TITLE, fontSize: 24, lineHeight: PHONE_SPECIALS_HEAD, fill: Front.label },
       });
       const count = head.add.text({
@@ -284,16 +281,19 @@ export default class Start extends Scene {
       text: "Today's specials",
       style: { fontFamily: FONT_TITLE, fontSize: 27, lineHeight: 28, fill: Front.label },
     });
+    // The note sits on its own line under the heading.
     const note = head.add.text({
       text: 'Fresh batch. Experimental in 0.8.',
-      style: { fontFamily: FONT_BODY, fontSize: 16, fill: Front.sage },
+      style: { fontFamily: FONT_BODY, fontSize: 16, lineHeight: 20, fill: Front.sage },
     });
-    note.position.set(title.width + 24, (SPECIALS_HEAD - note.height) / 2);
+    note.y = Math.ceil(title.height) + space.xxs;
     return head;
   }
 
-  private makeCard(parent: Container, entry: CatalogEntry, size: CardSize, width: number): Card {
-    const card = parent.add.existing(new Card({ entry, size, width }));
+  private makeCard(parent: Container, entry: CatalogEntry): Card {
+    const L = this.layoutInfo;
+    const size = L.mode === 'phone' ? 'phone' : 'shelf';
+    const card = parent.add.existing(new Card({ entry, size, width: L.cards.cardWidth, copyHeight: this.copyHeight }));
     card.onSelect.connect(() => go(entry.id));
     return card;
   }
@@ -336,28 +336,27 @@ export default class Start extends Scene {
     const q = this.query.toLowerCase();
     const matches = catalog.filter(
       (entry, i) =>
-        (filtering || i >= (phone ? PHONE_SPECIALS : SPECIALS)) &&
+        (filtering || i >= L.cards.columns) &&
         (this.filter === 'All' || entry.group === this.filter) &&
         (q === '' || entry.name.toLowerCase().includes(q) || entry.group.toLowerCase().includes(q)),
     );
 
     this.clearCardFocus();
     this.grid.removeChildren().forEach((child) => child.destroy({ children: true }));
-    this.gridCards = matches.map((entry) =>
-      this.makeCard(this.grid, entry, phone ? 'phone' : 'shelf', L.grid.cardWidth),
-    );
-    const gridHeight = this.wrap(this.gridCards, L.grid);
+    this.gridCards = matches.map((entry) => this.makeCard(this.grid, entry));
+    const gridHeight = this.wrap(this.gridCards, L.cards);
 
     // Vertical flow.
     let y = L.padTop;
     this.hero.y = y;
-    y += phone ? this.hero.height + 16 : this.heroHeight + HERO_BOTTOM;
+    const section = phone ? PHONE_SECTION_GAP : SECTION_GAP;
+    y += (phone ? this.hero.height : this.heroHeight) + section;
     this.specialsHead.visible = this.specials.visible = !filtering;
     if (!filtering) {
       this.specialsHead.y = y;
-      y += (phone ? PHONE_SPECIALS_HEAD : SPECIALS_HEAD) + 12;
+      y += (phone ? PHONE_SPECIALS_HEAD : Math.ceil(this.specialsHead.height)) + space.md;
       this.specials.y = y;
-      y += this.specialsHeight + (phone ? 20 : 16);
+      y += this.specialsHeight + section;
     }
     if (phone) {
       this.shelfHead.text = filtering ? 'The shelf' : 'More to try';
@@ -365,8 +364,8 @@ export default class Start extends Scene {
     y = this.layoutChips(y);
     this.grid.y = y;
     this.empty.visible = matches.length === 0;
-    this.empty.y = y + 8;
-    y += matches.length ? gridHeight : this.empty.height + 8;
+    this.empty.y = y + space.xs;
+    y += matches.length ? gridHeight : this.empty.height + space.xs;
     this.setBottom(y + L.padBottom);
 
     this.registerFocus(false);
@@ -378,10 +377,10 @@ export default class Start extends Scene {
     const L = this.layoutInfo;
     if (L.mode === 'phone') {
       this.shelfHead.position.set(0, top);
-      this.shelfRule.y = top + this.shelfHead.height + 10;
-      return this.shelfRule.y + PHONE_RULE + 14;
+      this.shelfRule.y = top + this.shelfHead.height + space.sm;
+      return this.shelfRule.y + PHONE_RULE + space.md;
     }
-    const indent = CHIPS_INDENT;
+    const indent = Math.ceil(this.shelfHead.width) + space.xxl;
     const chipTop = top;
     let x = 0;
     let line = 0;
@@ -395,7 +394,7 @@ export default class Start extends Scene {
     }
     this.chipRow.position.set(indent, chipTop);
     this.shelfHead.position.set(0, top + (36 - this.shelfHead.height) / 2);
-    return chipTop + (line + 1) * 36 + line * CHIP_GAP + 12;
+    return chipTop + (line + 1) * 36 + line * CHIP_GAP + space.lg;
   }
 
   /** A transparent 1px mark keeps the bottom gutter inside the scroll range. */

@@ -5,6 +5,22 @@
 
 export type LayoutMode = 'phone' | 'desktop';
 
+/**
+ * The shell's spacing scale. Every gap, gutter and padding in the home, the demo frame and the
+ * front kit comes from here, so the rhythm stays consistent (phone takes the smaller steps).
+ */
+export const space = {
+  xxs: 4,
+  xs: 8,
+  sm: 12,
+  md: 16,
+  lg: 20,
+  xl: 24,
+  xxl: 28,
+  xxxl: 40,
+  page: 48,
+} as const;
+
 export interface ViewSize {
   width: number;
   height: number;
@@ -36,10 +52,11 @@ export interface HomeLayout {
   padBottom: number;
   /** Width between the side gutters. */
   contentWidth: number;
-  /** "Today's specials" row (D1-Home `.featured-grid`). */
-  specials: CardRow;
-  /** The shelf grid (D1-Home `.grid-four`): 4 across from 1200px, 3 from 880px, 2 on phone. */
-  grid: CardRow;
+  /**
+   * Every scene card, specials and shelf alike: 3 across from 1200px, 2 from 880px, 2 on phone.
+   * The specials row is the first `columns` cards.
+   */
+  cards: CardRow;
 }
 
 const row = (contentWidth: number, columns: number, gap: number): CardRow => ({
@@ -51,8 +68,8 @@ const row = (contentWidth: number, columns: number, gap: number): CardRow => ({
 export function layoutHome(size: ViewSize): HomeLayout {
   const mode = layoutMode(size);
   const phone = mode === 'phone';
-  const padX = phone ? 16 : 36;
-  const gap = phone ? 14 : 24;
+  const padX = phone ? space.lg : space.page;
+  const gap = phone ? space.md : space.xxl;
   const contentWidth = Math.max(0, size.width - padX * 2);
   return {
     mode,
@@ -60,11 +77,10 @@ export function layoutHome(size: ViewSize): HomeLayout {
     height: size.height,
     barHeight: phone ? 60 : 56,
     padX,
-    padTop: phone ? 16 : 8,
-    padBottom: 36,
+    padTop: space.lg,
+    padBottom: space.page,
     contentWidth,
-    specials: row(contentWidth, phone ? 1 : 3, gap),
-    grid: row(contentWidth, size.width >= 1200 ? 4 : phone ? 2 : 3, gap),
+    cards: row(contentWidth, size.width >= 1200 ? 3 : 2, gap),
   };
 }
 
@@ -109,14 +125,22 @@ export interface DemoLayout {
   strip: Rect;
 }
 
-/** D1-Demo `.demo-main` / `.demo-footer`: 12px above, 14px sides, 16px gap, 440 panel, 12 frame, 44 strip. */
-const DEMO = { top: 12, gutter: 14, gap: 16, panel: 440, frame: 12, strip: 44 };
+/** D1-Demo `.demo-main` / `.demo-footer` (with more air): 16px above, 20px sides, 20px gap, 440 panel, 12 frame, 44 strip. */
+const DEMO = { top: space.md, gutter: space.lg, gap: space.lg, panel: 440, frame: 12, strip: 44 };
 /**
- * F-PhoneDemo `.phone-demo`: 12px above, 16px sides, an 8px frame, 14 to the job. The board's stage block is
+ * F-PhoneDemo `.phone-demo` (with more air): 16px above, 20px sides, an 8px frame, 20 to the job. The board's stage block is
  * 250 high; on taller screens it grows to 40% of the height (plan, "The phone switch"), because most demos
  * need more than 234px of stage. Never more than 45% of the height, so the panel keeps its room.
  */
-const PHONE_DEMO = { top: 12, gutter: 16, gap: 14, stage: 250, stageShare: 0.4, maxStageShare: 0.45, frame: 8 };
+const PHONE_DEMO = {
+  top: space.md,
+  gutter: space.lg,
+  gap: space.lg,
+  stage: 250,
+  stageShare: 0.4,
+  maxStageShare: 0.45,
+  frame: 8,
+};
 
 const inset = (r: Rect, by: number): Rect => ({
   x: r.x + by,
