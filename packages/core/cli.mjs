@@ -62,6 +62,7 @@ switch (args[0]) {
     await installPeerDeps();
     break;
   case 'version':
+    console.log(version);
     break;
   // `dev` / `build` / `preview` / `start` were removed in 0.2.0: a project runs
   // vite directly now, with `caper()` in its own vite.config. Named here so the
