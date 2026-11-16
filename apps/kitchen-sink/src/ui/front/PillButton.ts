@@ -2,7 +2,7 @@ import { Front } from '@/theme';
 import { FONT_BODY } from '@/utils/Constants';
 import type { Button, Container } from '@caperjs/core';
 import { Rectangle } from 'pixi.js';
-import { pillTexture } from './textures';
+import { drawFocusRing, pillTexture } from './textures';
 
 export type PillButtonKind = 'primary' | 'outline' | 'control' | 'controlActive';
 
@@ -17,7 +17,8 @@ const SPEC: Record<PillButtonKind, { height: number; pad: number; color: number 
 /**
  * Thin helper over `this.make.button`: a pill with a text label, textures from `textures.ts`.
  * `primary` is the only Tomato piece; `outline` sits on Brine, `control` / `controlActive` on Label.
- * Hover and keyboard focus share the `hover` texture (a 3px edge ring).
+ * Hover and keyboard focus share the `hover` texture (a 3px edge ring) on Brine; on Label (`control`,
+ * `controlActive`) they show an Ink ring 2px outside the pill instead.
  */
 export const PillButton = {
   make(owner: Container, kind: PillButtonKind, label: string, minWidth = 0): Button {
@@ -41,6 +42,12 @@ export const PillButton = {
     Object.assign(button, { ownFocusRing: true });
     // Pill textures are never under 44px high, so the sprite bounds are the tap target.
     button.hitArea = new Rectangle(0, 0, width, height);
+    if (kind === 'control' || kind === 'controlActive') {
+      const ring = drawFocusRing(button.add.graphics(), { x: 0, y: 0, width, height, radius: height / 2 });
+      ring.visible = false;
+      button.on('pointerover', () => (ring.visible = true));
+      button.on('pointerout', () => (ring.visible = false));
+    }
     return button;
   },
 

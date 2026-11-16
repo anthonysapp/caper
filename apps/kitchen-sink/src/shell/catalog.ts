@@ -2,7 +2,7 @@ import type { AssetTextures } from '@/types/caper-assets';
 import type { AppScenes } from '@caperjs/core';
 
 export type DemoGroup = '3D' | 'Physics' | 'Display' | 'UI' | 'Audio' | 'Framework' | 'Accessibility' | 'Store';
-export type DemoId = Exclude<AppScenes, 'start' | 'front-kit'>; // BaseScene is inactive today and is deleted in T13; front-kit is temporary (T9 to T13)
+export type DemoId = Exclude<AppScenes, 'start'>;
 
 export interface CatalogEntry {
   id: DemoId;

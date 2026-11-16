@@ -2,6 +2,7 @@ import { Front } from '@/theme';
 import { FONT_BODY } from '@/utils/Constants';
 import { Container, Focusable, Interactive, Signal } from '@caperjs/core';
 import { type Graphics, Rectangle } from 'pixi.js';
+import { drawFocusRing } from './textures';
 
 export interface ToggleProps {
   label: string;
@@ -43,10 +44,13 @@ export default class Toggle extends _Base {
     });
     label.y = (HEIGHT - label.height) / 2;
     this.switchX = props.width - W;
-    this.ring = this.add.graphics();
-    this.ring
-      .roundRect(this.switchX - 5, (HEIGHT - H) / 2 - 5, W + 10, H + 10, (H + 10) / 2)
-      .stroke({ width: 3, color: Front.ink });
+    this.ring = drawFocusRing(this.add.graphics(), {
+      x: this.switchX,
+      y: (HEIGHT - H) / 2,
+      width: W,
+      height: H,
+      radius: H / 2,
+    });
     this.ring.visible = false;
     this.sw = this.add.graphics();
     this.hitArea = new Rectangle(0, 0, props.width, HEIGHT);

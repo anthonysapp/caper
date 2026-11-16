@@ -36,12 +36,7 @@ const LABEL_INSET = 16;
 
 const propsLine = ({ levelId, difficulty }: LevelProps) => `{ levelId: ${levelId}, difficulty: '${difficulty}' }`;
 
-export default class LevelScene extends DemoScene {
-  // `DemoScene` extends `Scene<void>` and takes no generic yet, so `Scene<LevelProps>` is declared by
-  // hand. Typed `loadScene('level', props)` call sites read this type. Drop it for `DemoScene<LevelProps>`.
-  // @ts-expect-error -- narrows the base `props: void` to this scene's prop shape.
-  declare props: LevelProps;
-
+export default class LevelScene extends DemoScene<LevelProps> {
   private block: Container;
   private headline: Text;
   private sub: Text;

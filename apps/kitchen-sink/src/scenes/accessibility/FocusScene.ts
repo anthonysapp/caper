@@ -19,6 +19,8 @@ const GAP = 48;
 const MARGIN = 48;
 /** `.stage-label`: 16px in from the stage corner, 9 / 12 padding, radius 4, JetBrains Mono 12. */
 const LABEL_INSET = 16;
+/** The resting ring matches ExampleOutliner on an actor: focus area 130 square, 4 out, 3 wide, radius 10. */
+const RING_HALF = 65 + 4 + 1.5;
 
 /**
  * Two focus layers. Layer one is the scene's own layer (the frame's bar, panel and nav strip join it too),
@@ -33,6 +35,8 @@ export default class FocusScene extends DemoScene {
   private actor2: Actor;
   private button: Button;
   private tintIndex = 0;
+  /** Drawn on the layer's first actor while keyboard focus is off, so the demo shows a ring at rest. */
+  private restRing: Graphics;
   private stageLabel: Container;
   private stageLabelBg: Graphics;
   private stageLabelText: Text;
@@ -108,9 +112,21 @@ export default class FocusScene extends DemoScene {
       accessibleHint: 'A sprite button',
     });
     this.button.view.anchor.set(0.5);
-    this.actor1.x = 50;
-    this.actor2.x = this.actor1.x + 100 + GAP;
-    this.button.x = this.actor2.x + 50 + GAP + this.button.width / 2;
+    this.actor1.x = 50 + 20;
+    this.actor2.x = this.actor1.x + 100 + GAP + 40;
+    this.button.x = this.actor2.x + 50 + GAP + 20 + this.button.width / 2;
+    for (const [i, actor] of [this.actor1, this.actor2].entries()) {
+      const name = this.row.add.text({
+        text: `Actor ${i + 1}`,
+        y: RING_HALF + 16,
+        style: { fontFamily: FONT_BODY, fontWeight: '700', fontSize: 16, fill: Front.label },
+      });
+      name.x = actor.x - name.width / 2;
+    }
+    this.restRing = this.row.add
+      .graphics()
+      .roundRect(-RING_HALF, -RING_HALF, RING_HALF * 2, RING_HALF * 2, 10)
+      .stroke({ width: 3, color: Front.caper });
 
     // Layer one is the scene's layer (the frame's chrome is already in it); layer two is actor 2 alone.
     this.app.focus.add([this.actor1, this.actor2, this.button], this.id);
@@ -147,6 +163,7 @@ export default class FocusScene extends DemoScene {
   private showLayer() {
     if (this.destroyed || !this.stageLabelText) return;
     const two = this.app.focus.currentLayerId === 'two';
+    this.restRing.x = (two ? this.actor2 : this.actor1).x;
     this.stageLabelText.text = `FOCUS LAYER: ${two ? 'TWO' : 'ONE'}`;
     this.stageLabelBg
       .clear()
@@ -155,6 +172,19 @@ export default class FocusScene extends DemoScene {
     this.panel?.code.setLiveLine(
       two ? "this.app.focus.setFocusLayer('two');" : 'this.app.focus.setFocusLayer(this.id);',
     );
+  }
+
+  update() {
+    // Keyboard focus draws the real ring; the resting one steps aside while it is on.
+    if (!this.restRing) return;
+    const resting = !this.app.focus.active;
+    this.restRing.visible = resting;
+    if (resting) {
+      // The ringed actor looks focused too (Actor.focusIn sets alpha 1).
+      const ringed = this.app.focus.currentLayerId === 'two' ? this.actor2 : this.actor1;
+      this.actor1.alpha = ringed === this.actor1 ? 1 : 0.5;
+      this.actor2.alpha = ringed === this.actor2 ? 1 : 0.5;
+    }
   }
 
   protected resizeStage({ width, height }: Size) {

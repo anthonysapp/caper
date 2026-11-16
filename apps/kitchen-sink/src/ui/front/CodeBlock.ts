@@ -2,9 +2,9 @@ import { Front } from '@/theme';
 import { FONT_BODY, FONT_CODE } from '@/utils/Constants';
 import { type Button, Container, Signal } from '@caperjs/core';
 import { gsap } from 'gsap';
-import type { DestroyOptions } from 'pixi.js';
+import type { DestroyOptions, Graphics } from 'pixi.js';
 import Link from './Link';
-import { pillTexture } from './textures';
+import { drawFocusRing, pillTexture } from './textures';
 
 export interface CodeBlockProps {
   code: string;
@@ -34,6 +34,8 @@ export default class CodeBlock extends Container {
   private collapsed = false;
   private body: Container;
   private copyReset?: gsap.core.Tween;
+  /** Caper ring 2px outside Copy on hover and keyboard focus. */
+  private copyRing: Graphics;
 
   constructor(props: CodeBlockProps) {
     super();
@@ -50,6 +52,10 @@ export default class CodeBlock extends Container {
     this.copyButton.accessibleTitle = 'Copy code';
     Object.assign(this.copyButton, { ownFocusRing: true });
     this.add.existing(this.copyButton);
+    this.copyRing = this.copyButton.add.graphics();
+    this.copyRing.visible = false;
+    this.copyButton.on('pointerover', () => (this.copyRing.visible = true));
+    this.copyButton.on('pointerout', () => (this.copyRing.visible = false));
     this.copyButton.onClick.connect(() => void this.copy());
 
     this.showAll = this.add.existing(
@@ -113,6 +119,7 @@ export default class CodeBlock extends Container {
     this.copyButton.setTexture('active', pillTexture(this, 'copy', width, height, 'hover'));
     this.copyButton.setTexture('default', pillTexture(this, 'copy', width, height));
     this.copyButton.position.set(this.blockWidth - (this.collapsed ? 8 : 10) - width, this.collapsed ? 0 : 8);
+    drawFocusRing(this.copyRing, { x: 0, y: 0, width, height, radius: 4 }, Front.caper);
   }
 
   private render() {

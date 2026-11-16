@@ -4,7 +4,8 @@ import { defineDemo } from '@/shell/demo';
 import DemoScene from '@/shell/DemoScene';
 import { Front } from '@/theme';
 import { pillTexture } from '@/ui/front/textures';
-import { FONT_BODY, FONT_DISPLAY } from '@/utils/Constants';
+import { FONT_BODY, FONT_CODE, FONT_DISPLAY } from '@/utils/Constants';
+import type { Graphics, Text } from 'pixi.js';
 
 export const scene = defineScene({
   id: 'audio',
@@ -21,7 +22,9 @@ const ROW_GAP = 14;
 const COL_GAP = 64;
 const HEAD_H = 56;
 const BOARD_W = PILL_W * 2 + COL_GAP;
-const BOARD_H = HEAD_H + PILL_H * 5 + ROW_GAP * 4;
+const MARGIN = 48;
+/** `.stage-label`: 16px in from the stage corner, 9 / 12 padding, radius 4, JetBrains Mono 12. */
+const LABEL_INSET = 16;
 
 const fmt = (v: number) => v.toFixed(2);
 const num = (v: number) => Number(v.toFixed(2));
@@ -33,9 +36,17 @@ export default class AudioScene extends DemoScene {
     sfx: 2,
     muted: false,
   };
+  protected block: Container;
   protected board: Container;
   protected musicButtons: Container;
   protected sfxButtons: Container;
+  private headline: Text;
+  private sub: Text;
+  /** Track ids playing right now, in the order they started, with their pill names. */
+  private playing = new Map<string, string>();
+  private stageLabel: Container;
+  private stageLabelBg: Graphics;
+  private stageLabelText: Text;
 
   protected demo() {
     return defineDemo({
@@ -97,7 +108,17 @@ export default class AudioScene extends DemoScene {
     this.app.audio.music.volume = this.config.music;
     this.app.audio.sfx.volume = this.config.sfx;
 
-    this.board = this.stage.add.container({ label: 'Audio Buttons' });
+    this.block = this.stage.add.container();
+    this.headline = this.block.add.text({
+      text: 'Turn it up.',
+      style: { fontFamily: FONT_DISPLAY, fontSize: 72, lineHeight: 76, fill: Front.label },
+    });
+    this.sub = this.block.add.text({
+      text: 'Each track loops on the music channel; Click plays once on SFX. The sliders set each volume.',
+      style: { fontFamily: FONT_BODY, fontSize: 20, lineHeight: 28, fill: Front.sage, wordWrap: true },
+    });
+
+    this.board = this.block.add.container({ label: 'Audio Buttons' });
     this.musicButtons = this.board.add.container({ label: 'Music Buttons' });
     this.sfxButtons = this.board.add.container({ label: 'SFX Buttons', x: PILL_W + COL_GAP });
 
@@ -139,6 +160,16 @@ export default class AudioScene extends DemoScene {
       this.app.actions('sfx').connect(this._handleSfx),
       this.app.actions('music').connect(this._handleMusic),
     );
+
+    this.stageLabel = this.stage.add.container();
+    this.stageLabelBg = this.stageLabel.add.graphics();
+    this.stageLabelText = this.stageLabel.add.text({
+      text: '',
+      x: 12,
+      y: 9,
+      style: { fontFamily: FONT_CODE, fontSize: 12, fill: Front.ink },
+    });
+    this.showPlaying();
     this.resizeStage(this.stageSize);
   }
 
@@ -150,10 +181,27 @@ export default class AudioScene extends DemoScene {
   }
 
   protected resizeStage({ width, height }: Size) {
-    if (!this.board) return;
-    const s = Math.min(1, (width - 32) / BOARD_W, (height - 32) / BOARD_H);
-    this.board.scale.set(s);
-    this.board.position.set((-BOARD_W * s) / 2, (-BOARD_H * s) / 2);
+    if (!this.block) return;
+    const margin = Math.min(MARGIN, width * 0.06);
+    const inner = width - margin * 2;
+    this.headline.scale.set(1);
+    this.headline.scale.set(Math.min(1, inner / this.headline.width));
+    this.sub.style.wordWrapWidth = Math.min(560, inner);
+    this.sub.position.set(2, this.headline.height + 16);
+    this.board.scale.set(Math.min(1, inner / BOARD_W));
+    this.board.position.set(0, this.sub.y + this.sub.height + 36);
+    this.block.position.set(-width / 2 + margin, -this.block.height / 2);
+    this.stageLabel.position.set(-width / 2 + LABEL_INSET, -height / 2 + LABEL_INSET);
+  }
+
+  /** The stage label names the tracks that are playing. */
+  private showPlaying() {
+    const names = [...this.playing.values()];
+    this.stageLabelText.text = `NOW PLAYING: ${names.length ? names.join(', ').toUpperCase() : 'NOTHING'}`;
+    this.stageLabelBg
+      .clear()
+      .roundRect(0, 0, Math.ceil(this.stageLabelText.width) + 24, Math.ceil(this.stageLabelText.height) + 18, 4)
+      .fill(Front.label);
   }
 
   private addHeading(container: Container, text: string) {
@@ -188,6 +236,9 @@ export default class AudioScene extends DemoScene {
     btn.y = HEAD_H + row * (PILL_H + ROW_GAP);
     btn.label = label;
     this.setPlaying(btn, playing);
+    if (playing) {
+      this.playing.set((config.actions!.click as ButtonAction).data.id, label);
+    }
     this.app.focus.add(btn, this.id, false);
     return btn;
   }
@@ -234,10 +285,14 @@ export default class AudioScene extends DemoScene {
       this.app.audio.stop(action.data.id, 'music');
       this.app.audio.play('click', 'sfx');
       this.setPlaying(button, false);
+      this.playing.delete(action.data.id);
+      this.showPlaying();
       return;
     }
     this.app.audio.play(action.data.id, 'music', { singleInstance: true, loop: true });
 
     this.setPlaying(button, true);
+    this.playing.set(action.data.id, button.label);
+    this.showPlaying();
   }
 }

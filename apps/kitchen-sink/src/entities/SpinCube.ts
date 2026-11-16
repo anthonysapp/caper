@@ -1,4 +1,4 @@
-import { CaperColors } from '@/theme';
+import { Front } from '@/theme';
 import { defineEntity } from '@caperjs/core';
 import { Entity3D } from '@caperjs/plugin-3d';
 import type { Material3D, Mesh3D } from '@pixi/3d';
@@ -21,7 +21,7 @@ export default class SpinCube extends Entity3D<SpinCubeProps> {
   private time = Math.random() * 10;
 
   added() {
-    this.colors = this.props.colors ?? [CaperColors.coral, CaperColors.text, CaperColors.olive];
+    this.colors = this.props.colors ?? [Front.tomato, Front.label, Front.caper];
     this.mesh = this.add.mesh({
       geometry: 'box',
       material: this.make.material({ color: this.colors[0], roughness: 0.5 }),

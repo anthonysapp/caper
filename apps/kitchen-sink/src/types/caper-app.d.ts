@@ -22,7 +22,6 @@ type AppActions = keyof AppActionMap;
 // Scenes
 type AppScenes = 
   | 'breakpoints'
-  | 'front-kit'
   | 'solid-jsx-prototype'
   | 'start'
   | 'focus'
@@ -77,9 +76,6 @@ type AppEntities =
 
 // UI Elements
 type AppUIs = 
-  | 'caper-button'
-  | 'caper-panel'
-  | 'close-button'
   | 'Card'
   | 'CodeBlock'
   | 'DemoPanel'
@@ -97,7 +93,6 @@ type AppUIs =
 // scenes.load without any AST type extraction.
 type AppSceneClasses = {
   "breakpoints": typeof import('@/scenes/Breakpoints').default;
-  "front-kit": typeof import('@/scenes/FrontKit').default;
   "solid-jsx-prototype": typeof import('@/scenes/SolidJsxScene').default;
   "start": typeof import('@/scenes/Start').default;
   "focus": typeof import('@/scenes/accessibility/FocusScene').default;
@@ -140,9 +135,6 @@ type AppEntityClasses = {
 };
 
 type AppUIClasses = {
-  "caper-button": typeof import('@/ui/CaperButton').default;
-  "caper-panel": typeof import('@/ui/CaperPanel').default;
-  "close-button": typeof import('@/ui/CloseButton').default;
   "Card": typeof import('@/ui/front/Card').default;
   "CodeBlock": typeof import('@/ui/front/CodeBlock').default;
   "DemoPanel": typeof import('@/ui/front/DemoPanel').default;

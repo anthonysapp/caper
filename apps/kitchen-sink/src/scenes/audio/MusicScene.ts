@@ -4,8 +4,8 @@ import { defineDemo } from '@/shell/demo';
 import DemoScene from '@/shell/DemoScene';
 import { Front } from '@/theme';
 import { pillTexture } from '@/ui/front/textures';
-import { FONT_BODY, FONT_CODE, FONT_DISPLAY } from '@/utils/Constants';
-import type { Graphics, Text } from 'pixi.js';
+import { FONT_BODY, FONT_DISPLAY } from '@/utils/Constants';
+import type { Text } from 'pixi.js';
 
 export const scene = defineScene({
   id: 'music',
@@ -18,11 +18,10 @@ export const scene = defineScene({
 /** Track pill: `.button` outline on Brine, Caper filled while the track plays. */
 const PILL_W = 240;
 const PILL_H = 48;
-const HEAD_H = 56;
-const BOARD_W = PILL_W;
-const BOARD_H = HEAD_H + PILL_H;
-/** `.stage-label`: 16px in from the stage corner. */
-const LABEL_INSET = 16;
+const MARGIN = 48;
+/** Read-out lines: Caprasimo 64 on a 76 step. */
+const READOUT_SIZE = 64;
+const READOUT_STEP = 76;
 
 const num = (v: number) => Number(v.toFixed(2));
 
@@ -33,11 +32,13 @@ export default class AudioScene extends DemoScene {
     muted: false,
     musicMuted: false,
   };
-  protected board: Container;
+  protected block: Container;
   protected musicButtons: Container;
-  private stateLabel: Container;
-  private stateText: Text;
-  private stateBg: Graphics;
+  private headline: Text;
+  private sub: Text;
+  private readouts: Container;
+  /** Per read-out line: the channel name, then its state word. */
+  private states: { name: Text; state: Text }[] = [];
 
   protected demo() {
     return defineDemo({
@@ -88,14 +89,27 @@ export default class AudioScene extends DemoScene {
     this.app.audio.music.muted = this.config.musicMuted;
     this.app.audio.music.volume = this.config.music;
 
-    this.board = this.stage.add.container({ label: 'Audio Buttons' });
-    this.musicButtons = this.board.add.container({ label: 'Music Buttons' });
-
-    this.musicButtons.add.text({
-      text: 'Music',
-      style: { fontFamily: FONT_DISPLAY, fontSize: 32, fill: Front.label },
+    this.block = this.stage.add.container();
+    this.headline = this.block.add.text({
+      text: 'Hush, or not.',
+      style: { fontFamily: FONT_DISPLAY, fontSize: 72, lineHeight: 76, fill: Front.label },
+    });
+    this.sub = this.block.add.text({
+      text: 'Play the track, then mute everything or just the music channel. Volumes are kept while muted.',
+      style: { fontFamily: FONT_BODY, fontSize: 20, lineHeight: 28, fill: Front.sage, wordWrap: true },
     });
 
+    // The hero: what the two mute flags are right now.
+    this.readouts = this.block.add.container();
+    for (const [i, name] of ['Master', 'Music'].entries()) {
+      const style = { fontFamily: FONT_DISPLAY, fontSize: READOUT_SIZE, fill: Front.label };
+      this.states.push({
+        name: this.readouts.add.text({ text: name, y: i * READOUT_STEP, style }),
+        state: this.readouts.add.text({ text: '', y: i * READOUT_STEP, style }),
+      });
+    }
+
+    this.musicButtons = this.block.add.container({ label: 'Music Buttons' });
     this.addButton(this.musicButtons, 'Beach', {
       sounds: { hover: 'hover' },
       actions: {
@@ -103,13 +117,6 @@ export default class AudioScene extends DemoScene {
       },
     });
 
-    // Stage label: what the two mute flags are right now.
-    this.stateLabel = this.stage.add.container();
-    this.stateBg = this.stateLabel.add.graphics();
-    this.stateText = this.stateLabel.add.text({
-      text: '',
-      style: { fontFamily: FONT_CODE, fontSize: 12, fill: Front.ink },
-    });
     this.showState();
 
     this.addSignalConnection(this.app.actions('music').connect(this._handleMusic));
@@ -142,7 +149,6 @@ export default class AudioScene extends DemoScene {
     });
     // The hover texture is the focus ring; the app outliner skips it (src/ui/ExampleOutliner.ts).
     Object.assign(btn, { ownFocusRing: true });
-    btn.y = HEAD_H;
     btn.label = label;
     this.setPlaying(btn, this.app.audio.isPlaying((config?.actions?.click as ButtonAction)?.data?.id, 'music'));
     this.app.focus.add(btn, this.id, false);
@@ -160,14 +166,14 @@ export default class AudioScene extends DemoScene {
     }
   }
 
+  /** "Master on" in Caper, "Master muted" in Sage; same for the music channel. */
   private showState() {
-    const on = (muted: boolean) => (muted ? 'MUTED' : 'ON');
-    this.stateText.text = `MASTER: ${on(this.app.audio.muted)}   MUSIC: ${on(this.app.audio.music.muted)}`;
-    this.stateText.position.set(12, 9);
-    this.stateBg
-      .clear()
-      .roundRect(0, 0, Math.ceil(this.stateText.width) + 24, Math.ceil(this.stateText.height) + 18, 4)
-      .fill(Front.label);
+    [this.app.audio.muted, this.app.audio.music.muted].forEach((muted, i) => {
+      const { name, state } = this.states[i];
+      state.text = muted ? 'muted' : 'on';
+      state.style.fill = muted ? Front.sage : Front.caper;
+      state.x = name.width + 20;
+    });
   }
 
   _handleMasterVolumeChanged(value: number) {
@@ -206,11 +212,20 @@ export default class AudioScene extends DemoScene {
     this.setPlaying(button, true);
   }
 
-  protected resizeStage({ width, height }: Size) {
-    if (!this.board) return;
-    const s = Math.min(1, (width - 32) / BOARD_W, (height - 32) / BOARD_H);
-    this.board.scale.set(s);
-    this.board.position.set((-BOARD_W * s) / 2, (-BOARD_H * s) / 2);
-    this.stateLabel.position.set(-width / 2 + LABEL_INSET, -height / 2 + LABEL_INSET);
+  protected resizeStage({ width }: Size) {
+    if (!this.block) return;
+    const margin = Math.min(MARGIN, width * 0.06);
+    const inner = width - margin * 2;
+    this.headline.scale.set(1);
+    this.headline.scale.set(Math.min(1, inner / this.headline.width));
+    this.sub.style.wordWrapWidth = Math.min(560, inner);
+    this.sub.position.set(2, this.headline.height + 16);
+    this.readouts.scale.set(1);
+    // Widest line is "Master muted"; fit that, not the current text.
+    this.readouts.scale.set(Math.min(1, inner / 440));
+    this.readouts.position.set(0, this.sub.y + this.sub.height + 36);
+    this.musicButtons.scale.set(Math.min(1, inner / PILL_W));
+    this.musicButtons.position.set(0, this.readouts.y + this.readouts.height + 36);
+    this.block.position.set(-width / 2 + margin, -this.block.height / 2);
   }
 }

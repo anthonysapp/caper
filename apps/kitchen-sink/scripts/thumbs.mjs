@@ -32,9 +32,6 @@ const SETTLE_OVERRIDES = {
   rive: 3000,
 };
 
-// Hides the old DOM chrome until the shell lands.
-const HIDE_CHROME_CSS = ".brand, #reel, #reel-toggle { display: none !important; }";
-
 if (!existsSync(distIndex)) {
   console.error("dist/index.html not found — run `pnpm kitchen-sink:build` first");
   process.exit(1);
@@ -78,7 +75,6 @@ async function main() {
     });
 
     await page.goto(URL);
-    await page.addStyleTag({ content: HIDE_CHROME_CSS });
 
     await page.waitForFunction(() => window.Caper?.ready, null, { timeout: BOOT_TIMEOUT_MS });
     await page.evaluate(() => window.Caper.ready());

@@ -1,5 +1,5 @@
 import { Front } from '@/theme';
-import { FONT_BODY, FONT_CODE } from '@/utils/Constants';
+import { FONT_BODY, FONT_CODE, FONT_DISPLAY } from '@/utils/Constants';
 import { Application } from '@caperjs/core';
 import { animated, AnimatedShow, asComponent, useTick } from '@caperjs/solid';
 import type { Graphics } from 'pixi.js';
@@ -30,14 +30,15 @@ const dot = (radius: number, fill: number) => (g: Graphics) => g.circle(0, 0, ra
  * new function on every re-run of the element's effect, and the stress section
  * re-runs 2000 of those every frame.
  */
-const STRESS_DOT = dot(2.5, Front.caper);
+const STRESS_DOT = dot(3, Front.caper);
 
 /** Existing display classes, lifted into JSX with no wrapper component of their own. */
 const Orbiter$ = asComponent(Orbiter);
 const HealthBar$ = asComponent(HealthBar);
 
 /** The design box the view is laid out in; the scene scales it to fit the stage. */
-export const VIEW_SIZE = { width: 1000, height: 780 };
+const VIEW_SIZE_H = 780;
+export const VIEW_SIZE = { width: 1000, height: VIEW_SIZE_H };
 
 /** State the scene's panel controls write; the view only reads it. */
 export interface ViewState {
@@ -86,9 +87,18 @@ function SectionLabel(props: { x?: number; y?: number; text: string }) {
 
 const range = (n: number) => Array.from({ length: n }, (_, i) => i);
 
-const STRESS_COLS = 100;
+/** The stress section is the hero: a Deep brine card across the bottom of the view. */
+const HERO_Y = 400;
+const HERO_PAD = 24;
+const HERO_H = VIEW_SIZE_H - HERO_Y;
+/** Where the dot field may sit inside the card, under its header. */
+const FIELD_TOP = 96;
+const FIELD_H = HERO_H - FIELD_TOP - HERO_PAD;
+const STRESS_COLS = 96;
 const STRESS_STEP_X = 10;
-const STRESS_STEP_Y = 13;
+const STRESS_STEP_Y = 12;
+/** Below this the fps read-out says more about the machine than about Solid, so it hides. */
+const FPS_SHOWN = 30;
 
 /**
  * The scene's whole display tree, in a `VIEW_SIZE` box with its origin at the top left. Called from
@@ -107,7 +117,7 @@ export function SceneView(state: ViewState) {
       <SignalsSection />
       <ListSection x={400} showSecret={state.showSecret} />
       <GameObjectSection x={700} />
-      <StressSection y={470} time={time} dots={state.dots} app={app} />
+      <StressSection y={HERO_Y} time={time} dots={state.dots} app={app} />
     </container>
   );
 }
@@ -208,7 +218,10 @@ function GameObjectSection(props: { x: number }) {
   );
 }
 
-/** (e) `count()` per-frame bindings, and the FPS they cost. The count comes from the panel. */
+/**
+ * (e) `count()` per-frame bindings, and the FPS they cost. The count comes from the panel. The hero of
+ * the view: the panel's main control drives it. The fps read-out only shows at 30 or more.
+ */
 function StressSection(props: {
   y: number;
   time: () => number;
@@ -217,6 +230,11 @@ function StressSection(props: {
 }) {
   const [fps, setFps] = createSignal(0);
   const dots = createMemo(() => range(props.dots()));
+  // The field sits in the middle of the space under the header, one row or twenty.
+  const fieldY = createMemo(() => {
+    const rows = Math.ceil(props.dots() / STRESS_COLS);
+    return FIELD_TOP + Math.max(0, (FIELD_H - rows * STRESS_STEP_Y) / 2);
+  });
 
   let sinceSample = 0;
   useTick((ticker) => {
@@ -228,10 +246,24 @@ function StressSection(props: {
 
   return (
     <container y={props.y}>
-      <SectionLabel text="stress, one binding per dot, per frame" />
-      <text text={`${props.dots()} dots, ${fps()} fps`} style={body(16, Front.caper)} x={480} y={-2} />
+      <graphics draw={(g: Graphics) => g.roundRect(0, 0, VIEW_SIZE.width, HERO_H, 10).fill({ color: Front.deepBrine })} />
+      <SectionLabel x={HERO_PAD} y={HERO_PAD} text="stress, one binding per dot, per frame" />
+      <text
+        text={`${props.dots()} dots`}
+        style={{ fontFamily: FONT_DISPLAY, fontSize: 48, fill: Front.label }}
+        x={HERO_PAD}
+        y={HERO_PAD + 18}
+      />
+      <text
+        text={`${fps()} fps`}
+        visible={fps() >= FPS_SHOWN}
+        style={{ fontFamily: FONT_CODE, fontSize: 16, fill: Front.caper }}
+        anchor={{ x: 1, y: 0 }}
+        x={VIEW_SIZE.width - HERO_PAD}
+        y={HERO_PAD - 2}
+      />
 
-      <container y={40}>
+      <container x={(VIEW_SIZE.width - (STRESS_COLS - 1) * STRESS_STEP_X) / 2} y={fieldY()}>
         <For each={dots()}>
           {(i) => (
             <graphics

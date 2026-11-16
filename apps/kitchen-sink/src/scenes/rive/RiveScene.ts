@@ -1,7 +1,7 @@
 import { defineDemo } from '@/shell/demo';
 import DemoScene from '@/shell/DemoScene';
 import { Front } from '@/theme';
-import { FONT_CODE } from '@/utils/Constants';
+import { FONT_BODY, FONT_CODE } from '@/utils/Constants';
 import { RiveEntity } from '@caperjs/plugin-rive';
 import { type Container, FlexContainer, defineScene, type Size } from '@caperjs/core';
 import type { FederatedEvent, Graphics, Text } from 'pixi.js';
@@ -30,12 +30,21 @@ export const scene = defineScene({
   plugins: ['rive'],
 });
 
-/** Reactions column (165 wide) + 20 gap + Marty (720 square). Scaled down to fit the stage. */
+/**
+ * Reactions column (165 wide) + 20 gap + Marty (720 square) in a Label card. The file's purple backdrop
+ * is part of the artboard and cannot be hidden, so the card frames it as a picture. Scaled to fit the stage.
+ */
 const LIST_W = 165;
 const GAP = 20;
 const MARTY = 720;
-const BOARD_W = LIST_W + GAP + MARTY;
-const BOARD_H = MARTY;
+/** Card: 16 padding round the picture, a 64 caption strip under it, hard Deep brine shadow. */
+const PAD = 16;
+const CAPTION = 64;
+const SHADOW = 6;
+const CARD_W = MARTY + PAD * 2;
+const CARD_H = MARTY + PAD + CAPTION;
+const BOARD_W = LIST_W + GAP + CARD_W + SHADOW;
+const BOARD_H = CARD_H + SHADOW;
 /** `.stage-label`: 16px in from the stage corner. */
 const LABEL_INSET = 16;
 
@@ -103,7 +112,26 @@ export default class RiveScene extends DemoScene {
       label: 'Reactions List',
     });
 
-    const martyContainer = this.board.add.container({ x: LIST_W + GAP });
+    const card = this.board.add.container({ x: LIST_W + GAP, label: 'Marty Card' });
+    card.add
+      .graphics()
+      .roundRect(SHADOW, SHADOW, CARD_W, CARD_H, 10)
+      .fill(Front.deepBrine)
+      .roundRect(0, 0, CARD_W, CARD_H, 10)
+      .fill(Front.label);
+    card.add.text({
+      text: 'Marty',
+      x: PAD + 4,
+      y: PAD + MARTY + 20,
+      style: { fontFamily: FONT_BODY, fontWeight: '700', fontSize: 18, fill: Front.ink },
+    });
+    const file = card.add.text({
+      text: 'MARTY.RIV',
+      y: PAD + MARTY + 24,
+      style: { fontFamily: FONT_CODE, fontSize: 12, letterSpacing: 1.2, fill: Front.ink },
+    });
+    file.x = CARD_W - PAD - 4 - file.width;
+    const martyContainer = card.add.container({ x: PAD, y: PAD });
 
     this._addReaction('love');
     this._addReaction('mindblown');

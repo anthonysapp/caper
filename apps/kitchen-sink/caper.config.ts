@@ -134,6 +134,8 @@ export default defineConfig({
   useSpine: true,
   useLayout: true,
   showSceneDebugMenu: false,
+  // The dev FPS meter (StatsPlugin) sits bottom-right, over the nav strip's Next link.
+  showStats: false,
   useHash: true,
   useVoiceover: true,
   defaultScene: 'start',

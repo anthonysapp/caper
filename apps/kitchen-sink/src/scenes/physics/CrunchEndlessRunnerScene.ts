@@ -27,6 +27,10 @@ export const scene = defineScene({
 
 /** `.stage-label`: 16px in from the stage corner. */
 const LABEL_INSET = 16;
+/** The left wall stops the runner this far in from the stage edge, so it never sits half off it. */
+const GUTTER = 24;
+/** The runner is the mascot sprite, this many px square. */
+const RUNNER = 48;
 
 class Runner extends Actor {
   type = 'Runner';
@@ -313,7 +317,7 @@ class Segment extends Group {
 
   private _createObstacle(platform: Solid, offset: PointLike, isOnFloor: boolean): Solid {
     const sprite = this.make.graphics();
-    sprite.rect(0, 0, 32, 32).fill(Front.tomato);
+    sprite.rect(0, 0, 32, 32).fill(Front.sage);
 
     const obstacle = this.physics.createSolid({
       type: 'Obstacle',
@@ -617,31 +621,27 @@ export default class CrunchEndlessRunnerScene extends DemoScene {
   }
 
   private _createLeftBoundaryWall(): void {
-    const sprite = this.make.graphics();
-    sprite.rect(0, 0, 32, this.stageSize.height);
-    sprite.fill(Front.deepBrine);
-
+    // No view: an invisible wall GUTTER px in from the edge.
     this.physics.createSolid({
       type: 'Wall',
-      x: -32,
+      x: GUTTER - 32,
       y: 0,
       width: 32,
       height: this.stageSize.height,
-      view: sprite,
       collisionLayer: this.floorLayer,
       collisionMask: CollisionLayer.PLAYER,
     });
   }
 
   private _createRunner(): void {
-    const sprite = this.physicsContainer.add.graphics();
-    sprite.rect(0, 0, 32, 64);
-    sprite.fill(Front.caper);
+    const sprite = this.physicsContainer.add.sprite({ asset: 'caper' });
+    sprite.width = RUNNER;
+    sprite.height = RUNNER;
 
     this.runner = new Runner({
       type: 'Runner',
       position: [125, this.stageSize.height * 0.5],
-      size: [32, 64],
+      size: [RUNNER, RUNNER],
       view: sprite,
     });
 

@@ -1,6 +1,6 @@
 import { Front } from '@/theme';
 import type { Container } from '@caperjs/core';
-import type { Renderer, Texture } from 'pixi.js';
+import type { Graphics, Renderer, Texture } from 'pixi.js';
 
 /** One rounded rect, optionally with a hard offset shadow, an outline and a 3px ring inside its edge. */
 export interface ShapeStyle {
@@ -62,7 +62,8 @@ export type PillState = 'default' | 'hover';
 
 /**
  * Pill textures for `PillButton` and the code block's Copy button (boards: `.button`, `.copy-code`).
- * `hover` doubles as the keyboard focus ring: a 3px edge, Caper green on Brine, Ink on Label.
+ * `hover` doubles as the keyboard focus ring on Brine pills: a 3px Caper edge. Control pills and Copy
+ * keep their resting look on hover; their ring is drawn outside them by `drawFocusRing`.
  */
 export function pillTexture(
   owner: Owner,
@@ -91,14 +92,9 @@ export function pillTexture(
         border: { width: hover ? ring : 2, color: hover ? Front.caper : Front.label },
       });
     case 'control':
-      return bake(owner, key, { width, height, border: { width: hover ? ring : 1, color: Front.ink } });
+      return bake(owner, key, { width, height, border: { width: 1, color: Front.ink } });
     case 'controlActive':
-      return bake(owner, key, {
-        width,
-        height,
-        fill: Front.caper,
-        border: hover ? { width: ring, color: Front.ink } : undefined,
-      });
+      return bake(owner, key, { width, height, fill: Front.caper });
     case 'chip':
       return bake(owner, key, {
         width,
@@ -113,13 +109,28 @@ export function pillTexture(
         border: hover ? { width: 2, color: Front.label } : undefined,
       });
     case 'copy':
-      return bake(owner, key, {
-        width,
-        height,
-        radius: 4,
-        border: { width: hover ? 2 : 1, color: hover ? Front.caper : Front.label },
-      });
+      return bake(owner, key, { width, height, radius: 4, border: { width: 1, color: Front.label } });
   }
+}
+
+/** Gap between a control's edge and its focus ring, so a focused outline pill reads apart from a resting one. */
+const RING_GAP = 2;
+const RING_WIDTH = 3;
+
+/**
+ * Focus ring outside a rounded rect (control pills, Copy, the toggle): 2px of whatever sits behind
+ * (Label in the panel), then a 3px ring. Ink on Label, Caper on the code shell.
+ */
+export function drawFocusRing(
+  g: Graphics,
+  rect: { x: number; y: number; width: number; height: number; radius: number },
+  color: number = Front.ink,
+): Graphics {
+  const o = RING_GAP + RING_WIDTH / 2;
+  return g
+    .clear()
+    .roundRect(rect.x - o, rect.y - o, rect.width + o * 2, rect.height + o * 2, rect.radius + o)
+    .stroke({ width: RING_WIDTH, color });
 }
 
 /** A Label card with its hard Deep brine shadow (6,6 at rest, 10,10 on hover/focus). */

@@ -68,7 +68,8 @@ const MESSAGES: Record<ToastType, string> = {
   info: 'The kitchen opens at six.',
   success: 'Order up. Table four.',
   warning: 'Running low on capers.',
-  error: 'The soup is off. Pull it.',
+  // Tomato is not the only signal: the error says so in words.
+  error: 'Error: the soup is off. Pull it.',
 };
 
 export default class UIToasterScene extends DemoScene {

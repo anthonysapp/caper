@@ -2,7 +2,7 @@ import type Robot from '@/entities/Robot';
 import type SpinCube from '@/entities/SpinCube';
 import { defineDemo } from '@/shell/demo';
 import DemoScene from '@/shell/DemoScene';
-import { CaperColors, Front } from '@/theme';
+import { Front } from '@/theme';
 import { FONT_CODE } from '@/utils/Constants';
 import { defineScene, type Container, type Size } from '@caperjs/core';
 import type { View3D } from '@caperjs/plugin-3d';
@@ -108,7 +108,7 @@ export default class CameraRigScene extends DemoScene {
     this.view = this.stage.add.view3d({
       width,
       height,
-      fog: { type: 'linear', color: CaperColors.ink, near: 14, far: 46 },
+      fog: { type: 'linear', color: Front.brine, near: 14, far: 46 },
       environment: { skyColor: 0xdfe8d0, groundColor: 0x6b7558, intensity: 0.8 },
       shadowFilter: 'pcf-high',
     });
@@ -123,7 +123,7 @@ export default class CameraRigScene extends DemoScene {
 
     // Many meshes, one material each: a ring of pillars and the dashes of the track.
     const stone = this.view.make.material({ color: 0xc4c8b8, roughness: 0.9 });
-    const paint = this.view.make.material({ color: CaperColors.olive, roughness: 0.8 });
+    const paint = this.view.make.material({ color: Front.caper, roughness: 0.8 });
     for (let i = 0; i < 24; i++) {
       const angle = (i / 24) * Math.PI * 2;
       const [x, z] = [Math.cos(angle), Math.sin(angle)];

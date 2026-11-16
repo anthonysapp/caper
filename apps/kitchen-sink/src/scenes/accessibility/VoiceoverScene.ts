@@ -22,6 +22,9 @@ const MARGIN = 48;
 const CAPTION_GAP = 24;
 /** `.stage-label`: 16px in from the stage corner, 9 / 12 padding, radius 4, JetBrains Mono 12. */
 const LABEL_INSET = 16;
+/** At rest, a dimmed caption bar shows where the captions will be and what they look like. */
+const SAMPLE_LINE = 'Welcome to the cutting edge of creativity and code.';
+const SAMPLE_ALPHA = 0.45;
 
 /**
  * Voiceover queue with live captions. Captions are app-wide (the renderer centres them on the window), so
@@ -35,6 +38,10 @@ export default class VoiceoverScene extends DemoScene {
   private stageLabel: Container;
   private stageLabelBg: Graphics;
   private stageLabelText: Text;
+  private sample: Container;
+  private sampleBg: Graphics;
+  private sampleText: Text;
+  private state = 'IDLE';
   private entryCaptions: ReturnType<typeof this.captionOptions>;
   private entryLocale: string;
 
@@ -77,6 +84,7 @@ export default class VoiceoverScene extends DemoScene {
           value: true,
           onChange: (on) => {
             this.app.captions.enabled = on;
+            this.drawSample();
             this.panel?.code.setLiveLine(`this.app.captions.enabled = ${on};`);
           },
         },
@@ -123,6 +131,14 @@ export default class VoiceoverScene extends DemoScene {
       y: 9,
       style: { fontFamily: FONT_CODE, fontSize: 12, fill: Front.ink },
     });
+    this.sample = this.stage.add.container({ label: 'Caption sample' });
+    this.sample.alpha = SAMPLE_ALPHA;
+    this.sampleBg = this.sample.add.graphics();
+    this.sampleText = this.sample.add.text({
+      text: SAMPLE_LINE,
+      anchor: [0.5, 0],
+      style: { fontFamily: FONT_BODY, fontWeight: '700', fontSize: 24, align: 'center', wordWrap: true },
+    });
     this.setState('IDLE');
 
     const vo = this.app.voiceover;
@@ -162,10 +178,30 @@ export default class VoiceoverScene extends DemoScene {
     this.app.captions.backgroundColor = theme.backgroundColor;
     this.app.captions.backgroundAlpha = theme.backgroundAlpha;
     this.app.captions.textColor = theme.textColor;
+    this.drawSample();
+  }
+
+  /** The resting caption bar, in the captions' own colours and place; hidden while a line can play. */
+  private drawSample() {
+    if (this.destroyed || !this.sample) return;
+    const { enabled, maxWidth, padding, distance } = this.app.captions;
+    const { backgroundColor = DARK.backgroundColor, textColor = DARK.textColor } = this.app.captions.options;
+    this.sample.visible = enabled && this.state === 'IDLE';
+    this.sampleText.style.fill = textColor;
+    this.sampleText.style.wordWrapWidth = maxWidth;
+    this.sampleText.position.set(0, padding.top);
+    const w = this.sampleText.width + padding.left + padding.right;
+    const h = this.sampleText.height + padding.top + padding.bottom;
+    this.sampleBg.clear().rect(-w / 2, 0, w, h).fill(backgroundColor);
+    // Same spot as the live captions: centred on the window, `distance` above its bottom edge.
+    const local = this.stage.toLocal({ x: this.app.size.width / 2, y: this.app.size.height - distance - h });
+    this.sample.position.set(Math.round(local.x), Math.round(local.y));
   }
 
   private setState(state: string) {
     if (this.destroyed || !this.stageLabelText) return;
+    this.state = state;
+    this.drawSample();
     this.stageLabelText.text = `VOICEOVER: ${state}`;
     this.stageLabelBg
       .clear()
@@ -192,6 +228,7 @@ export default class VoiceoverScene extends DemoScene {
     const right = this.stage.getGlobalPosition().x + width / 2 - centreX;
     this.app.captions.maxWidth = Math.max(160, Math.min(560, 2 * Math.min(left, right) - 80));
     this.app.captions.distance = Math.round(this.app.size.height - stageBottom + CAPTION_GAP);
+    this.drawSample();
   }
 
   public destroy() {

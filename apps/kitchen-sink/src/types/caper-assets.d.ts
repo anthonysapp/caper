@@ -452,12 +452,6 @@ export type AssetFonts =
   | 'JetBrainsMono-Medium.ttf'
   | 'JetBrainsMono-Regular'
   | 'JetBrainsMono-Regular.ttf'
-  | 'SpaceGrotesk-Bold'
-  | 'SpaceGrotesk-Bold.ttf'
-  | 'SpaceGrotesk-Medium'
-  | 'SpaceGrotesk-Medium.ttf'
-  | 'SpaceGrotesk-Regular'
-  | 'SpaceGrotesk-Regular.ttf'
   | 'Syncopate-Bold'
   | 'Syncopate-Bold.ttf'
   | 'splash/fonts/Caprasimo-Regular'
@@ -472,12 +466,6 @@ export type AssetFonts =
   | 'splash/fonts/JetBrainsMono-Medium.ttf'
   | 'splash/fonts/JetBrainsMono-Regular'
   | 'splash/fonts/JetBrainsMono-Regular.ttf'
-  | 'splash/fonts/SpaceGrotesk-Bold'
-  | 'splash/fonts/SpaceGrotesk-Bold.ttf'
-  | 'splash/fonts/SpaceGrotesk-Medium'
-  | 'splash/fonts/SpaceGrotesk-Medium.ttf'
-  | 'splash/fonts/SpaceGrotesk-Regular'
-  | 'splash/fonts/SpaceGrotesk-Regular.ttf'
   | 'splash/fonts/Syncopate-Bold'
   | 'splash/fonts/Syncopate-Bold.ttf';
 
@@ -617,7 +605,6 @@ export type AssetFontFamilies =
   | 'Caprasimo'
   | 'FamiljenGrotesk'
   | 'JetBrainsMono'
-  | 'SpaceGrotesk'
   | 'Syncopate';
 
 /**

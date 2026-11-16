@@ -1,8 +1,6 @@
-import { CaperColors } from '@/theme';
+import { Front } from '@/theme';
 
-export const COLOR_GREEN = CaperColors.olive;
-export const COLOR_SLATE = CaperColors.oliveLo;
-export const COLOR_BG = CaperColors.ink;
+export const COLOR_BG = Front.brine;
 
 export const FONT_BODY = 'FamiljenGrotesk';
 export const FONT_DISPLAY = 'Caprasimo';
