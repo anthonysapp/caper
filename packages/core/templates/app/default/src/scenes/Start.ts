@@ -1,4 +1,5 @@
 import Base from '@/scenes/Base';
+import { COLOR_LABEL, COLOR_SAGE } from '@/utils/Constants';
 import { FlexContainer } from '@caperjs/core';
 
 export const id = 'start';
@@ -6,13 +7,15 @@ export const debug = {
   label: 'Start',
 };
 
+const DOCS_URL = 'https://github.com/anthonysapp/caper#readme';
+
 export default class Start extends Base {
   private container: FlexContainer;
 
   initialize() {
     this.app.focus.addFocusLayer(this.id);
 
-    // a layout container
+    // a layout container, centred on the screen
     this.container = this.add.flexContainer({
       label: 'Main Container',
       bindToAppSize: true,
@@ -20,57 +23,61 @@ export default class Start extends Base {
         flexDirection: 'column',
         alignItems: 'center',
         justifyContent: 'center',
-        gap: 20,
       },
     });
+
+    // the Caper label, from assets/required/label.png
+    this.container.add.sprite({ asset: 'label', label: 'Caper Label' });
 
     // some title text
     this.container.add.text({
-      text: 'Hello Caper',
-      style: { fontFamily: 'Space Grotesk', fontSize: 48, fill: 0xffffff },
+      text: 'Your game is running.',
+      style: { fontFamily: 'Caprasimo', fontSize: 29, fill: COLOR_LABEL },
+      layout: { marginTop: 24 },
     });
 
-    // from src/assets.json
-    // maintain the logo's aspect ratio while scaling it in the layout container
-    this.container.add.sprite({
-      asset: 'caper',
-      label: 'Caper Logo',
-      scale: 0.5,
-      anchor: 0.5,
-      layout: { applySizeDirectly: true, width: 150, height: 150, aspectRatio: 1, flexGrow: 0, flexShrink: 0 },
+    this.container.add.text({
+      text: 'Edit src/scenes/Start.ts',
+      style: { fontFamily: 'JetBrainsMono', fontSize: 13, fill: COLOR_SAGE },
+      layout: { marginTop: 12 },
     });
 
-    const btn = this.container.add.button({
-      label: 'Button',
-      anchor: 0.5,
+    // a row for the two buttons
+    const row = this.container.add.flexContainer({
+      label: 'Buttons',
+      layout: { flexDirection: 'row', gap: 12, marginTop: 22 },
+    });
+
+    // the textures come from assets/required/ui/btn
+    const demos = row.add.button({
+      label: 'Explore demos',
       cursor: 'pointer',
-      y: 50,
-      textures: {
-        default: 'btn/blue',
-        hover: 'btn/yellow',
-        disabled: 'btn/grey',
-        active: 'btn/red',
-      },
+      textures: { default: 'btn/primary', hover: 'btn/primary-hover' },
       textLabel: {
-        text: 'Play',
-        style: { fontFamily: 'Space Grotesk', fontSize: 32, fill: 0xffffff },
+        text: 'Explore demos',
+        style: { fontFamily: 'FamiljenGrotesk', fontWeight: 'bold', fontSize: 16, fill: COLOR_LABEL },
       },
-      layout: {
-        transformOrigin: 'top left',
-        width: 256,
-        height: 70,
-        applySizeDirectly: true,
-        isLeaf: true,
-      },
-      sounds: {
-        click: 'click',
-        hover: 'hover',
-      },
+      layout: { transformOrigin: 'top left', width: 149, height: 48, applySizeDirectly: true, isLeaf: true },
+      sounds: { click: 'click', hover: 'hover' },
     });
 
-    btn.onClick.connectOnce(() => this.app.scenes.loadScene('game'));
+    const docs = row.add.button({
+      label: 'Read the docs',
+      cursor: 'pointer',
+      textures: { default: 'btn/outline', hover: 'btn/outline-hover' },
+      textLabel: {
+        text: 'Read the docs',
+        style: { fontFamily: 'FamiljenGrotesk', fontWeight: 'bold', fontSize: 16, fill: COLOR_LABEL },
+      },
+      layout: { transformOrigin: 'top left', width: 144, height: 48, applySizeDirectly: true, isLeaf: true },
+      sounds: { click: 'click', hover: 'hover' },
+    });
 
-    this.app.focus.add(btn);
+    // "Explore demos" opens the game scene, "Read the docs" opens the readme in a new tab
+    demos.onClick.connectOnce(() => this.app.scenes.loadScene('game'));
+    docs.onClick.connect(() => window.open(DOCS_URL, '_blank'));
+
+    this.app.focus.add([demos, docs]);
   }
 
   destroy() {
