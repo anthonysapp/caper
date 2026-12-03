@@ -776,6 +776,17 @@ export async function runChecks(
   return checks;
 }
 
+export function summaryLine(checks) {
+  const n = checks.length;
+  const ok = checks.filter((c) => c.status === 'ok').length;
+  const rest = n - ok;
+
+  if (rest === 0) {
+    return `✓ ${n} checks. Nothing has gone off.`;
+  }
+  return `${ok} passed, ${rest} to look at.`;
+}
+
 export async function doctor(args) {
   const offline = args.includes('--offline');
   const json = args.includes('--json');
@@ -788,6 +799,8 @@ export async function doctor(args) {
       const symbol = check.status === 'ok' ? green('✓') : check.status === 'warn' ? yellow('⚠') : red('✗');
       console.log(`${symbol} ${check.label}${check.hint ? ` ${dim(check.hint)}` : ''}`);
     }
+    console.log('');
+    console.log(summaryLine(checks));
   }
 
   if (checks.some((c) => c.status === 'fail')) process.exit(1);

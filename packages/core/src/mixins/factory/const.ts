@@ -9,6 +9,7 @@ import type { ButtonConfig } from '../../ui/Button';
 import { Button, ButtonConfigKeys } from '../../ui/Button';
 import type { FlexContainerConfig } from '../../ui/FlexContainer';
 import { FlexContainer, FlexContainerConfigKeys } from '../../ui/FlexContainer';
+import { ScrollBox } from '../../ui/ScrollBox';
 import type { ToastConfig } from '../../ui/Toast';
 import type { ToasterConfig } from '../../ui/Toaster';
 import { Toaster } from '../../ui/Toaster';
@@ -26,6 +27,7 @@ import {
   ContainerProps,
   ExistingProps,
   FlexContainerProps,
+  ScrollBoxProps,
   GraphicsProps,
   HTMLTextProps,
   ParticleContainerProps,
@@ -240,6 +242,17 @@ export const defaultFactoryMethods = {
     applies: ['position', 'scale', 'pivot'],
     exclude: FlexContainerConfigKeys as readonly string[],
   }),
+
+  scrollBox: buildFactoryMethod({
+    build: (props?: ScrollBoxProps): ScrollBox => {
+      if (props?.width === undefined || props?.height === undefined) {
+        throw new Error('ScrollBox requires width and height');
+      }
+      return new ScrollBox(props);
+    },
+    applies: ['position', 'scale', 'pivot'],
+    exclude: ['width', 'height', 'direction', 'clip', 'drag', 'wheel', 'followFocus', 'dragThreshold'],
+  }) as (props: ScrollBoxProps) => ScrollBox,
 
   uiCanvas: buildFactoryMethod({
     build: (props?: Partial<UICanvasFactoryProps>): UICanvas =>

@@ -1,6 +1,9 @@
-import BaseScene from '@/scenes/BaseScene';
-import { FONT_BODY } from '@/utils/Constants';
-import { TextStyle, UICanvas, defineScene } from '@caperjs/core';
+import { defineDemo } from '@/shell/demo';
+import DemoScene from '@/shell/DemoScene';
+import { Front } from '@/theme';
+import { FONT_CODE } from '@/utils/Constants';
+import { type Container, defineScene, type Size, type UICanvas, type UICanvasEdge } from '@caperjs/core';
+import type { Graphics, Text } from 'pixi.js';
 
 export const scene = defineScene({
   id: 'ui-canvas',
@@ -11,175 +14,190 @@ export const scene = defineScene({
   },
 });
 
-const whiteTextStyle = (size: number): Partial<TextStyle> => ({
-  fontFamily: FONT_BODY,
-  fontWeight: 'bold',
-  fill: 0xffffff,
-  fontSize: size ?? 24,
-  align: 'right',
-});
+const REGIONS: UICanvasEdge[] = [
+  'top left',
+  'top',
+  'top right',
+  'left',
+  'center',
+  'right',
+  'bottom left',
+  'bottom',
+  'bottom right',
+];
 
-export default class UICanvasScene extends BaseScene {
-  protected readonly title = 'UI Canvas';
-  protected readonly subtitle =
-    "Demonstrates the UI Canvas's alignment options.\nInitially, size is bound to the size of the" +
-    ' application.\nModify the size / padding to see the UI Canvas resize.';
-  protected config = {
-    debug: true,
-    size: {
-      width: 200,
-      height: 200,
-    },
-    padding: {
-      top: 0,
-      right: 0,
-      bottom: 0,
-      left: 0,
-    },
-  };
-  protected ui: UICanvas;
-  protected _sizeChanged: boolean = false;
-  protected _isResizing: boolean = false;
+/** Below this stage width (phone) two-word chips break onto two lines so the bottom row fits. */
+const NARROW = 600;
+
+/**
+ * A UICanvas pinned to the stage rect (not the whole screen, which belongs to the shell), with a chip in
+ * each of its nine regions. Size and padding shrink the canvas inside the stage so the regions visibly follow.
+ */
+export default class UICanvasScene extends DemoScene {
+  private ui: UICanvas;
+  private bounds: Graphics;
+  private padding = 24;
+  private percent = 100;
+  private chip: Container;
+  private chipAlign: UICanvasEdge = 'center';
+  /** Each chip with the region it sits in (the centre chip hops). */
+  private chips: { chip: Container; region: UICanvasEdge }[] = [];
+  private narrow = false;
+
+  protected demo() {
+    return defineDemo({
+      controls: [
+        {
+          type: 'slider',
+          label: 'Size',
+          min: 40,
+          max: 100,
+          step: 5,
+          value: this.percent,
+          format: (v) => `${v} %`,
+          onChange: (v) => {
+            this.percent = v;
+            this.fit();
+            this.panel?.code.setLiveLine(`ui.size = [${this.ui.width | 0}, ${this.ui.height | 0}];`);
+          },
+        },
+        {
+          type: 'slider',
+          label: 'Padding',
+          min: 0,
+          max: 80,
+          step: 4,
+          value: this.padding,
+          format: (v) => `${v} px`,
+          onChange: (v) => {
+            this.padding = v;
+            this.ui.padding = v;
+            this.drawBounds();
+            this.panel?.code.setLiveLine(`ui.padding = ${v};`);
+          },
+        },
+        {
+          type: 'buttons',
+          items: [
+            {
+              label: 'Move a chip',
+              onPress: () => this.moveChip(),
+            },
+          ],
+        },
+      ],
+      code: [
+        'const ui = this.stage.add.uiCanvas({',
+        '  size: this.stageSize,',
+        '  padding: 24,',
+        '  useSafeArea: false,',
+        '});',
+        'ui.addElement(chip, {',
+        "  align: 'top left',",
+        '});',
+      ].join('\n'),
+      liveLine: 'ui.padding = 24;',
+      uses: ['this.add.uiCanvas', 'ui.addElement', 'ui.removeElement'],
+      source: 'apps/kitchen-sink/src/scenes/ui/UICanvasScene.ts',
+    });
+  }
 
   async initialize() {
     await super.initialize();
-    this.ui = this.add.uiCanvas({
-      useAppSize: true,
-      debug: this.config.debug,
-      label: 'UICanvas Demo',
+
+    this.bounds = this.stage.add.graphics();
+    const ui = this.stage.add.uiCanvas({
+      size: this.stageSize,
+      padding: 24,
+      useSafeArea: false,
     });
-  }
-
-  configureGUI() {
-    this.gui
-      .add(this.config, 'debug')
-      .onChange((value: boolean) => {
-        this.ui.debug = value;
-      })
-      .name('Debug');
-
-    this.config.size.width = this.app.size.width;
-    this.config.size.height = this.app.size.height;
-
-    const size = this.gui.addFolder('Size');
-    size.add(this.config.size, 'width', 0, 3000, 1).onChange(() => {
-      if (!this._isResizing) {
-        this._sizeChanged = true;
+    this.ui = ui;
+    this.narrow = this.stageSize.width < NARROW;
+    for (const region of REGIONS) {
+      const chip = this.makeChip(region === 'top' ? 'top center' : region === 'bottom' ? 'bottom center' : region);
+      ui.addElement(chip, {
+        align: region,
+      });
+      this.chips.push({ chip, region });
+      if (region === 'center') {
+        this.chip = chip;
       }
-      this.setSize();
-    });
-    size.add(this.config.size, 'height', 0, 3000, 1).onChange(() => {
-      if (!this._isResizing) {
-        this._sizeChanged = true;
-      }
-      this.setSize();
-    });
-    size.open();
-
-    const padding = this.gui.addFolder('Padding');
-    padding.add(this.config.padding, 'top', 0, 200, 1).onChange(() => {
-      this.setPadding();
-    });
-    padding.add(this.config.padding, 'right', 0, 200, 1).onChange(() => {
-      this.setPadding();
-    });
-    padding.add(this.config.padding, 'bottom', 0, 200, 1).onChange(() => {
-      this.setPadding();
-    });
-    padding.add(this.config.padding, 'left', 0, 200, 1).onChange(() => {
-      this.setPadding();
-    });
-    // padding.open();
-  }
-
-  async start() {
-    this.ui.addElement(this.make.text({ text: 'top left', style: whiteTextStyle(24) }), { align: 'top left' });
-    this.ui.addElement(this.make.text({ text: 'top center', resolution: 2, style: whiteTextStyle(24) }), {
-      align: 'top',
-    });
-    this.ui.addElement(this.make.text({ text: 'top right', resolution: 2, style: whiteTextStyle(24) }), {
-      align: 'top right',
-    });
-    this.ui.addElement(
-      this.make.text({
-        text: 'right center',
-        style: whiteTextStyle(24),
-      }),
-      { align: 'right' },
-    );
-    this.ui.addElement(
-      this.make.text({
-        text: 'bottom left',
-        style: whiteTextStyle(24),
-      }),
-      { align: 'bottom left' },
-    );
-    this.ui.addElement(
-      this.make.text({
-        text: 'left center',
-        resolution: 2,
-        style: whiteTextStyle(24),
-      }),
-      { align: 'left' },
-    );
-
-    this.ui.addElement(
-      this.make.text({
-        text: 'bottom right',
-        style: whiteTextStyle(24),
-      }),
-      { align: 'bottom right' },
-    );
-
-    // probably want to add width / height to flexContainer
-    // when doing any flex lignment
-    // as it adjusts the pivot of inner containers
-    let flex = this.make.flexContainer({
-      gap: 20,
-      alignItems: 'flex-end',
-      justifyContent: 'center',
-    });
-    flex.add.text({ text: 'bottom 1', style: whiteTextStyle(24) });
-    flex.add.text({ text: 'bottom 2', style: whiteTextStyle(48) });
-    flex.add.text({ text: 'bottom 3', style: whiteTextStyle(24) });
-    this.ui.addElement(flex, { align: 'bottom' });
-
-    flex = this.make.flexContainer({
-      gap: 30,
-      alignItems: 'center',
-      flexDirection: 'column',
-    });
-    flex.add.text({ text: 'center 1', style: whiteTextStyle(24) });
-    flex.add.text({ text: 'center 2', style: whiteTextStyle(24) });
-    flex.add.text({ text: 'center 3', style: whiteTextStyle(24) });
-
-    this.ui.addElement(flex, { align: 'center' });
-  }
-
-  setSize() {
-    this.ui.size = [this.config.size.width, this.config.size.height];
-    this.ui.position.set(-this.config.size.width * 0.5, -this.config.size.height * 0.5);
-  }
-
-  resize() {
-    super.resize();
-
-    if (!this._sizeChanged) {
-      this._isResizing = true;
-      this.gui.__folders.Size.__controllers[0].setValue(this.app.renderer.screen.width);
-      this.gui.__folders.Size.__controllers[0].updateDisplay();
-      this.gui.__folders.Size.__controllers[1].setValue(this.app.renderer.screen.height);
-      this.gui.__folders.Size.__controllers[1].updateDisplay();
-      this._isResizing = false;
     }
+    this.resizeStage(this.stageSize);
   }
 
-  setPadding() {
-    this.ui.padding = [
-      this.config.padding.top,
-      this.config.padding.right,
-      this.config.padding.bottom,
-      this.config.padding.left,
-    ];
+  /** A Label chip with the region's name in mono caps. */
+  private makeChip(name: string) {
+    const chip = this.make.container({ label: name.toUpperCase() });
+    chip.add.graphics();
+    chip.add.text({
+      text: name.toUpperCase(),
+      x: 12,
+      y: 9,
+      style: { fontFamily: FONT_CODE, fontSize: 12, letterSpacing: 1.2, fill: Front.ink },
+    });
+    this.drawChip(chip, this.narrow);
+    // UICanvas does not mark a plain Container as a leaf, so it would measure 0 x 0 (KNOWN_BUGS.md).
+    chip.layout = { isLeaf: true };
+    return chip;
+  }
+
+  /** One line on a wide stage; on a narrow one, "BOTTOM LEFT" becomes "BOTTOM" over "LEFT". */
+  private drawChip(chip: Container, narrow: boolean) {
+    const [bg, text] = chip.children as [Graphics, Text];
+    text.text = narrow ? chip.label.replace(' ', '\n') : chip.label;
+    bg.clear()
+      .roundRect(0, 0, Math.ceil(text.width) + 24, Math.ceil(text.height) + 18, 4)
+      .fill(Front.label);
+  }
+
+  /** Hop the centre chip to the next region: remove it, then add it again with another `align`. */
+  private moveChip() {
+    const next = REGIONS[(REGIONS.indexOf(this.chipAlign) + 1) % REGIONS.length];
+    this.ui.removeElement(this.chip);
+    this.ui.addElement(this.chip, { align: next });
+    this.chips.find(({ chip }) => chip === this.chip)!.region = next;
+    this.chipAlign = next;
+    this.panel?.code.setLiveLine(`ui.addElement(chip, { align: '${next}' });`);
+  }
+
+  private fit() {
+    const { width, height } = this.stageSize;
+    const w = Math.round((width * this.percent) / 100);
+    const h = Math.round((height * this.percent) / 100);
+    this.ui.size = [w, h];
+    this.ui.position.set(-w / 2, -h / 2);
+    this.drawBounds();
+  }
+
+  /** The canvas rect and its padding band, drawn here in brand instead of the core debug overlay. */
+  private drawBounds() {
+    const w = Math.round((this.stageSize.width * this.percent) / 100);
+    const h = Math.round((this.stageSize.height * this.percent) / 100);
+    const p = this.padding;
+    const g = this.bounds.clear();
+    g.rect(-w / 2, -h / 2, w, h).fill(Front.deepBrine);
+    g.rect(-w / 2 + p, -h / 2 + p, w - p * 2, h - p * 2).fill(Front.brine);
+    g.rect(-w / 2, -h / 2, w, h).stroke({ width: 2, color: Front.sage, alpha: 0.6, alignment: 1 });
+  }
+
+  protected resizeStage({ width }: Size) {
+    if (!this.ui) return;
+    const narrow = width < NARROW;
+    if (narrow !== this.narrow) {
+      this.narrow = narrow;
+      // The canvas keeps a chip's first measured size, so each chip is replaced with a new one.
+      for (const entry of this.chips) {
+        const old = entry.chip;
+        this.ui.removeElement(old);
+        entry.chip = this.makeChip(old.label);
+        this.ui.addElement(entry.chip, { align: entry.region });
+        if (old === this.chip) {
+          this.chip = entry.chip;
+        }
+        old.destroy({ children: true });
+      }
+    }
+    this.fit();
   }
 }

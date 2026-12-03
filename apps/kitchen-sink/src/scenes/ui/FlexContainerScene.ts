@@ -1,9 +1,9 @@
-import { FONT_BODY } from '@/utils/Constants';
-import { AlignItems, clamp, FlexContainer, FlexDirection, FlexWrap, JustifyContent, defineScene } from '@caperjs/core';
-import { TextStyleOptions } from 'pixi.js';
-
-import BaseScene from '@/scenes/BaseScene';
-import { GUIController } from 'dat.gui';
+import { defineDemo } from '@/shell/demo';
+import DemoScene from '@/shell/DemoScene';
+import { Front } from '@/theme';
+import { FONT_DISPLAY } from '@/utils/Constants';
+import { defineScene, type FlexContainer, type JustifyContent, type Size } from '@caperjs/core';
+import type { Graphics } from 'pixi.js';
 
 export const scene = defineScene({
   id: 'flex-container',
@@ -14,155 +14,158 @@ export const scene = defineScene({
   },
 });
 
-const whiteTextStyle = (size: number): Partial<TextStyleOptions> => ({
-  fontFamily: FONT_BODY,
-  fontWeight: 'bold',
-  fill: 0xffffff,
-  fontSize: size ?? 24,
-});
+const MARGIN = 48;
+const TILE = 96;
+/** Tile heights cycle so `alignItems` has something to show. */
+const HEIGHTS = [96, 72, 120];
 
-export default class FlexContainerScene extends BaseScene {
-  protected readonly title = 'Flex Container';
-  protected readonly subtitle = 'Demonstrates the FlexContainer layout.';
-  protected config = {
-    debug: true,
-    width: 800,
-    height: 200,
-    numItems: 4,
-    varySizes: false,
-    gap: 10,
-    flexWrap: 'nowrap',
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'flex-start',
-    nested: false,
-  };
-  protected flexContainer: FlexContainer;
-  protected widthUI: GUIController;
-  protected heightUI: GUIController;
+export default class FlexContainerScene extends DemoScene {
+  private flex: FlexContainer;
+  private outline: Graphics;
+  private items = 5;
+  private gap = 16;
+  private box: Size = { width: 800, height: 320 };
 
-  configureGUI() {
-    this.gui
-      .add(this.config, 'debug')
-      .onChange((value: boolean) => {
-        this.flexContainer.debug = value;
-      })
-      .name('Debug');
-
-    this.widthUI = this.gui.add(this.config, 'width', 0, 2000, 1).onChange(() => {
-      this.addItems();
+  protected demo() {
+    const set = (line: string, run: () => void) => () => {
+      run();
+      this.flex.updateLayout();
+      this.panel?.code.setLiveLine(line);
+    };
+    const justify = (label: string, value: JustifyContent) => ({
+      label,
+      line: `flex.justifyContent = '${value}';`,
+      onPress: set(`flex.justifyContent = '${value}';`, () => (this.flex.justifyContent = value)),
     });
-
-    this.heightUI = this.gui.add(this.config, 'height', 0, 2000, 1).onChange(() => {
-      this.addItems();
+    return defineDemo({
+      controls: [
+        {
+          type: 'buttons',
+          sticky: true,
+          items: [
+            {
+              label: 'Row',
+              line: "flex.flexDirection = 'row';",
+              onPress: set("flex.flexDirection = 'row';", () => (this.flex.flexDirection = 'row')),
+            },
+            {
+              label: 'Column',
+              line: "flex.flexDirection = 'column';",
+              onPress: set("flex.flexDirection = 'column';", () => (this.flex.flexDirection = 'column')),
+            },
+          ],
+        },
+        {
+          type: 'buttons',
+          sticky: true,
+          items: [
+            justify('Start', 'flex-start'),
+            justify('Center', 'center'),
+            justify('End', 'flex-end'),
+            justify('Between', 'space-between'),
+          ],
+        },
+        {
+          type: 'slider',
+          label: 'Gap',
+          min: 0,
+          max: 60,
+          step: 2,
+          value: this.gap,
+          format: (v) => `${v} px`,
+          onChange: (v) => {
+            this.gap = v;
+            set(`flex.gap = ${v};`, () => (this.flex.gap = v))();
+          },
+        },
+        {
+          type: 'slider',
+          label: 'Items',
+          min: 1,
+          max: 12,
+          step: 1,
+          value: this.items,
+          onChange: (v) => {
+            this.items = v;
+            this.addItems();
+          },
+        },
+        {
+          type: 'toggle',
+          label: 'Wrap',
+          value: false,
+          onChange: (on) => {
+            const wrap = on ? 'wrap' : 'nowrap';
+            set(`flex.flexWrap = '${wrap}';`, () => (this.flex.flexWrap = wrap))();
+          },
+        },
+      ],
+      code: [
+        'const flex = stage.add.flexContainer({',
+        "  flexDirection: 'row',",
+        "  justifyContent: 'flex-start',",
+        "  alignItems: 'center',",
+        '  gap: 16,',
+        '  layout: { width: 800, height: 320 },',
+        '});',
+        'flex.add.existing(tile); // per tile',
+      ].join('\n'),
+      liveLine: "flex.flexDirection = 'row';",
+      uses: ['this.add.flexContainer', 'flex.updateLayout'],
+      source: 'apps/kitchen-sink/src/scenes/ui/FlexContainerScene.ts',
     });
-
-    this.gui
-      .add(this.config, 'numItems', 1, 20, 1)
-      .onChange(() => {
-        this.addItems();
-      })
-      .name('Number of items');
-
-    this.gui
-      .add(this.config, 'varySizes')
-      .onChange(() => {
-        this.addItems();
-      })
-      .name('Vary sizes');
-
-    this.gui.add(this.config, 'gap', 0, 100, 1).onChange(() => {
-      this.flexContainer.gap = this.config.gap;
-    });
-
-    this.gui.add(this.config, 'flexWrap', ['nowrap', 'wrap']).onChange(() => {
-      this.flexContainer.flexWrap = this.config.flexWrap as 'nowrap' | 'wrap';
-    });
-
-    this.gui.add(this.config, 'flexDirection', ['row', 'column']).onChange(() => {
-      this.flexContainer.flexDirection = this.config.flexDirection as 'row' | 'column';
-    });
-
-    this.gui.add(this.config, 'alignItems', ['flex-start', 'center', 'flex-end']).onChange(() => {
-      this.flexContainer.alignItems = this.config.alignItems as 'center' | 'flex-start' | 'flex-end';
-    });
-
-    this.gui
-      .add(this.config, 'justifyContent', [
-        'flex-start',
-        'center',
-        'flex-end',
-        'space-between',
-        'space-around',
-        'space-evenly',
-      ])
-      .onChange(() => {
-        this.flexContainer.justifyContent = this.config.justifyContent as JustifyContent;
-      });
-
-    this.gui
-      .add(this.config, 'nested')
-      .onChange(() => {
-        this.addItems();
-      })
-      .name('Nested');
   }
 
   async initialize() {
     await super.initialize();
 
-    this.flexContainer = this.add.flexContainer({
-      debug: this.config.debug,
-      label: 'FlexContainer Demo',
-      position: [-this.config.width * 0.5, -this.config.height * 0.5],
-      gap: this.config.gap,
-      flexDirection: this.config.flexDirection as FlexDirection,
-      flexWrap: this.config.flexWrap as FlexWrap,
-      justifyContent: this.config.justifyContent as JustifyContent,
-      alignItems: this.config.alignItems as AlignItems,
-      layout: {
-        width: this.config.width,
-        height: this.config.height,
-      },
+    const stage = this.stage;
+    this.outline = stage.add.graphics();
+    const flex = stage.add.flexContainer({
+      flexDirection: 'row',
+      justifyContent: 'flex-start',
+      alignItems: 'center',
+      gap: 16,
+      layout: { width: 800, height: 320 },
     });
-
+    this.flex = flex;
     this.addItems();
+    this.resizeStage(this.stageSize);
   }
 
-  resize() {
-    super.resize();
-  }
-
-  addItems() {
-    const { numItems, varySizes } = this.config;
-    const width = this.config.width;
-    const height = this.config.height;
-
-    this.flexContainer.removeChildren();
-    this.flexContainer.size = [width, height];
-    this.flexContainer.position.set(-width * 0.5, -height * 0.5);
-
-    Array.from({ length: numItems }).forEach((_, i) => {
-      if (this.config.nested && numItems > 1 && i === 1) {
-        const nested: FlexContainer = this.flexContainer.add.flexContainer({
-          flexDirection: this.config.flexDirection === 'row' ? 'column' : 'row',
-          gap: 10,
-          alignItems: 'flex-start',
-          justifyContent: 'flex-start',
-        });
-        Array.from({ length: numItems }).forEach((_, n) => {
-          nested.add.text({ text: `Nested ${n + 1}`, resolution: 2, style: whiteTextStyle(24) });
-        });
-      }
-      this.flexContainer.add.text({
-        text: `Item ${i + 1}`,
-        resolution: 2,
-        style: whiteTextStyle(varySizes ? clamp(Math.random() * 48 + 24, 24, 72) : 48),
+  private addItems() {
+    this.flex.removeChildren().forEach((child) => child.destroy({ children: true }));
+    for (let i = 0; i < this.items; i++) {
+      const height = HEIGHTS[i % HEIGHTS.length];
+      // Build the tile first, then hand it to the flex: it is measured as a leaf when it joins.
+      const tile = this.make.container();
+      tile.add
+        .graphics()
+        .roundRect(0, 0, TILE, height, 10)
+        .fill(i === 0 ? Front.caper : Front.label);
+      const label = tile.add.text({
+        text: String(i + 1).padStart(2, '0'),
+        style: { fontFamily: FONT_DISPLAY, fontSize: 32, fill: Front.ink },
       });
-    });
+      label.anchor.set(0.5);
+      label.position.set(TILE / 2, height / 2);
+      this.flex.add.existing(tile);
+    }
+    this.flex.updateLayout();
+  }
 
-    // Force immediate layout pass after all items are in place
-    this.flexContainer.updateLayout();
-    this.resize();
+  protected resizeStage({ width, height }: Size) {
+    if (!this.flex) return;
+    const margin = Math.min(MARGIN, width * 0.06);
+    this.box = { width: Math.round(width - margin * 2), height: Math.round(Math.min(height - margin * 2, 420)) };
+    const { width: w, height: h } = this.box;
+    this.flex.size = [w, h];
+    this.flex.position.set(-w / 2, -h / 2);
+    this.flex.updateLayout();
+    // The container's own box, so justify and align have an edge to read against.
+    this.outline
+      .clear()
+      .roundRect(-w / 2 - 12, -h / 2 - 12, w + 24, h + 24, 10)
+      .stroke({ width: 2, color: Front.sage, alpha: 0.6 });
   }
 }

@@ -9,6 +9,14 @@ pnpm install            # from the repo root
 pnpm kitchen-sink:dev   # vite dev server, http://localhost:3000
 ```
 
+## The shell
+
+- Home (`src/scenes/Start.ts`): a shop front with the Caper label, three featured demos and "The shelf", a filterable grid in a `ScrollBox`. Routing is by URL hash (`#start`, `#<demo-id>`).
+- Demo frame (`src/shell/`, `src/ui/front/`): a top bar, the demo canvas, and a Controls / Code / Uses panel (`DemoPanel`).
+- Add a demo: write a scene in `src/scenes/<group>/` that extends `DemoScene` (`src/shell/DemoScene.ts`), add a row to `src/shell/catalog.ts`, describe its panel in `demo()`, then run `pnpm --filter caper-kitchen-sink thumbs` to shoot its thumbnail.
+- Plain words in buttons and instructions; shop words only in titles.
+- Smoke test: `node scripts/smoke.mjs` after a build.
+
 ## What's in here
 
 - `src/scenes/` — every framework feature gets its own demo scene (UI, audio, physics, accessibility, animation, store, etc.)

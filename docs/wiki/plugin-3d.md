@@ -226,8 +226,9 @@ Kitchen-sink reference: `apps/kitchen-sink/src/scenes/display/View3DScene.ts`, t
   it again when the pin ends (unpin, or the target is destroyed). A node
   moved later in the same frame may trail by one frame.
 - **An opaque or fogged full-screen view covers 2D added before it.** That is display order, not a bug:
-  kitchen-sink's `BaseScene` adds its header first, so a scene with `fog` or a `clearColor` re-adds it
-  after the view (`this.add.existing(this.titleContainer)`).
+  add 2D chrome (a HUD, a frame) after the view, or re-add it with `this.add.existing(node)`. Kitchen-sink
+  demos extend `DemoScene` (`apps/kitchen-sink/src/shell/DemoScene.ts`), which keeps demo content in
+  `this.stage` inside the shell frame.
 - **`.glb` only (v1).** AssetPack pass-through works for self-contained `.glb`. Multi-file `.gltf`
   (external `.bin`/textures) and `.hdr` are untested; production hashing can 404 external refs.
 - **Boot cost.** Pre-renderer import adds ~490 KB raw / **~155 KB gzip** on every start for opted-in

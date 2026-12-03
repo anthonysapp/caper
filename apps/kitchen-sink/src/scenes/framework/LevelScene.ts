@@ -1,5 +1,9 @@
-import { FONT_BODY } from '@/utils/Constants';
-import { Scene, defineScene } from '@caperjs/core';
+import { defineDemo } from '@/shell/demo';
+import DemoScene from '@/shell/DemoScene';
+import { Front } from '@/theme';
+import { FONT_BODY, FONT_DISPLAY } from '@/utils/Constants';
+import { type Container, defineScene, type Size } from '@caperjs/core';
+import type { Text } from 'pixi.js';
 
 export const scene = defineScene({
   id: 'level',
@@ -11,73 +15,106 @@ export const scene = defineScene({
 });
 
 /**
- * Demonstrates `Scene<Props>` — the generic carries a typed prop shape
- * that the caller of `app.scenes.loadScene('level', {...})` must satisfy
- * at compile time. Props are populated by
- * `SceneManagerPlugin._createCurrentScene` before `initialize()` runs, so
- * scene code reads them directly via `this.props`.
- *
- * **Runtime nuance**: the hash-based sidebar loader goes through the
- * loose `loadScene(id: string)` overload and doesn't pass props, so the
- * scene falls back to defaults in `initialize()` if `this.props` is
- * undefined. Typed call sites still enforce the full shape at compile
- * time — see the key handlers in `start()` below.
+ * The prop shape a caller of `app.scenes.loadScene('level', {...})` must satisfy at compile time.
+ * Props are set by `SceneManagerPlugin` before `initialize()` runs, so the scene reads `this.props`.
+ * The hash loader (a link, a reload) passes no props, so the scene falls back to defaults.
  */
 export type LevelProps = {
   levelId: number;
   difficulty: 'easy' | 'normal' | 'hard';
 };
 
-const DEFAULT_LEVEL_PROPS: LevelProps = { levelId: 1, difficulty: 'normal' };
+const DEFAULTS: LevelProps = { levelId: 1, difficulty: 'easy' };
+const LEVELS: LevelProps[] = [
+  { levelId: 1, difficulty: 'easy' },
+  { levelId: 2, difficulty: 'normal' },
+  { levelId: 3, difficulty: 'hard' },
+];
+const MARGIN = 48;
+/** `.stage-label`: 16px in from the stage corner, 9 / 12 padding, radius 4, JetBrains Mono 12. */
 
-export default class LevelScene extends Scene<LevelProps> {
-  public async initialize() {
-    const { levelId, difficulty } = this.props ?? DEFAULT_LEVEL_PROPS;
-    this.add.text({
-      text: `Level ${levelId}  (${difficulty})`,
-      resolution: 2,
-      style: {
-        fontFamily: FONT_BODY,
-        fontSize: 48,
-        fill: 'white',
-        fontWeight: 'bold',
-      },
-      anchor: 0.5,
-      x: 0,
-      y: 0,
-    });
+const propsLine = ({ levelId, difficulty }: LevelProps) => `{ levelId: ${levelId}, difficulty: '${difficulty}' }`;
 
-    this.add.text({
-      text:
-        `this.props came from app.scenes.load('level', {...}).\n` +
-        `Press 1 / 2 / 3 to reload with different typed props.`,
-      resolution: 2,
-      style: {
-        fontFamily: FONT_BODY,
-        fontSize: 18,
-        fill: 0xaaaaaa,
-        align: 'center',
-      },
-      anchor: 0.5,
-      x: 0,
-      y: 80,
+export default class LevelScene extends DemoScene<LevelProps> {
+  private block: Container;
+  private headline: Text;
+  private sub: Text;
+
+  private get level(): LevelProps {
+    return this.props ?? DEFAULTS;
+  }
+
+  protected demo() {
+    return defineDemo({
+      controls: [
+        {
+          type: 'buttons',
+          sticky: true,
+          items: LEVELS.map((props) => ({
+            label: `Level ${props.levelId}`,
+            line: propsLine(props),
+            onPress: () => this.load(props),
+          })),
+        },
+      ],
+      code: [
+        'type LevelProps = {',
+        '  levelId: number;',
+        '  difficulty:',
+        "    'easy' | 'normal' | 'hard';",
+        '};',
+        'return this.props ?? DEFAULTS;',
+        '',
+        "app.scenes.loadScene('level', {",
+        '  levelId: 2,',
+        "  difficulty: 'normal',",
+        '});',
+      ].join('\n'),
+      liveLine: propsLine(this.level),
+      uses: ['Scene<Props>', 'this.props', 'app.scenes.loadScene'],
+      source: 'apps/kitchen-sink/src/scenes/framework/LevelScene.ts',
     });
   }
 
-  public async start() {
-    // Demonstrate typed loadScene from a real call site. TypeScript
-    // enforces the prop shape here — swap `levelId: 3` for `levelId: '3'`
-    // and the compiler errors at build time.
+  public async initialize() {
+    await super.initialize();
+    const { levelId, difficulty } = this.level;
+
+    this.block = this.stage.add.container();
+    this.headline = this.block.add.text({
+      text: `Level ${levelId}.`,
+      style: { fontFamily: FONT_DISPLAY, fontSize: 96, lineHeight: 100, fill: Front.label },
+    });
+    this.sub = this.block.add.text({
+      text:
+        `${difficulty[0].toUpperCase()}${difficulty.slice(1)} difficulty. Both came in as this.props, ` +
+        'typed by the scene. Pick a level, or press 1, 2 or 3.',
+      style: { fontFamily: FONT_BODY, fontSize: 20, lineHeight: 28, fill: Front.sage, wordWrap: true },
+    });
+
+    this.addStageLabel(`PROPS: ${this.props ? 'PASSED' : 'DEFAULTS'}`);
+
     this.addSignalConnection(
-      this.app.keyboard.onKeyUp('1').connect(() => {
-        void this.app.scenes.loadScene('level', { levelId: 1, difficulty: 'easy' });
-      }),
-      this.app.keyboard.onKeyUp('2').connect(() => {
-        void this.app.scenes.loadScene('level', { levelId: 2, difficulty: 'normal' });
-      }),
-      this.app.keyboard.onKeyUp('3').connect(() => {
-        void this.app.scenes.loadScene('level', { levelId: 3, difficulty: 'hard' });
-      }),
+      this.app.keyboard.onKeyUp('1').connect(() => this.load(LEVELS[0])),
+      this.app.keyboard.onKeyUp('2').connect(() => this.load(LEVELS[1])),
+      this.app.keyboard.onKeyUp('3').connect(() => this.load(LEVELS[2])),
     );
+    this.resizeStage(this.stageSize);
+  }
+
+  /** A typed call site: swap `levelId: 3` for `levelId: '3'` and the compiler errors. */
+  private load(props: LevelProps) {
+    void this.app.scenes.loadScene('level', props);
+  }
+
+  protected resizeStage({ width }: Size) {
+    if (!this.block) return;
+    const margin = Math.min(MARGIN, width * 0.06);
+    const inner = width - margin * 2;
+    this.headline.scale.set(1);
+    this.headline.scale.set(Math.min(1, inner / this.headline.width));
+    this.sub.style.wordWrapWidth = Math.min(520, inner);
+    this.sub.position.set(2, this.headline.height + 20);
+    this.block.position.set(-width / 2 + margin, -this.block.height / 2);
   }
 }

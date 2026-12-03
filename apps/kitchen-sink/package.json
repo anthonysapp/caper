@@ -14,6 +14,7 @@
     "lint": "eslint \"src/**/*.ts\"",
     "lint-fix": "eslint \"src/**/*.ts\" --fix",
     "smoke": "node scripts/smoke.mjs",
+    "thumbs": "node scripts/thumbs.mjs",
     "visualize": "npx vite-bundle-visualizer -c vite.config.mjs",
     "audio:vo:en": "texttospeech assets/audio{m}/vo/en --sheet-name=\"Intro EN\"",
     "audio:vo:fr": "texttospeech assets/audio{m}/vo/fr --sheet-name=\"Intro FR\"",

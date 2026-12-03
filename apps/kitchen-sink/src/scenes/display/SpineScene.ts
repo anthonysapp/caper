@@ -1,5 +1,8 @@
-import BaseScene from '@/scenes/BaseScene';
-import { SpineAnimation, defineScene } from '@caperjs/core';
+import { defineDemo } from '@/shell/demo';
+import DemoScene, { type StageLabel } from '@/shell/DemoScene';
+import { Front } from '@/theme';
+import { SpineAnimation, defineScene, type Size } from '@caperjs/core';
+import type { Graphics } from 'pixi.js';
 
 export const scene = defineScene({
   id: 'spine',
@@ -26,32 +29,84 @@ type CharacterAnimations =
   | 'run-to-idle'
   | 'shoot'
   | 'walk';
-export default class SpineScene extends BaseScene {
-  protected readonly title = 'Spine';
-  protected readonly subtitle = 'Click / Enter / Spacebar to change the animation';
+
+/** The pills in the panel; a tap on the hero walks every animation in the file. */
+const PICKS: CharacterAnimations[] = ['idle', 'walk', 'run', 'jump', 'hoverboard'];
+/** Where the floor starts, as a share of the stage height. */
+const FLOOR = 0.8;
+/** `.stage-label`: 16px in from the stage corner. */
+
+export default class SpineScene extends DemoScene {
   protected hero: SpineAnimation<CharacterAnimations>;
   protected animIndex = 0;
-  protected _donePause = false;
+  private heroHeight = 1;
+  private floor: Graphics;
+  private animLabel: StageLabel;
+
+  protected demo() {
+    return defineDemo({
+      controls: [
+        {
+          type: 'buttons',
+          sticky: true,
+          items: PICKS.map((name) => ({
+            label: name[0].toUpperCase() + name.slice(1),
+            line: `hero.setAnimation('${name}', true);`,
+            onPress: () => this.play(name),
+          })),
+        },
+        {
+          type: 'toggle',
+          label: 'Paused',
+          value: false,
+          onChange: (on) => {
+            if (on !== this.hero.paused) {
+              this.hero.togglePause();
+            }
+            this.panel?.code.setLiveLine('hero.togglePause();');
+          },
+        },
+      ],
+      code: [
+        'this.hero = this.stage.add',
+        '  .spineAnimation<CharacterAnimations>({',
+        "    data: 'spineboy-pro.skel',",
+        "    animationName: 'idle',",
+        '    loop: true,',
+        '  });',
+      ].join('\n'),
+      liveLine: "hero.setAnimation('idle', true);",
+      uses: ['this.add.spineAnimation', 'hero.animationNames'],
+      source: 'apps/kitchen-sink/src/scenes/display/SpineScene.ts',
+    });
+  }
+
   public async initialize() {
     await super.initialize();
     this.app.actionContext = 'default';
-    this.hero = this.add.spineAnimation<CharacterAnimations>({
+    this.floor = this.stage.add.graphics();
+    this.hero = this.stage.add.spineAnimation<CharacterAnimations>({
       data: 'spineboy-pro.skel',
       animationName: 'idle',
       loop: true,
-      x: 0,
-      y: this.app.size.height * 0.35,
-      scale: 0.7,
     });
+    this.heroHeight = this.hero.height || 1;
 
-    this.eventMode = 'static';
-    this.on('pointerup', this._handleSelect);
-    this.addSignalConnection(this.app.actions('select').connect(this._handleSelect));
+    // Tap the hero for the next animation in the file.
+    this.hero.eventMode = 'static';
+    this.hero.cursor = 'pointer';
+    this.hero.on('pointerup', (e) => this._handleSelect(e));
+
+    // Stage label, names the live animation.
+    this.animLabel = this.addStageLabel();
+    this.setLabel('idle');
+    this.resizeStage(this.stageSize);
   }
 
-  resize() {
-    super.resize();
-    this.hero.y = this.app.size.height * 0.35;
+  private play(name: CharacterAnimations) {
+    this.animIndex = this.hero.animationNames.indexOf(name);
+    this.hero.setAnimation(name, true);
+    this.setLabel(name);
   }
 
   private _handleSelect(e: any) {
@@ -60,6 +115,25 @@ export default class SpineScene extends BaseScene {
       return;
     }
     this.animIndex = (this.animIndex + 1) % this.hero.animationNames.length;
-    this.hero.setAnimation(this.hero.animationNames[this.animIndex], true);
+    const name = this.hero.animationNames[this.animIndex];
+    this.hero.setAnimation(name, true);
+    this.setLabel(name);
+    this.panel?.code.setLiveLine(`hero.setAnimation('${name}', true);`);
+  }
+
+  private setLabel(name: string) {
+    this.animLabel.text = `ANIM: ${name.toUpperCase()}`;
+  }
+
+  protected resizeStage({ width, height }: Size) {
+    if (!this.hero) return;
+    const floorY = -height / 2 + height * FLOOR;
+    this.floor
+      .clear()
+      .rect(-width / 2, floorY, width, height / 2 - floorY)
+      .fill(Front.deepBrine);
+    // Spine origin is at the feet: stand on the floor line, about 60% of the stage tall.
+    this.hero.scale.set(Math.min(1, (height * 0.6) / this.heroHeight));
+    this.hero.position.set(0, floorY);
   }
 }

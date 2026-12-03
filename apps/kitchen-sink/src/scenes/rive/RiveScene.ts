@@ -1,13 +1,16 @@
-import BaseScene from '@/scenes/BaseScene';
+import { defineDemo } from '@/shell/demo';
+import DemoScene, { type StageLabel } from '@/shell/DemoScene';
+import { Front } from '@/theme';
+import { FONT_BODY, FONT_CODE } from '@/utils/Constants';
 import { RiveEntity } from '@caperjs/plugin-rive';
-import { FlexContainer, defineScene } from '@caperjs/core';
-import { FederatedEvent } from 'pixi.js';
+import { type Container, FlexContainer, defineScene, type Size } from '@caperjs/core';
+import type { FederatedEvent, Text } from 'pixi.js';
 
 export const scene = defineScene({
   id: 'rive',
   debug: {
-    group: 'Rive',
-    label: 'Rive (Various)',
+    group: 'Display',
+    label: 'Rive',
   },
   assets: {
     preload: {
@@ -27,61 +30,110 @@ export const scene = defineScene({
   plugins: ['rive'],
 });
 
-export default class RiveScene extends BaseScene {
-  public title = 'Rive';
-  public subtitle = 'Rive animations';
+/**
+ * Reactions column (165 wide) + 20 gap + Marty (720 square) in a Label card. The file's purple backdrop
+ * is part of the artboard and cannot be hidden, so the card frames it as a picture. Scaled to fit the stage.
+ */
+const LIST_W = 165;
+const GAP = 20;
+const MARTY = 720;
+/** Card: 16 padding round the picture, a 64 caption strip under it, hard Deep brine shadow. */
+const PAD = 16;
+const CAPTION = 64;
+const SHADOW = 6;
+const CARD_W = MARTY + PAD * 2;
+const CARD_H = MARTY + PAD + CAPTION;
+const BOARD_W = LIST_W + GAP + CARD_W + SHADOW;
+const BOARD_H = CARD_H + SHADOW;
+/** `.stage-label`: 16px in from the stage corner. */
+const LABEL_INSET = 16;
+/** Below this stage width (phone) the board scales far down, so the card's captions (under 12px) hide. */
+const NARROW = 600;
 
+export default class RiveScene extends DemoScene {
   animation: RiveEntity;
   currentArtboardIndex: number = 0;
   currentAnimationIndex: number = 0;
 
-  mainContainer: FlexContainer;
+  board: Container;
   reactionsList: FlexContainer;
   private _paused: boolean = false;
+  private animLabel: StageLabel;
+  private cardCaptions: Text[] = [];
+
+  protected demo() {
+    return defineDemo({
+      controls: [
+        {
+          type: 'buttons',
+          items: [
+            {
+              label: 'Next animation',
+              line: 'this.animation.playAnimation(name);',
+              onPress: () => this._changeAnimation(),
+            },
+          ],
+        },
+        { type: 'toggle', label: 'Paused', value: false, onChange: (on) => this.setPaused(on) },
+      ],
+      code: [
+        'this.animation = new RiveEntity({',
+        "  asset: 'marty',",
+        '  interactive: true,',
+        '  autoPlay: true,',
+        '});',
+        "reactionInstance.on('pointerover',",
+        '  this._handleHover);',
+        '_handleHover(e: FederatedEvent) {',
+        '  (e.target as RiveEntity)',
+        "    .playAnimation('Hover');",
+        '}',
+      ].join('\n'),
+      liveLine: 'this.animation.playAnimation(name);',
+      uses: ['@caperjs/plugin-rive', 'RiveEntity'],
+      source: 'apps/kitchen-sink/src/scenes/rive/RiveScene.ts',
+    });
+  }
 
   async initialize(): Promise<void> {
     await super.initialize();
 
     this.app.actionContext = 'default';
-    this.app.actions('toggle_pause').connect(() => {
-      this._paused = !this._paused;
-      if (this._paused) {
-        this.animation.pause();
-      } else {
-        this.animation.resume();
-      }
-    });
+    this.addSignalConnection(this.app.actions('toggle_pause').connect(() => this.setPaused(!this._paused)));
 
-    this.mainContainer = this.add.flexContainer({
-      gap: 20,
-      x: -this.app.size.width * 0.5,
-      y: -this.app.size.height * 0.5,
-      alignItems: 'center',
-      justifyContent: 'center',
-      bindToAppSize: true,
-      layout: { paddingTop: 110, paddingBottom: 30 },
-    });
+    this.board = this.stage.add.container({ label: 'Board' });
 
-    this.reactionsList = this.mainContainer.add.flexContainer({
+    this.reactionsList = this.board.add.flexContainer({
       layout: {
         flexDirection: 'column',
-        width: 165,
-        flexGrow: 0,
-        flexShrink: 0,
-        height: `100%`,
+        width: LIST_W,
+        height: BOARD_H,
         justifyContent: 'center',
       },
       label: 'Reactions List',
     });
 
-    const martyContainer = this.mainContainer.add.container({
-      layout: {
-        width: 720,
-        height: 720,
-        flexGrow: 0,
-        flexShrink: 0,
-      },
+    const card = this.board.add.container({ x: LIST_W + GAP, label: 'Marty Card' });
+    card.add
+      .graphics()
+      .roundRect(SHADOW, SHADOW, CARD_W, CARD_H, 10)
+      .fill(Front.deepBrine)
+      .roundRect(0, 0, CARD_W, CARD_H, 10)
+      .fill(Front.label);
+    const name = card.add.text({
+      text: 'Marty',
+      x: PAD + 4,
+      y: PAD + MARTY + 20,
+      style: { fontFamily: FONT_BODY, fontWeight: '700', fontSize: 18, fill: Front.ink },
     });
+    const file = card.add.text({
+      text: 'MARTY.RIV',
+      y: PAD + MARTY + 24,
+      style: { fontFamily: FONT_CODE, fontSize: 12, letterSpacing: 1.2, fill: Front.ink },
+    });
+    file.x = CARD_W - PAD - 4 - file.width;
+    this.cardCaptions = [name, file];
+    const martyContainer = card.add.container({ x: PAD, y: PAD });
 
     this._addReaction('love');
     this._addReaction('mindblown');
@@ -101,20 +153,16 @@ export default class RiveScene extends BaseScene {
 
     this.animation.label = 'Marty';
 
-    this.animation.layout = {
-      width: 720,
-      height: 720,
-      flexGrow: 0,
-      flexShrink: 0,
-    };
-
     this.animation.onReady.connect(this._handleReady);
     this.animation.onPlay.connect((animations) => {
-      console.log('play', animations);
+      this.setLabel(Array.isArray(animations) ? animations.join(', ') : animations);
     });
     martyContainer.add.existing(this.animation);
 
-    this.mainContainer.updateLayout();
+    // Stage label, names the animation Marty is playing.
+    this.animLabel = this.addStageLabel();
+    this.setLabel('');
+    this.resizeStage(this.stageSize);
   }
 
   _addReaction(artboardName: string) {
@@ -147,16 +195,8 @@ export default class RiveScene extends BaseScene {
   }
 
   async _handleReady() {
-    // Logger.log({
-    //   artboards: this.animation.getAvailableArtboards(),
-    //   animations: this.animation.getAvailableAnimations(),
-    //   stateMachines: this.animation.getAvailableStateMachines(),
-    // });
     this.animation.off('click', this._changeAnimation);
-    // this.animation.off('click', this._changeAnimation);
-
     this.animation.on('click', this._changeAnimation);
-    // this.animation.on('click', this._changeArtboard);
   }
 
   _changeArtboard() {
@@ -170,12 +210,16 @@ export default class RiveScene extends BaseScene {
   }
 
   _changeAnimation() {
+    const names = this.animation.getAvailableAnimations();
+    if (!names.length) {
+      return;
+    }
     let anim = this.currentAnimationIndex + 1;
-    if (anim > this.animation.getAvailableAnimations().length - 1) {
+    if (anim > names.length - 1) {
       anim = 0;
     }
     this.currentAnimationIndex = anim;
-    const animationName = this.animation.getAvailableAnimations()[anim];
+    const animationName = names[anim];
     this.animation.playAnimation(animationName);
   }
 
@@ -187,9 +231,25 @@ export default class RiveScene extends BaseScene {
     (e.target as RiveEntity).playAnimation('No_hover');
   }
 
-  resize() {
-    super.resize();
-    this.mainContainer.position.set(-this.app.size.width * 0.5, -this.app.size.height * 0.5);
-    this.reactionsList.layoutHeight = '100%';
+  private setPaused(paused: boolean) {
+    this._paused = paused;
+    if (this._paused) {
+      this.animation.pause();
+    } else {
+      this.animation.resume();
+    }
+    this.panel?.code.setLiveLine(`this.animation.${paused ? 'pause' : 'resume'}();`);
+  }
+
+  private setLabel(name: string) {
+    this.animLabel.text = `ANIM: ${(name || 'default').toUpperCase()}`;
+  }
+
+  protected resizeStage({ width, height }: Size) {
+    if (!this.board) return;
+    const s = Math.min(1, (width - LABEL_INSET * 2) / BOARD_W, (height - LABEL_INSET * 2) / BOARD_H);
+    this.board.scale.set(s);
+    this.board.position.set((-BOARD_W * s) / 2, (-BOARD_H * s) / 2);
+    this.cardCaptions.forEach((caption) => (caption.visible = width >= NARROW));
   }
 }

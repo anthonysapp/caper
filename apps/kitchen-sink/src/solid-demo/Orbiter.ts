@@ -4,7 +4,7 @@
 // The point it proves: caper wires `autoUpdate` off Pixi's native `added`
 // event, so an instance *mounted by JSX* starts ticking with zero bridge code.
 
-import { CaperColors } from '@/theme';
+import { Front } from '@/theme';
 import { Container } from '@caperjs/core';
 import type { Ticker } from 'pixi.js';
 
@@ -23,8 +23,8 @@ export class Orbiter extends Container {
     this._originX = this.x;
     this._originY = this.y;
 
-    this.add.graphics().circle(0, 0, 11).fill({ color: CaperColors.coral });
-    this.add.graphics().circle(0, 0, 4).fill({ color: CaperColors.coralHi });
+    this.add.graphics().circle(0, 0, 11).fill({ color: Front.caper });
+    this.add.graphics().circle(0, 0, 4).fill({ color: Front.label });
   }
 
   public update(ticker?: Ticker | number) {

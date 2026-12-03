@@ -1,4 +1,6 @@
-import BaseScene from '@/scenes/BaseScene';
+import { defineDemo } from '@/shell/demo';
+import DemoScene, { type StageLabel } from '@/shell/DemoScene';
+import { layoutDemo } from '@/shell/layout';
 import { FONT_BODY } from '@/utils/Constants';
 import {
   ActionDetail,
@@ -10,6 +12,7 @@ import {
   intBetween,
   Joystick,
   Signal,
+  type Size,
   UICanvas,
 } from '@caperjs/core';
 import {
@@ -29,7 +32,7 @@ import { FederatedPointerEvent, Point, Pool, Rectangle } from 'pixi.js';
 export const scene = defineScene({
   id: 'crunch-physics',
   debug: {
-    group: 'Crunch Physics',
+    group: 'Physics',
     label: 'Level & Camera',
     order: 6,
   },
@@ -40,6 +43,10 @@ export const scene = defineScene({
     },
   },
 });
+
+/** Where the hills meet the ground in the 2048px Kenney sky (`bg_layer1..4`). */
+const BG_HORIZON = 1480;
+/** `.stage-label`: 16px in from the stage corner. */
 
 type PlatformData = {
   isOneWay: boolean;
@@ -365,26 +372,28 @@ class Portal extends Sensor {
   }
 }
 
-export default class CrunchPhysicsScene extends BaseScene {
-  title = 'Crunch Physics';
-  subtitle = 'Particles: 0 (click to add more)';
+/** Bare mode: the camera zooms so about this much of the world's height fills the canvas. */
+const BARE_VIEW_H = 500;
+/**
+ * A framed stage narrower than this (phone) starts at 1x, so the bunny, the platform and the ring are all
+ * in frame, and shrinks the touch joystick to fit inside it.
+ */
+const NARROW_STAGE = 600;
+/** The joystick's scale on a narrow stage. */
+const NARROW_JOYSTICK = 0.55;
 
-  protected config = {
+export default class CrunchPhysicsScene extends DemoScene {
+  private settings = {
     debug: false,
     itemsToAdd: 100,
     gravity: 6000,
     maxVelocity: 2000,
     gridCellSize: 250,
-    useCamera: false,
-    boundary: {
-      width: 800,
-      height: 1500,
-      bindToAppSize: true,
-    },
-    zoom: 1,
+    useCamera: true,
+    zoom: 1.5,
   };
   private physicsContainer: Container;
-  private camera: Camera;
+  private camera: Camera | null = null;
 
   private player: Player;
   private pf2: Platform;
@@ -392,6 +401,10 @@ export default class CrunchPhysicsScene extends BaseScene {
   private portal2: Portal;
   private portal3: Portal;
   private pool = new Pool<FX>(FX, 10000);
+  /** The world is built once, at the stage size on entry. */
+  private world: Size = { width: 0, height: 0 };
+  private particles = -1;
+  private countLabel: StageLabel;
 
   ui: UICanvas;
 
@@ -399,135 +412,161 @@ export default class CrunchPhysicsScene extends BaseScene {
     return this.app.getPlugin('crunch') as unknown as ICrunchPhysicsPlugin;
   }
 
-  configureGUI() {
-    const physicsFolder = this.gui.addFolder('Physics Settings');
-    physicsFolder.open();
-    physicsFolder.add(this.config, 'itemsToAdd', 0, 200, 1).name('Particles to add');
-    physicsFolder.add(this.config, 'gravity', -8000, 8000, 500).onChange(() => {
-      this.physics.system.gravity = this.config.gravity;
+  protected demo() {
+    return defineDemo({
+      controls: [
+        {
+          type: 'buttons',
+          items: [{ label: 'Add particles', onPress: () => this._addParticles(this.player.view.getGlobalPosition()) }],
+        },
+        {
+          type: 'toggle',
+          label: 'Follow camera',
+          value: this.settings.useCamera,
+          onChange: (on) => {
+            this.settings.useCamera = on;
+            this._handleUseCameraChanged();
+            this.panel?.code.setLiveLine(on ? `this.camera.zoom(${this.settings.zoom});` : 'this.camera.destroy();');
+          },
+        },
+        {
+          type: 'slider',
+          label: 'Zoom',
+          min: 0.5,
+          max: 2.5,
+          step: 0.25,
+          value: this.settings.zoom,
+          format: (v) => `${v.toFixed(2)}x`,
+          onChange: (v) => {
+            this.settings.zoom = v;
+            this._handleCameraZoomChanged();
+            this.panel?.code.setLiveLine(`this.camera.zoom(${v});`);
+          },
+        },
+        {
+          type: 'slider',
+          label: 'Gravity',
+          min: -8000,
+          max: 8000,
+          step: 500,
+          value: this.settings.gravity,
+          onChange: (v) => {
+            this.settings.gravity = v;
+            this.physics.system.gravity = v;
+            this.panel?.code.setLiveLine(`this.physics.system.gravity = ${v};`);
+          },
+        },
+        {
+          type: 'toggle',
+          label: 'Debug physics',
+          value: this.settings.debug,
+          onChange: (on) => {
+            this.settings.debug = on;
+            this._handleDebugChanged();
+          },
+        },
+      ],
+      code: [
+        'await this.physics.initialize({',
+        '  container: this.physicsContainer,',
+        '  gravity: 6000,',
+        '});',
+        'this.camera = new Camera({',
+        '  container: this.physicsContainer,',
+        '});',
+        'this.camera.follow(this.player.view,',
+        '  this.followOffset());',
+      ].join('\n'),
+      liveLine: 'this.camera.zoom(1.5);',
+      uses: ['@caperjs/plugin-crunch', 'Camera'],
+      source: 'apps/kitchen-sink/src/scenes/physics/CrunchPhysicsScene.ts',
     });
-
-    physicsFolder.add(this.config, 'maxVelocity', 0, 2000, 100).onChange(() => {
-      this.physics.system.maxVelocity = this.config.maxVelocity;
-    });
-
-    const boundaryFolder = physicsFolder.addFolder('Boundary');
-    boundaryFolder.add(this.config.boundary, 'width', 400, 2000, 100).onChange(() => {
-      this.physics.system.boundary = new Rectangle(0, 0, this.config.boundary.width, this.config.boundary.height);
-    });
-    boundaryFolder.add(this.config.boundary, 'height', 300, 1500, 100).onChange(() => {
-      this.physics.system.boundary = new Rectangle(0, 0, this.config.boundary.width, this.config.boundary.height);
-    });
-    boundaryFolder.add(this.config.boundary, 'bindToAppSize', true).onChange(() => {
-      if (this.config.boundary.bindToAppSize) {
-        this.physics.system.boundary = new Rectangle(0, 0, this.app.size.width, this.app.size.height);
-      } else {
-        this.physics.system.boundary = new Rectangle(0, 0, this.config.boundary.width, this.config.boundary.height);
-      }
-    });
-
-    this.gui
-      .add(this.config, 'zoom', 0.25, 3, 0.25)
-      .onChange(() => {
-        this._handleCameraZoomChanged();
-      })
-      .name('Camera Zoom');
-
-    this.gui
-      .add(this.config, 'useCamera')
-      .onChange(() => {
-        this._handleUseCameraChanged();
-      })
-      .name('Use Camera');
-
-    physicsFolder
-      .add(this.config, 'debug')
-      .onChange(() => {
-        this._handleDebugChanged();
-      })
-      .name('Debug Physics');
-
-    physicsFolder
-      .add(this.config, 'gridCellSize', 50, 400, 50)
-      .onChange(() => {
-        this._handleGridCellSizeChange();
-      })
-      .name('Grid Cell Size');
   }
 
   protected _handleUseCameraChanged() {
-    const { useCamera } = this.config;
+    const { useCamera } = this.settings;
+    const { width, height } = this.world;
     if (useCamera) {
+      if (this.camera) return;
       this.camera = new Camera({
         container: this.physicsContainer,
-        viewportWidth: this.app.size.width,
-        viewportHeight: this.app.size.height,
-        worldWidth: this.app.size.width,
-        worldHeight: this.app.size.height,
-        minX: -300,
+        viewportWidth: this.stageSize.width,
+        viewportHeight: this.stageSize.height,
+        worldWidth: width,
+        worldHeight: height,
         minY: -1000,
-        maxX: 300,
-        maxY: 200,
         lerp: 0.1,
       });
-
-      this.add.existing(this.camera);
-      this.camera.follow(this.player.view, [this.app.screen.width * 0.25, -this.app.size.height * 0.25]);
+      // Under the stage label and the touch controls.
+      this.stage.addChildAt(this.camera, 0);
+      this.camera.follow(this.player.view, this.followOffset());
       this._handleCameraZoomChanged();
-    } else {
-      this.removeChild(this.camera);
-      // @ts-expect-error camera can't be null error
+    } else if (this.camera) {
+      this.stage.addChildAt(this.physicsContainer, 0);
+      this.camera.destroy();
       this.camera = null;
-      this.add.existing(this.physicsContainer);
-      this.setChildIndex(this._headerBg, this.getChildIndex(this.physicsContainer));
-      this.setChildIndex(this.titleContainer, this.getChildIndex(this.physicsContainer));
-
-      this.physicsContainer.position.set(-this.app.size.width * 0.5, -this.app.size.height * 0.5);
+      this.physicsContainer.position.set(-this.stageSize.width * 0.5, -this.stageSize.height * 0.5);
       this.physicsContainer.pivot.set(0, 0);
     }
   }
 
+  /**
+   * Keeps the player low and left of centre, so the camera shows the level ahead and above. Bare mode (the
+   * home thumbnail) keeps the player just under the middle, so the action sits in the picture's top two
+   * thirds (the card's seal overlaps the bottom).
+   */
+  private followOffset(): [number, number] {
+    return [this.stageSize.width * 0.25, this.stageMode === 'bare' ? 0 : -this.stageSize.height * 0.25];
+  }
+
   protected _handleCameraZoomChanged() {
-    const { zoom } = this.config;
+    const { zoom } = this.settings;
     if (this.camera) {
+      // Hold the view inside the world's sides and bottom, so the ground stays at the stage's foot at
+      // rest; the sky above is open. The camera divides the follow offset by the zoom, so the bounds do too.
+      // Bare mode lets the view drop below the ground, so the player can sit mid-picture.
+      const [offsetX, offsetY] = this.followOffset();
+      this.camera.minX = offsetX / zoom;
+      this.camera.maxX = -offsetX / zoom;
+      this.camera.maxY = this.stageMode === 'bare' ? Infinity : offsetY / zoom;
       this.camera.zoom(zoom);
     }
   }
 
   async initialize() {
-    super.initialize();
+    // Before the panel reads the zoom for its slider.
+    if (layoutDemo(this.app.size).stage.width < NARROW_STAGE) {
+      this.settings.zoom = 1;
+    }
+    await super.initialize();
+    this.world = { ...this.stageSize };
+    const { width, height } = this.world;
 
     this.app.actionContext = 'game';
-    this.physicsContainer = this.add.container();
+    this.physicsContainer = this.stage.add.container();
+    this.physicsContainer.position.set(-width / 2, -height / 2);
     this._addBg();
     this._addBg({ x: 1, y: 0 });
     this._addBg({ x: 0, y: -1 }, true);
     this._addBg({ x: 1, y: -1 }, true);
 
-    // Initialize physics with boundary from config
+    // Initialize physics with the stage as the world boundary
     await this.physics.initialize({
       container: this.physicsContainer,
-      gravity: this.config.gravity,
-      maxVelocity: this.config.maxVelocity,
-      gridSize: this.config.gridCellSize,
-      debug: this.config.debug,
+      gravity: this.settings.gravity,
+      maxVelocity: this.settings.maxVelocity,
+      gridSize: this.settings.gridCellSize,
+      debug: this.settings.debug,
       culling: true,
       enableActorCollisions: false,
-      boundary: this.config.boundary.bindToAppSize
-        ? new Rectangle(0, 0, this.app.size.width, this.app.size.height)
-        : new Rectangle(0, 0, this.config.boundary.width, this.config.boundary.height),
-      // collisionResolver: this._resolveCollisions,
-      // overlapResolver: this._resolveOverlaps,
+      boundary: new Rectangle(0, 0, width, height),
     });
 
     this._createPortals();
 
     // Create platforms
     // ground
-    this.createPlatform(0, this.app.size.height - 32, this.app.size.width, 32, 'ground_grass', true);
-
-    // ceiling
-    // this.createPlatform(0, 0, this.app.size.width, 32, 'ground_grass', true);
+    this.createPlatform(0, height - 32, width, 32, 'ground_grass', true);
 
     // Platform 1
     this.createPlatform(100, 600, 200, 32, 'ground_grass_small');
@@ -546,20 +585,29 @@ export default class CrunchPhysicsScene extends BaseScene {
     // Platform 3
     this.createPlatform(200, 200, 200, 32, 'ground_grass');
 
-    // Test group
     this._createPlayer();
 
     this.addControls();
-    // Setup input handlers
-    this.eventMode = 'static';
-    this.on('click', (event: FederatedPointerEvent) => this._addParticles(new Point(event.globalX, event.globalY)));
+    // Tap the stage to add particles where you tapped.
+    this.stage.eventMode = 'static';
+    this.stage.on('pointertap', (event: FederatedPointerEvent) =>
+      this._addParticles(new Point(event.globalX, event.globalY)),
+    );
 
+    // Stage label: the particle count.
+    this.countLabel = this.addStageLabel();
+
+    // Bare mode (the home thumbnail) has the whole canvas as its stage: zoom in so the bunny, a ring and the
+    // platforms fill the shot instead of open sky.
+    if (this.stageMode === 'bare') {
+      this.settings.zoom = Math.max(this.settings.zoom, Math.round((this.stageSize.height / BARE_VIEW_H) * 10) / 10);
+    }
     this._handleUseCameraChanged();
+    this.resizeStage(this.stageSize);
   }
 
   addControls() {
-    this.ui = this.add.uiCanvas({ padding: 10, useAppSize: true });
-    this.ui.zIndex = 100;
+    this.ui = this.stage.add.uiCanvas({ padding: 10, size: this.stageSize });
 
     this._joystick = new Joystick({
       inner: this.make.sprite({
@@ -576,7 +624,15 @@ export default class CrunchPhysicsScene extends BaseScene {
 
     const jumpButton = this._addButton('a', 'jump');
 
-    this.ui.addElement(this._joystick, { align: 'bottom left', padding: { left: 0, bottom: 20 } });
+    // A narrow stage (phone): a smaller joystick, wholly inside the stage's bottom left corner (placed in
+    // `resizeStage`; in the UI canvas it measures 0 x 0 and its centre lands on the corner).
+    if (this.stageMode === 'framed' && this.stageSize.width < NARROW_STAGE) {
+      this._joystick.scale.set(NARROW_JOYSTICK);
+      this.stage.add.existing(this._joystick);
+      this.narrowJoystick = true;
+    } else {
+      this.ui.addElement(this._joystick, { align: 'bottom left', padding: { left: 0, bottom: 20 } });
+    }
     this.ui.addElement(jumpButton, { align: 'bottom right', padding: { bottom: 10, right: 10 } });
 
     this.app.controls.touch.addButton(jumpButton);
@@ -605,20 +661,12 @@ export default class CrunchPhysicsScene extends BaseScene {
     });
   }
   private _joystick: Joystick;
+  private narrowJoystick = false;
 
-  // private _resolveCollisions(collisions: Collision[]): void {
-  //   console.log(collisions);
-  //   collisions.forEach((collision) => {
-  //     console.log('collision', collision.type);
-  //   });
-  // }
-
-  // private _resolveOverlaps(overlaps: SensorOverlap[]): void {
-  // overlaps.forEach((overlap) => {
-  //   console.log('overlap', overlap.type);
-  // });
-  // }
-
+  /**
+   * The Kenney sky is 2048px square with its hills low in the picture. Line the hills up with the ground
+   * so the stage shows the level, not open sky.
+   */
   _addBg(offset: { x: number; y: number } = { x: 0, y: 0 }, onlyOne: boolean = false) {
     const ctr = this.physicsContainer.add.container();
     for (let i = 1; i <= (onlyOne ? 1 : 4); i++) {
@@ -628,17 +676,17 @@ export default class CrunchPhysicsScene extends BaseScene {
         roundPixels: true,
       });
     }
-    ctr.position.set(offset.x * ctr.width - 2, offset.y * ctr.height + 2);
+    const horizon = this.world.height - 32 - BG_HORIZON;
+    ctr.position.set(offset.x * ctr.width - 2, horizon + offset.y * ctr.height + 2);
   }
 
   protected _createPlayer(): void {
-    // Create player sprite (circular)
-    this.player = new Player({ position: [125, this.app.size.height - 97], size: [32, 62] });
+    this.player = new Player({ position: [125, this.world.height - 97], size: [32, 62] });
     this.physics.system.addActor(this.player);
     this.player.onKilled.connectOnce(this._createPlayer);
 
     if (this.camera) {
-      this.camera.follow(this.player.view, [this.app.screen.width * 0.25, -this.app.size.height * 0.25]);
+      this.camera.follow(this.player.view, this.followOffset());
     }
 
     if (this.pf2) {
@@ -656,21 +704,10 @@ export default class CrunchPhysicsScene extends BaseScene {
       this.physicsContainer.addChild(fx.view);
       fx.setFollowing(this.player, { x: intBetween(-50, 50), y: intBetween(-50, 50) });
     }
-
-    // const pf = this.createPlatform(100, 85, 75, 25, 'ground_grass');
-    // pf.setFollowing(this.player, { x: intBetween(-50, 50), y: intBetween(-50, 50) });
-
-    // const portal = new Portal({ position: [100, 85] });
-    // this.physics.system.addSensor(portal);
-    // portal.setFollowing(this.player, { x: intBetween(-50, 50), y: intBetween(-50, 50) });
   }
 
   protected _handleDebugChanged() {
-    this.physics.system.debug = this.config.debug;
-  }
-
-  protected _handleGridCellSizeChange() {
-    this.physics.system.gridSize = this.config.gridCellSize;
+    this.physics.system.debug = this.settings.debug;
   }
 
   private createPlatform(
@@ -706,7 +743,7 @@ export default class CrunchPhysicsScene extends BaseScene {
 
   private _addParticles(pt: Point) {
     pt = this.physicsContainer.toLocal(pt);
-    const amount = this.config.itemsToAdd;
+    const amount = this.settings.itemsToAdd;
     for (let i = 0; i < amount; i++) {
       const size = Math.round(4 + Math.random() * 10);
       const actor = this.pool.get({
@@ -761,7 +798,7 @@ export default class CrunchPhysicsScene extends BaseScene {
       // fixed y of 800 it started below the floor whenever the app was under ~900px tall
       // (e.g. a 1280x720 native window), fell forever, and its runaway speed made the
       // sensor's per-pixel overlap scan eat the whole frame.
-      position: [700, Math.min(800, this.app.size.height - 32 - 72 - 8)],
+      position: [700, Math.min(800, this.world.height - 32 - 72 - 8)],
       id: 'portal2',
       // text: '2',
       collisionLayer: CollisionLayer.TRIGGER,
@@ -797,12 +834,29 @@ export default class CrunchPhysicsScene extends BaseScene {
       this.camera.update();
     }
     this.player.velocity.x *= 0.3; // Deceleration
-    this._subtitle.text = `Particles: ${this.physics.system.getActorsByType('FX')?.length || 0} (click to add more)`;
+    const particles = this.physics.system.getActorsByType('FX')?.length || 0;
+    if (particles !== this.particles) {
+      this.particles = particles;
+      this.countLabel.text = `PARTICLES: ${particles}`;
+    }
   }
 
-  resize() {
-    super.resize();
-    this.physicsContainer.position.set(-this.app.size.width / 2, -this.app.size.height / 2);
+  protected resizeStage({ width, height }: Size) {
+    if (!this.physicsContainer) return;
+    this.stage.hitArea = new Rectangle(-width / 2, -height / 2, width, height);
+    if (this.camera) {
+      this.camera.viewportWidth = width;
+      this.camera.viewportHeight = height;
+      this.camera.follow(this.player.view, this.followOffset());
+    } else {
+      this.physicsContainer.position.set(-width / 2, -height / 2);
+    }
+    this.ui.size = { width, height };
+    this.ui.position.set(-width / 2, -height / 2);
+    if (this.narrowJoystick) {
+      const r = this._joystick.width / 2;
+      this._joystick.position.set(-width / 2 + r + 10, height / 2 - r - 10);
+    }
   }
 
   destroy(): void {
