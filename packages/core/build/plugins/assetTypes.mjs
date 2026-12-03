@@ -111,7 +111,7 @@ export async function generateAssetTypes(manifest, assetsDir) {
           assetsByType.json.add(alias);
           addToBundle('json', bundle.name, alias);
         });
-      } else if (['.png', '.webp', '.jpg', '.jpeg', '.svg'].includes(ext)) {
+      } else if (['.png', '.webp', '.avif', '.jpg', '.jpeg', '.svg'].includes(ext)) {
         aliases.forEach((alias) => {
           assetsByType.textures.add(alias);
           addToBundle('textures', bundle.name, alias);

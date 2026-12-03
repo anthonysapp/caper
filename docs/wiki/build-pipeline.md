@@ -330,6 +330,23 @@ size, `assetpack.mjs:62`); and the **`fontWeights` pipe**, inserted before the
 webfont pipe to convert a `{weight=bold}` filename tag into the `weights: string[]`
 array `loadWebFont` expects (`assetpack.mjs:19`).
 
+**AVIF (opt-in).** `caper({ assets: { compression: { avif: true } } })` adds an
+`.avif` next to every `.webp`. Pixi checks AVIF support at start and loads AVIF
+first, so devices without it get the same WebP as today; no runtime change is needed.
+`true` resolves to Caper's tuned settings (`tunedAvif`: quality 75, chroma 4:4:4,
+because AssetPack's stock quality 50 smears crisp UI edges); an object such as
+`{ quality: 60 }` is passed through as given. Costs: longer image builds, and a
+bigger `dist` because both formats ship. The type generator, the PNG prune and the
+PWA globs all handle `.avif`. Experimental, off by default until phone load time is
+measured.
+
+Three compression rules worth knowing: the **png fallback is lossless** (`palette: false`
+is explicit, because sharp drops to a 256-colour palette whenever `quality` or `effort`
+is set; a game that wants a palette png sets `palette: true`); **`compression: false`
+removes the compress pipes** outright, so images ship untouched (AssetPack's own merge
+would put its stock settings back); and **`compression.etc` throws**, because PixiJS
+cannot load the `.etc.ktx` files AssetPack writes for it.
+
 Merge semantics: deep for plain objects, replace for arrays and scalars, and
 `resolutions` is in `REPLACE_WHOLE` (`assetpack.mjs:116`) because it is a *set of
 tiers* — merging `{ default: 1, low: 0.5 }` would put `high: 2` back and render 1x

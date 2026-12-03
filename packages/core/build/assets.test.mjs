@@ -78,6 +78,76 @@ describe('assets option', () => {
   });
 });
 
+describe('avif toggle', () => {
+  const tuned = { quality: 75, chromaSubsampling: '4:4:4' };
+  const prod = { isProduction: true };
+  const dev = { isProduction: false };
+  const webpProd = { quality: 92, alphaQuality: 100, smartSubsample: true, effort: 6 };
+
+  it('is off by default', () => {
+    expect(resolvePixiPipesConfig({}, prod).compression.avif).toBeUndefined();
+    expect(resolvePixiPipesConfig({}, dev).compression.avif).toBeUndefined();
+    expect(resolvePixiPipesConfig({}, dev).compression).not.toHaveProperty('avif');
+  });
+
+  it('resolves `avif: true` to the tuned settings in production', () => {
+    const config = resolvePixiPipesConfig({ compression: { avif: true } }, prod);
+    expect(config.compression.avif).toEqual(tuned);
+    expect(config.compression.webp).toEqual(webpProd);
+    expect(config.compression.png).toEqual({ palette: false });
+  });
+
+  it('adds dev effort on top of the tuned settings in dev', () => {
+    const config = resolvePixiPipesConfig({ compression: { avif: true } }, dev);
+    expect(config.compression.avif).toEqual({ ...tuned, effort: 0 });
+    expect(config.compression.webp).toEqual({ ...webpProd, effort: 0 });
+    expect(config.compression.png).toEqual({ palette: false, compressionLevel: 1 });
+  });
+
+  it("passes a game's own avif object through as given", () => {
+    const config = resolvePixiPipesConfig({ compression: { avif: { quality: 60 } } }, prod);
+    expect(config.compression.avif).toEqual({ quality: 60 });
+    expect(config.compression.webp).toEqual(webpProd);
+  });
+
+  it('keeps `avif: false` off, with no dev effort', () => {
+    expect(resolvePixiPipesConfig({ compression: { avif: false } }, prod).compression.avif).toBe(false);
+    const config = resolvePixiPipesConfig({ compression: { avif: false } }, dev);
+    expect(config.compression.avif).toBe(false);
+    expect(config.compression.webp).toEqual({ ...webpProd, effort: 0 });
+  });
+});
+
+describe('compression fixes', () => {
+  const prod = { isProduction: true };
+  const dev = { isProduction: false };
+
+  it('keeps the fallback png lossless: sharp palette mode is off in prod and dev', () => {
+    // sharp switches to a 256-colour palette whenever `quality` or `effort` is set
+    // without an explicit `palette: false`.
+    for (const env of [prod, dev]) {
+      const { png } = resolvePixiPipesConfig({}, env).compression;
+      expect(png.palette).toBe(false);
+      expect(png).not.toHaveProperty('quality');
+      expect(png).not.toHaveProperty('effort');
+    }
+  });
+
+  it('`compression: false` removes every compress pipe', () => {
+    const names = (config) => assetpackConfig(undefined, config, prod).pipes.map((pipe) => pipe.name);
+    const off = names({ compression: false });
+    expect(off).not.toContain('compress');
+    expect(off).not.toContain('spine-atlas-compress');
+    expect(off).not.toContain('texture-packer-compress');
+    expect(names({})).toEqual(expect.arrayContaining(['compress', 'spine-atlas-compress', 'texture-packer-compress']));
+  });
+
+  it('rejects `compression.etc`, which pixi cannot load', () => {
+    expect(() => resolvePixiPipesConfig({ compression: { etc: true } }, prod)).toThrow(/etc/);
+    expect(() => resolvePixiPipesConfig({ compression: { etc: false } }, prod)).not.toThrow();
+  });
+});
+
 describe('caper() plugin list', () => {
   it('starts with the defaults hook', () => {
     expect(names()[0]).toBe('caper:defaults');

@@ -122,6 +122,8 @@ export function bitmapFontPassthrough() {
 
 const defaultManifestUrl = 'assets.json';
 
+const COMPRESS_PIPES = new Set(['compress', 'spine-atlas-compress', 'texture-packer-compress']);
+
 const defaultPixiPipesConfig = {
   // Retina-first: raw art is authored at 2x native game pixels. AssetPack
   // treats the source as the largest resolution listed, so this emits @2x
@@ -132,12 +134,14 @@ const defaultPixiPipesConfig = {
   // Quality-first compression: the upstream webp default (quality 80, lossy
   // alpha) rings on anti-aliased UI edges, and browsers load .webp over .png.
   // alphaQuality 100 makes the alpha channel lossless (kills edge halos);
-  // quality 92 + smartSubsample tame RGB bleed; png quality 100 skips palette
-  // quantization on the fallback. effort 6 only costs prod builds — dev
-  // rebuilds override the effort knobs below.
+  // quality 92 + smartSubsample tame RGB bleed. The png fallback is lossless:
+  // `palette: false` is explicit because sharp switches to a 256-colour palette
+  // whenever `quality` or `effort` is set (AssetPack's own default sets quality),
+  // which bands gradients. A game that wants a palette png sets `palette: true`.
+  // effort 6 only costs prod builds — dev rebuilds override the effort knobs below.
   compression: {
     jpg: true,
-    png: { quality: 100 },
+    png: { palette: false },
     webp: { quality: 92, alphaQuality: 100, smartSubsample: true, effort: 6 },
   },
   texturePacker: {
@@ -170,11 +174,19 @@ const defaultPixiPipesConfig = {
   manifest: { trimExtensions: true, createShortcuts: true, output: defaultManifestUrl },
 };
 
+// What `compression: { avif: true }` means. AssetPack's stock AVIF is sharp at
+// quality 50, which smears crisp UI edges; 75 holds them. Chroma is pinned to
+// 4:4:4 (sharp's current default) so a sharp upgrade cannot quietly switch to
+// 4:2:0, which bleeds colour around thin lines. An object value is the game's
+// own choice and is passed through untouched.
+const tunedAvif = { quality: 75, chromaSubsampling: '4:4:4' };
+
 // Effort/CPU knobs only — quality options are untouched, so dev output pixels
 // match production; dev rebuilds just spend less time squeezing bytes.
 const devCompressionEffort = {
-  png: { effort: 1, compressionLevel: 1 },
+  png: { compressionLevel: 1 },
   webp: { effort: 0 },
+  avif: { effort: 0 },
 };
 
 function devCompression(compression) {
@@ -182,7 +194,8 @@ function devCompression(compression) {
   const result = { ...compression };
   for (const [format, effort] of Object.entries(devCompressionEffort)) {
     const current = result[format];
-    if (current === false) continue;
+    // An absent format stays absent: AVIF is opt-in, so dev must not switch it on.
+    if (current === false || current === undefined) continue;
     result[format] = { ...(current === true ? {} : current), ...effort };
   }
   return result;
@@ -244,6 +257,18 @@ export function resolvePixiPipesConfig(overrides = {}, { cacheBust, isProduction
   const config = deepMerge(defaultPixiPipesConfig, overrides);
   const production = resolveIsProduction(isProduction);
 
+  // AssetPack writes `.etc.ktx`, which pixi's resolver never picks (it knows
+  // `etc2`), and writes nothing at all unless astc, bc7 or basis is also on.
+  if (config.compression?.etc) {
+    throw new Error(
+      '[caper] assets.compression.etc is not supported: PixiJS cannot load the files AssetPack writes for it. Remove the option.',
+    );
+  }
+
+  if (config.compression?.avif === true) {
+    config.compression = { ...config.compression, avif: { ...tunedAvif } };
+  }
+
   if (cacheBust !== undefined) {
     config.cacheBust = cacheBust;
   }
@@ -265,7 +290,14 @@ export const assetpackConfig = (manifestUrl = defaultManifestUrl, pixiPipesConfi
     resolved.manifest = { ...resolved.manifest, output: manifestUrl };
   }
 
-  const pipes = pixiPipes({ ...resolved });
+  let pipes = pixiPipes({ ...resolved });
+
+  // `pixiPipes` merges our config over its own defaults and loses a `false`, so
+  // `compression: false` would run the compress pipes with AssetPack's stock
+  // settings. Off means off: take them out.
+  if (resolved.compression === false) {
+    pipes = pipes.filter((pipe) => !COMPRESS_PIPES.has(pipe.name));
+  }
 
   // Insert fontWeights before the webfont pipe so that the {weight} tag
   // is converted to a weights[] array before webfont processes the asset.
