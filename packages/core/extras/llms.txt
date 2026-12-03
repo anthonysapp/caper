@@ -1219,6 +1219,10 @@ outright because it is a whole set of tiers. `assets: false` turns the pipeline
 off, and `assets: { pngFallback: true }` keeps the png twins that a production
 build otherwise prunes.
 
+AVIF is opt-in and experimental: `caper({ assets: { compression: { avif: true } } })`
+ships an `.avif` next to each `.webp`. Pixi loads AVIF where the browser supports
+it and falls back to WebP. Image builds take longer and `dist` gets bigger.
+
 Removed in 0.2.0: `.assetpack.mjs`. If one exists at the app root, Caper
 via `import()` and merges it in. Only needed when injecting custom pipes.
 
