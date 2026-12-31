@@ -2,7 +2,7 @@ import type { LayoutOptions } from '@pixi/layout';
 import { ContainerChild, Graphics, RenderLayer, Container as PIXIContainer, Text } from 'pixi.js';
 import { Application } from '../core/Application';
 import { Container } from '../display/Container';
-import { Factory } from '../mixins/factory/Factory';
+import { Factory, type FactoryMethods } from '../mixins/factory/Factory';
 import { WithSignals } from '../mixins/signals';
 import type { AppTypeOverrides, Padding, PointLike, Size, SizeLike } from '../utils';
 import {
@@ -138,7 +138,20 @@ const defaultLayout = {
   autoLayoutChildren: true,
 };
 
-const _UICanvas = WithSignals(Factory());
+/**
+ * What each `hud.add.*` is typed as. Calling one is a compile error that shows this name:
+ * a canvas places its children with `hud.addElement(child, { align })`.
+ */
+export interface UseAddElementInstead {
+  readonly example: "hud.addElement(hud.make.text({ text: 'Score' }), { align: 'top left' })";
+}
+type UICanvasAdd = { [K in keyof FactoryMethods]: UseAddElementInstead };
+interface IUICanvasFactory extends PIXIContainer {
+  add: UICanvasAdd;
+  make: FactoryMethods;
+}
+
+const _UICanvas = WithSignals(Factory() as unknown as new () => IUICanvasFactory);
 
 export class UICanvas extends _UICanvas {
   public config: UICanvasConfig;
@@ -212,8 +225,9 @@ export class UICanvas extends _UICanvas {
 
   private _initializeLayout() {
     this._disableAddChildError = true;
+    const add = this.add as unknown as FactoryMethods;
     // Create top row
-    this.topRow = this.add.flexContainer({
+    this.topRow = add.flexContainer({
       label: 'Top',
       layout: {
         width: '100%',
@@ -225,7 +239,7 @@ export class UICanvas extends _UICanvas {
     });
 
     // Create middle row
-    this.middleRow = this.add.flexContainer({
+    this.middleRow = add.flexContainer({
       label: 'Middle',
       layout: {
         width: '100%',
@@ -236,7 +250,7 @@ export class UICanvas extends _UICanvas {
     });
 
     // Create bottom row
-    this.bottomRow = this.add.flexContainer({
+    this.bottomRow = add.flexContainer({
       label: 'Bottom',
       layout: {
         width: '100%',

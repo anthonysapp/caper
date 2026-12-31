@@ -3,11 +3,50 @@ import { describe, expect, it, vi } from 'vitest';
 // Button transitively imports Application → Pixi display graph. Stub it — these
 // tests drive the press-state machine directly and never touch the app singleton.
 vi.mock('../core/Application', () => ({
-  Application: { getInstance: () => ({}) },
+  Application: { getInstance: () => ({ renderer: { layout: { update: () => {} } }, action: vi.fn() }) },
 }));
 
-import { Button } from './Button';
+import '../mixins/factory/const';
+import { Button, resolveButtonShortcuts } from './Button';
+import { Container } from '../display/Container';
 import { Signal } from '../signals';
+import { Texture } from 'pixi.js';
+
+describe('Button shortcuts', () => {
+  it('uses text and action shortcuts while preserving explicit label and click props', () => {
+    const button = resolveButtonShortcuts({ text: 'Play', action: 'play', textLabel: { style: { fill: 'red' } }, actions: {} });
+    expect(button.textLabel?.text).toBe('Play');
+    expect(button.actions?.click).toEqual({ id: 'play' });
+    const callback = vi.fn();
+    const explicit = resolveButtonShortcuts({ text: 'Other', action: 'play', textLabel: { text: 'Ready' }, actions: { click: callback } });
+    expect(explicit.textLabel?.text).toBe('Ready');
+    expect(explicit.actions?.click).toBe(callback);
+    expect(resolveButtonShortcuts({ text: '' }).textLabel).toBeUndefined();
+  });
+
+  it('resolves shortcuts in the constructor', () => {
+    const layout = Object.getOwnPropertyDescriptor(Button.prototype, 'layout');
+    Object.defineProperty(Button.prototype, 'layout', {
+      configurable: true,
+      get: () => ({ style: { transformOrigin: 'top left' } }),
+      set: () => {},
+    });
+    const addLabel = vi.spyOn(Button.prototype, 'addLabel').mockImplementation(() => undefined as any);
+    try {
+      const config = { textures: { default: Texture.EMPTY }, text: 'Play', action: 'play' };
+      const parent = new Container();
+      const buttons = [new Button(config), parent.make.button(config), parent.add.button(config)];
+      expect(addLabel).toHaveBeenCalledTimes(3);
+      for (const button of buttons) {
+        expect((button as any).config.actions.click).toEqual({ id: 'play' });
+      }
+    } finally {
+      addLabel.mockRestore();
+      if (layout) Object.defineProperty(Button.prototype, 'layout', layout);
+      else delete (Button.prototype as any).layout;
+    }
+  });
+});
 
 /**
  * Builds a Button instance without running the real constructor (which drags in
