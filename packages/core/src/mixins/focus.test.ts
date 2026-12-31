@@ -14,7 +14,10 @@ function makeThing() {
   const counts = { events: 0, signals: 0, calls: 0 };
   thing.click = () => counts.calls++;
   thing.on('click', () => counts.events++);
+  // Popups and inputs listen for several of these, and count on hearing one per press.
   thing.onInteraction('click').connect(() => counts.signals++);
+  thing.onInteraction('tap').connect(() => counts.signals++);
+  thing.onInteraction('pointertap').connect(() => counts.signals++);
   return { thing, counts };
 }
 
@@ -24,6 +27,7 @@ describe('Focusable clicks', () => {
     const e = {}; // Pixi's accessibility layer sends its events without a type
 
     thing.emit('click', e);
+    thing.emit('pointertap', e);
     thing.emit('tap', e);
 
     expect(counts).toEqual({ events: 1, signals: 1, calls: 1 });
@@ -34,9 +38,11 @@ describe('Focusable clicks', () => {
     const e = {};
 
     thing.emit('click', e);
+    thing.emit('pointertap', e);
     thing.emit('tap', e);
     await Promise.resolve();
     thing.emit('click', e);
+    thing.emit('pointertap', e);
     thing.emit('tap', e);
 
     expect(counts).toEqual({ events: 2, signals: 2, calls: 2 });

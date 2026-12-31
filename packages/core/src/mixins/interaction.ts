@@ -59,21 +59,16 @@ export function Interactive<TBase extends Constructor<Container>>(Base: TBase): 
     }
 
     /**
-     * Emits a signal with the given event.
+     * Emits the signal for the event's own type, which is not always the name listened for: Pixi
+     * sends a touch as 'tap' and 'pointertap' with the type 'click'.
      *
-     * @param {InteractionEventName} eventName - The name it was listened for under. Used when the
-     * event has no type, which is how Pixi's accessibility layer sends its presses.
-     * @param {FederatedEvent} event - The event to emit.
-     *
-     * @return {void}
+     * Pixi's accessibility layer sends a press as 'click', 'pointertap' and 'tap' with no type at
+     * all. Only its 'click' counts, so a press gives one signal however many names are listened for.
      */
     private _emitSignal(eventName: InteractionEventName, event: FederatedEvent) {
-      const signalName = (event.type || eventName) as InteractionEventName;
-      const signal = this._signals.get(signalName);
+      if (!event.type && eventName !== 'click') return;
 
-      if (signal) {
-        signal.emit(event);
-      }
+      this._signals.get((event.type || eventName) as InteractionEventName)?.emit(event);
     }
   } as unknown as TBase & Constructor<IInteractive>;
 }
