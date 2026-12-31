@@ -1,10 +1,13 @@
 import '@pixi/layout';
 import { LayoutSystem } from '@pixi/layout';
 import { Container, Rectangle } from 'pixi.js';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+
+vi.mock('../webgl-check', () => ({ checkWebGL: () => {} }));
+vi.mock('./globals', () => ({ registerCaperApp: () => {}, signalCaperReady: () => {} }));
 
 import './config';
-import { LAYOUT_OPTIONS } from './create';
+import { create, LAYOUT_OPTIONS } from './create';
 
 function makeRow() {
   const row = new Container();
@@ -27,5 +30,18 @@ describe('layout options', () => {
     rows.forEach(({ row }) => system.update(row));
 
     expect(rows.map(({ child }) => child.layout?.computedLayout.width)).toEqual([200, 200]);
+  });
+
+  it('create() starts every app with them', async () => {
+    const initialize = vi.fn();
+    class FakeApp {
+      stage = {};
+      initialize = initialize;
+      _postInitialize() {}
+    }
+
+    await create({ id: 'layout-test', application: FakeApp as never }, document.createElement('div'), false);
+
+    expect(initialize.mock.calls[0][0].layout).toBe(LAYOUT_OPTIONS);
   });
 });

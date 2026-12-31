@@ -23,6 +23,7 @@ for (const name of readdirSync(join(repo, 'packages'))) {
   }
 }
 addFiles(join(core, 'extras'), () => true);
+addFiles(join(repo, 'docs/wiki'), (name) => name.endsWith('.md'));
 addFiles(join(core, 'cli'), (name) => name.startsWith('add') && name.endsWith('.mjs'));
 addFiles(join(core, 'src'), (name) => name.endsWith('.ts') && !name.endsWith('.d.ts') && name !== 'docsCalls.test.ts');
 files.push(join(repo, 'apps/kitchen-sink/src/scenes/framework/LevelScene.ts'));
@@ -32,6 +33,11 @@ test('documented app members exist on Application', () => {
     ['app.solid', 'explicit statement that Solid adds no app property'],
     ['app.X', 'placeholder column heading for plugin accessors'],
     ['app.make.x', 'placeholder for any factory method'],
+    ['app.func.doX', 'placeholder for any core function'],
+    ['app.signal.onX', 'placeholder for any core signal'],
+    ['app.apk', 'file name'],
+    ['app.security', 'key in tauri.conf.json'],
+    ['app.security.csp', 'key in tauri.conf.json'],
     ['app.make.gauge', 'method registered by the ShapesPlugin in that example'],
   ]);
   const calls: { path: string; line: number; call: string }[] = [];

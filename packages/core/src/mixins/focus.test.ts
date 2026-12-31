@@ -6,15 +6,15 @@ vi.mock('../core/Application', () => ({
 }));
 
 import { Focusable } from './focus';
+import { Interactive } from './interaction';
 
 function makeThing() {
-  class Thing extends Focusable(Container) {}
+  class Thing extends Focusable(Interactive(Container)) {}
   const thing = new Thing() as any;
-  const counts = { events: 0, calls: 0 };
+  const counts = { events: 0, signals: 0, calls: 0 };
   thing.click = () => counts.calls++;
-  thing.on('click', (e: { type?: string }) => {
-    if (e.type === 'click') counts.events++;
-  });
+  thing.on('click', () => counts.events++);
+  thing.onInteraction('click').connect(() => counts.signals++);
   return { thing, counts };
 }
 
@@ -26,7 +26,7 @@ describe('Focusable clicks', () => {
     thing.emit('click', e);
     thing.emit('tap', e);
 
-    expect(counts).toEqual({ events: 1, calls: 1 });
+    expect(counts).toEqual({ events: 1, signals: 1, calls: 1 });
   });
 
   it('the same recycled event clicks again on the next press', async () => {
@@ -39,7 +39,7 @@ describe('Focusable clicks', () => {
     thing.emit('click', e);
     thing.emit('tap', e);
 
-    expect(counts).toEqual({ events: 2, calls: 2 });
+    expect(counts).toEqual({ events: 2, signals: 2, calls: 2 });
   });
 
   it('a real typed click is not repeated', () => {
@@ -47,6 +47,6 @@ describe('Focusable clicks', () => {
 
     thing.emit('click', { type: 'click' });
 
-    expect(counts).toEqual({ events: 1, calls: 1 });
+    expect(counts).toEqual({ events: 1, signals: 1, calls: 1 });
   });
 });

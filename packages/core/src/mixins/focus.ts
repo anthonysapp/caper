@@ -103,19 +103,16 @@ export function Focusable<TBase extends Constructor<Container>>(Base: TBase): TB
     }
 
     protected _handleClick(e: FederatedEvent) {
-      if (e.type) {
-        this.click();
-        return;
+      if (!e.type) {
+        // Pixi's accessibility layer sends one untyped event as both 'click' and 'tap'.
+        if (e === this._lastUntypedClick) return;
+        this._lastUntypedClick = e;
+        // Events can be recycled, so the next press may be this same object.
+        queueMicrotask(() => {
+          this._lastUntypedClick = undefined;
+        });
       }
-      // Pixi's accessibility layer sends one untyped event as both 'click' and 'tap'.
-      if (e === this._lastUntypedClick) return;
-      this._lastUntypedClick = e;
-      // Events can be recycled, so the next press may be this same object.
-      queueMicrotask(() => {
-        this._lastUntypedClick = undefined;
-      });
-      // The typed copy comes straight back here and calls click().
-      this._maybeEmit('click', e);
+      this.click();
     }
 
     protected _handleKeyUp(_e: KeyboardEvent) {}
