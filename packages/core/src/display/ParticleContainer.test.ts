@@ -102,15 +102,15 @@ describe('ParticleContainer lifecycle', () => {
     pixiUpdate.mockRestore();
   });
 
-  it('flags the particle buffers when update() is driven by the ticker', () => {
+  it('does not flag static particle buffers when update() is driven by the ticker', () => {
     const particles = new ParticleContainer();
     new PIXIContainer().addChild(particles);
 
     const [tick, context] = app.ticker.add.mock.calls[0];
     (particles as any)._childrenDirty = false;
-    tick.call(context);
+    tick.call(context, { deltaTime: 1 });
 
-    expect((particles as any)._childrenDirty).toBe(true);
+    expect((particles as any)._childrenDirty).toBe(false);
   });
 
   it('disconnects resize and the ticker when removed from the stage', () => {
