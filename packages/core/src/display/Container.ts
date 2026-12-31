@@ -144,6 +144,7 @@ export class Container extends WithLifecycle(Animated(WithSignals(Factory()))) i
 
   destroy(options?: DestroyOptions): void {
     this.app.animation.killAll(this.animationContext);
+    this.destroyAnimations();
     super.destroy(options);
   }
 

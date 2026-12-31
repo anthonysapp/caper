@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { Animated } from './animated';
 import { Signal } from '../signals';
 
@@ -73,5 +73,35 @@ describe('decorative animation and reduced motion', () => {
     expect(listening()).toBe(true);
     view.destroyAnimations();
     expect(listening()).toBe(false);
+  });
+
+  it('lets a game that waits for a shake go on', async () => {
+    const view = new (Animated(Base))();
+    const shake = view.shake({ duration: 1 });
+    let finished = 0;
+    shake.eventCallback('onComplete', () => finished++);
+    const waiting = shake.then(() => 'done');
+    shake.progress(0.5);
+    view.app.motion.onChange.emit(true);
+    expect(await Promise.race([waiting, new Promise((resolve) => setTimeout(resolve, 200))])).toBe('done');
+    expect(finished).toBe(1);
+    expect([view.x, view.y]).toEqual([10, 20]);
+  });
+
+  it('does not touch another object that was destroyed during its effect', () => {
+    const view = new (Animated(Base))();
+    const child = { x: 1, y: 2, scale: { x: 1, y: 1 }, destroyed: false };
+    const pulse = view.pulse({ duration: 1 }, child);
+    child.destroyed = true;
+    child.scale = null as any;
+    expect(() => view.app.motion.onChange.emit(true)).not.toThrow();
+    expect(pulse.parent).toBeNull();
+  });
+
+  it('forgets an effect that was reversed back to its start', async () => {
+    const view = new (Animated(Base))();
+    view.shake({ duration: 0.02, times: 3 }).progress(0.5).reverse();
+    await vi.waitFor(() => expect((view as any)._activeTweens).toHaveLength(0));
+    expect((view as any)._motionConnection).toBeUndefined();
   });
 });

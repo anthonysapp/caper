@@ -40,6 +40,9 @@ texture to the graphics card on each frame. Now only the position goes out every
 **`hud.add.*` on a `UICanvas` no longer compiles.** It always threw at runtime. Use `hud.addElement(child, { align })`,
 with `hud.make.*` to build the child.
 
+**Destroying an object stops its animations.** Anything started with `animate`, `shake`, `pulse` or `bob` on it is
+killed. Before, GSAP kept moving the destroyed object and threw an error on every frame.
+
 **New, all optional:**
 
 - Buttons take `text: 'Play'` and `action: 'play'`, short for `textLabel` and `actions.click`. (`label` is still the debug name.)
