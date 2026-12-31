@@ -143,7 +143,8 @@ export class Container extends WithLifecycle(Animated(WithSignals(Factory()))) i
   }
 
   destroy(options?: DestroyOptions): void {
-    this.app.animation.killAll(this.animationContext);
+    // Without an id, killAll() stops every animation in the game.
+    if (this.animationContext) this.app.animation.killAll(this.animationContext);
     this.destroyAnimations();
     super.destroy(options);
   }
@@ -171,6 +172,8 @@ export class Container extends WithLifecycle(Animated(WithSignals(Factory()))) i
     anim: gsap.core.Tween | gsap.core.Timeline | (gsap.core.Tween | gsap.core.Timeline)[],
     contextId?: string,
   ): gsap.core.Tween | gsap.core.Timeline | (gsap.core.Tween | gsap.core.Timeline)[] {
+    // Its own context, so that destroy() finds what this object registered.
+    if (!contextId && !this.animationContext) this.animationContext = `object-${this.uid}`;
     return this.app.addAnimation(anim, contextId ?? this.animationContext);
   }
 }

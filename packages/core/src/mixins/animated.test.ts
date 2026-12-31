@@ -104,4 +104,38 @@ describe('decorative animation and reduced motion', () => {
     await vi.waitFor(() => expect((view as any)._activeTweens).toHaveLength(0));
     expect((view as any)._motionConnection).toBeUndefined();
   });
+
+  it('keeps what a game does once a settled effect is over', () => {
+    const view = new (Animated(Base))();
+    let bob: any;
+    view.shake({ duration: 1 }).eventCallback('onComplete', () => {
+      view.x = 500;
+      view.app.motion.reduced = false;
+      bob = view.bob();
+    });
+    view.app.motion.reduced = true;
+    view.app.motion.onChange.emit(true);
+    expect(view.x).toBe(500);
+    view.app.motion.reduced = true;
+    view.app.motion.onChange.emit(true);
+    expect(bob.parent).toBeNull();
+  });
+});
+
+describe('destroyAnimations', () => {
+  it('lets waiting code go on, without moving the object or calling back', async () => {
+    const view = new (Animated(Base))();
+    const called: string[] = [];
+    const slide = view.animate({ x: 50, duration: 5 });
+    slide.eventCallback('onComplete', () => called.push('complete'));
+    const sequence = view.animateSequence([{ y: 90, duration: 5 }]);
+    const waiting = Promise.all([slide.then(() => {}), sequence.then(() => {})]).then(() => 'went on');
+    slide.progress(0.5);
+    const at = [view.x, view.y];
+    view.destroyAnimations();
+    expect(await Promise.race([waiting, new Promise((resolve) => setTimeout(resolve, 200))])).toBe('went on');
+    expect([view.x, view.y]).toEqual(at);
+    expect([slide.parent, sequence.parent]).toEqual([null, null]);
+    expect(called).toEqual([]);
+  });
 });

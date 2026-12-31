@@ -11,6 +11,14 @@ export interface GSAPAnimationConfigExtended extends gsap.TweenVars {}
  * Type for GSAP entity.
  */
 type GSAPEntity = gsap.core.Tween | gsap.core.Timeline;
+/** Stops an animation where it is. Code that waits for it goes on, but its callbacks are not called. */
+function release(animation: GSAPEntity): void {
+  animation.kill();
+  for (const callback of ['onStart', 'onUpdate', 'onRepeat', 'onComplete'] as const) animation.eventCallback(callback, null);
+  // Only this makes GSAP settle the promise. A killed animation moves nothing.
+  animation.totalProgress(1);
+}
+
 /**
  * The part of `app.motion` used here. Importing the plugin's own type would close a circle,
  * and a game with typed entities would then see `Container` as `any`.
@@ -165,11 +173,13 @@ export function Animated<TBase extends Constructor>(Base: TBase): TBase & Constr
      * Clear animations method.
      */
     public destroyAnimations() {
-      this._activeTweens.forEach((tween) => tween.kill());
+      const tweens = this._activeTweens;
+      const timeline = this._activeTimeline?.clear();
       this._activeTweens = [];
-      this._stopFollowingMotion();
-      this._activeTimeline?.clear();
       this._activeTimeline = undefined;
+      this._stopFollowingMotion();
+      tweens.forEach(release);
+      if (timeline) release(timeline);
     }
 
     /**
@@ -273,17 +283,16 @@ export function Animated<TBase extends Constructor>(Base: TBase): TBase & Constr
     }
 
     private _settleDecorative(): void {
+      // GSAP lets go of a tween that finished or was killed. Its object may have moved on since.
       // Newest first: a shake that began during another one started from a place that was already off.
-      for (const { tween, instance, restore } of [...this._decorative].reverse()) {
-        // GSAP lets go of a tween that finished or was killed. Its object may have moved on since.
-        if (tween.parent && !instance.destroyed) {
-          // Finish it instead of only killing it: a game may be waiting for it. A bob has no end.
-          if (tween.repeat() !== -1) tween.totalProgress(1);
-          if (!instance.destroyed) restore();
-        }
-        tween.kill();
-      }
+      const running = this._decorative.filter(({ tween }) => tween.parent).reverse();
       this._stopFollowingMotion();
+      for (const { tween, instance, restore } of running) {
+        tween.kill();
+        if (!instance.destroyed) restore();
+      }
+      // A game may be waiting for the end. A killed tween moves nothing when it is finished. A bob has no end.
+      for (const { tween } of running) if (tween.repeat() !== -1) tween.totalProgress(1);
     }
 
     private _stopFollowingMotion(): void {
