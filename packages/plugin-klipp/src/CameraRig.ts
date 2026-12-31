@@ -17,7 +17,7 @@ import {
 } from '@pmndrs/klipp';
 import { Container3D, Matrix4, Quaternion, Vector3, type Camera3D } from '@pixi/3d';
 import { fitFov, type View3D, type View3DPart } from '@caperjs/plugin-3d';
-import type { Size } from '@caperjs/core';
+import type { SignalConnection, Size } from '@caperjs/core';
 import type { Ticker } from 'pixi.js';
 import { createDrag } from './drag';
 
@@ -40,7 +40,7 @@ export interface ShotProps {
   fov?: number;
 }
 export interface CutOptions { blend?: number }
-export interface ShakeOptions { amplitude?: number; duration?: number }
+export interface ShakeOptions { amplitude?: number; duration?: number; always?: boolean }
 export interface OrbitOptions { target?: RigTarget; distance?: number }
 
 const rigs = new WeakSet<View3D>();
@@ -77,6 +77,8 @@ export class CameraRig implements View3DPart {
   private readonly shots = new Map<string, VirtualCamera>();
   private readonly targets = new Map<Container3D, TargetPose>();
   private readonly field = new ImpulseField();
+  private readonly decorativeShakes = new WeakSet<object>();
+  private motionConnection?: SignalConnection;
   private readonly shakePiece: { update(out: CameraState, dt: number, justActivated: boolean): boolean };
   private readonly baseFov: number;
   private readonly near: number;
@@ -199,10 +201,24 @@ export class CameraRig implements View3DPart {
   }
 
   shake(options: ShakeOptions = {}): void {
+    const motion = this.view.app?.motion;
+    if (motion?.reduced && !options.always) return;
+    if (motion && !this.motionConnection) {
+      this.motionConnection = motion.onChange.connect((reduced: boolean) => {
+        if (reduced) {
+          const events = this.field.state.events;
+          for (let i = events.length - 1; i >= 0; i--) {
+            if (this.decorativeShakes.has(events[i])) events.splice(i, 1);
+          }
+          this.klipp.update(0);
+        }
+      });
+    }
     const amplitude = options.amplitude ?? 0.3;
     const p = this.klipp.shot.position;
     this.field.generate({ position: [p[0], p[1], p[2]], shape: (t) => amplitude * ImpulseShapes.bump(t),
       duration: options.duration ?? 0.3 }, this.clock);
+    if (!options.always) this.decorativeShakes.add(this.field.state.events[this.field.state.events.length - 1]);
   }
 
   orbit(options: OrbitOptions | false = {}): void {
@@ -262,6 +278,7 @@ export class CameraRig implements View3DPart {
   destroy(): void {
     if (this.destroyed) return;
     this.destroyed = true;
+    this.motionConnection?.disconnect();
     this.orbit(false);
     this.klipp.mode = 'disabled';
     for (const shot of this.shots.values()) this.klipp.remove(shot);

@@ -2,6 +2,7 @@ import { Camera3D, Container3D } from '@pixi/3d';
 import { describe, expect, it, vi } from 'vitest';
 import { fitFov, type View3DPart, type View3D } from '@caperjs/plugin-3d';
 import { CameraRig } from './CameraRig';
+import { Signal } from '@caperjs/core';
 
 function fixture(width = 1600, height = 900, interactive = true) {
   const root = new Container3D();
@@ -27,6 +28,31 @@ const distance = (camera: Camera3D, target: [number, number, number]) =>
   Math.hypot(camera.position.x - target[0], camera.position.y - target[1], camera.position.z - target[2]);
 
 describe('CameraRig', () => {
+  it('drops decorative shake on reduced motion while keeping always shake', () => {
+    const { view, camera, tick } = fixture();
+    const motion = { reduced: false, onChange: new Signal<(reduced: boolean) => void>() };
+    (view as any).app = { motion };
+    const rig = new CameraRig(view);
+    rig.add.shot('base', { position: [0, 0, 0] });
+    tick(rig);
+    rig.shake();
+    tick(rig, 90);
+    expect(distance(camera, [0, 0, 0])).toBeGreaterThan(0);
+    motion.reduced = true;
+    motion.onChange.emit(true);
+    expect((rig as any).field.state.events).toHaveLength(0);
+    expect(distance(camera, [0, 0, 0])).toBeCloseTo(0, 5);
+    rig.shake();
+    expect((rig as any).field.state.events).toHaveLength(0);
+    rig.shake({ always: true });
+    expect((rig as any).field.state.events).toHaveLength(1);
+    motion.reduced = false;
+    motion.onChange.emit(false);
+    motion.reduced = true;
+    motion.onChange.emit(true);
+    expect((rig as any).field.state.events).toHaveLength(1);
+    rig.destroy();
+  });
   it('keeps the no-shot camera state and copies fixed-shot lens and quaternion', () => {
     const { view, camera, tick } = fixture();
     const before = position(camera);

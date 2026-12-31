@@ -90,7 +90,7 @@ passthrough to instance properties (`alpha`, `visible`, `label`,
 |---|---|---|
 | `mixins/index.ts` | Barrel re-exporting all mixins **for external/app consumption only** — see the cycle section for why internal Caper code must not import through it. | re-exports of all modules below |
 | `mixins/lifecycle.ts` | The Caper display lifecycle as a mixin: `added`/`removed` event wiring, `app.onResize` connection (`autoResize`), ticker `update` with priority (`autoUpdate`), `onDestroy` + tracked teardown. Extracted from `Container` so non-`Container` Pixi bases (`ParticleContainer`, `SpineAnimation`) share it. Concrete constructors call `_initLifecycle(config)` after `bindAllMethods`. | `WithLifecycle`, `ILifecycle`, `LifecycleConfig` |
-| `mixins/animated.ts` | GSAP-backed tween/timeline helpers (`animate`, `animateSequence`, `shake`, `pulse`, `bob`) plus three Signals for tween lifecycle. | `Animated`, `IAnimated`, `GSAPAnimationConfigExtended` |
+| `mixins/animated.ts` | GSAP-backed tween/timeline helpers (`animate`, `animateSequence`, `shake`, `pulse`, `bob`) plus three Signals for tween lifecycle. Decorative `shake`, `pulse`, and `bob` honor `app.motion.reduced` unless `always: true`; they return a finished awaitable tween when skipped, and restore transforms and stop when reduced turns on. `animate` / `animateSequence` are unaffected. | `Animated`, `IAnimated`, `GSAPAnimationConfigExtended` |
 | `mixins/focus.ts` | DOM-focus / accessibility bridge: wires Pixi's `accessible*` fields and pointer events into `onFocus`/`onFocusIn`/`onFocusOut`/`onBlur` Signals, delegates active-focus tracking to `Application.getInstance().focus`. | `Focusable`, `IFocusable` (type re-exported from `../plugins`) |
 | `mixins/interaction.ts` | Lazily maps arbitrary Pixi `FederatedEvent` names to per-event-name `Signal`s via `onInteraction(eventName)`. | `Interactive`, `IInteractive`, `InteractionSignal` |
 | `mixins/signals.ts` | Gives a class a `signalConnections: SignalConnections` bag and `addSignalConnection`/`connectSignal`/`connectAction`, auto-disconnected in `destroy()`. | `WithSignals`, `ISignalContainer` |
@@ -286,6 +286,12 @@ explanation in-repo.
   autocompleting `SpriteProps`) is a compile-time-only guarantee from
   `props.ts` + `buildFactoryMethod`'s generics; nothing stops a runtime
   caller from passing garbage through `add.existing` or `resolveUnknownKeys`.
+- **`app.motion`** (`MotionPlugin`, `app.motion`) controls decorative utility
+  tweens on every `Animated` instance. `shake` / `pulse` / `bob` no-op (resolve
+  immediately) when `app.motion.reduced` is `true` unless the call passes
+  `{ always: true }`. `@caperjs/plugin-klipp`'s `CameraRig.shake` follows the
+  same `reduced` / `always` rules. Scene transitions and other GSAP paths are
+  not gated.
 - **`Focusable` and `Interactive` both unconditionally set
   `this.eventMode = 'static'`** in their constructors
   (`focus.ts:40`, `interaction.ts:32`). Stacking both mixins on one class is

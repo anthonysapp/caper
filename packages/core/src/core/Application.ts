@@ -65,6 +65,7 @@ import { type IDevToolsPlugin } from '../plugins/DevToolsPlugin';
 import { IFullScreenPlugin } from '../plugins/FullScreenPlugin';
 import { type IGSAPPlugin } from '../plugins/GSAPPlugin';
 import { ILookupPlugin } from '../plugins/LookupPlugin';
+import type { IMotionPlugin } from '../plugins/MotionPlugin';
 import type { IOrientationPlugin } from '../plugins/OrientationPlugin';
 import { ITimerPlugin } from '../plugins/TimerPlugin';
 import { shouldEnableScreenDebug } from '../plugins/screenDebugFlag';
@@ -379,6 +380,10 @@ export class Application extends PIXIPApplication implements IApplication {
       this._resizer = this.getPlugin<IResizerPlugin>('resizer');
     }
     return this._resizer;
+  }
+
+  public get motion(): IMotionPlugin {
+    return this.getPlugin<IMotionPlugin>('motion');
   }
 
   protected _breakpoints: IBreakpointPlugin;
