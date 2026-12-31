@@ -138,4 +138,28 @@ describe('destroyAnimations', () => {
     expect([slide.parent, sequence.parent]).toEqual([null, null]);
     expect(called).toEqual([]);
   });
+
+  it('does the same for a tween with keyframes, which GSAP runs as a timeline of its own', async () => {
+    const view = new (Animated(Base))();
+    const called: string[] = [];
+    const steps = view.animate({
+      keyframes: [{ x: 50, duration: 1, onComplete: () => called.push('step') }, { x: 90, duration: 1 }],
+      onInterrupt: () => called.push('interrupt'),
+    });
+    const waiting = steps.then(() => 'went on');
+    steps.progress(0.25);
+    const at = view.x;
+    view.destroyAnimations();
+    expect(await waiting).toBe('went on');
+    expect(view.x).toBe(at);
+    expect(called).toEqual(['interrupt']);
+  });
+
+  it('does not move an object whose animation has not drawn a frame yet', async () => {
+    const view = new (Animated(Base))();
+    const waiting = view.animate({ x: 50, duration: 5 }).then(() => 'went on');
+    view.destroyAnimations();
+    expect(await waiting).toBe('went on');
+    expect(view.x).toBe(10);
+  });
 });

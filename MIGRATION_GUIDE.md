@@ -43,7 +43,7 @@ with `hud.make.*` to build the child.
 **Destroying an object stops its own animations, and only those.**
 
 - Anything started with `animate`, `shake`, `pulse` or `bob` on it is stopped. Before, GSAP kept moving the destroyed
-  object and threw an error on every frame. Code that waits for such a tween goes on; its callbacks are not called.
+  object and threw an error on every frame. Code that waits for such a tween goes on, and its `onComplete` is not called.
 - Before, destroying any plain object also stopped every animation in the game that was registered with `addAnimation`.
   If you started some again to work around that, remove it.
 

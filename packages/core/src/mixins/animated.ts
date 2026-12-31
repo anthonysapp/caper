@@ -11,12 +11,12 @@ export interface GSAPAnimationConfigExtended extends gsap.TweenVars {}
  * Type for GSAP entity.
  */
 type GSAPEntity = gsap.core.Tween | gsap.core.Timeline;
-/** Stops an animation where it is. Code that waits for it goes on, but its callbacks are not called. */
+
+/** Stops an animation where it is, and lets code that waits for it go on. GSAP leaves that code hanging. */
 function release(animation: GSAPEntity): void {
   animation.kill();
-  for (const callback of ['onStart', 'onUpdate', 'onRepeat', 'onComplete'] as const) animation.eventCallback(callback, null);
-  // Only this makes GSAP settle the promise. A killed animation moves nothing.
-  animation.totalProgress(1);
+  const { _prom } = animation as { _prom?: (() => void) | 0 };
+  if (_prom) _prom();
 }
 
 /**
