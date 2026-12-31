@@ -109,8 +109,7 @@ export function findConfigObject(ast) {
  * caper.config.ts. So these are pulled with the same oxc AST parse discovery
  * already uses rather than by importing the file: importing pulls in
  * @caperjs/core, whose @pixi/sound + GSAP deps run
- * browser-only top-level side effects that throw under Node (see
- * `validateCaperConfig` for the gory details).
+ * browser-only top-level side effects that throw under Node.
  *
  * Only boolean literals are honoured. A missing, empty, or unparseable
  * config silently yields the defaults — this runs before the normal config

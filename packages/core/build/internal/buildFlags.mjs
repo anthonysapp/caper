@@ -27,7 +27,7 @@ export function readCaperBuildFlags() {
       try {
         flags.orientation = readOrientationLock(prop.value);
       } catch {
-        // silent here, like every other build flag; the schema reports it
+        // silent here, like every other build flag; TypeScript reports it
       }
       continue;
     }

@@ -2,7 +2,7 @@
  * Dev-server coverage for the preset.
  *
  * Half of caper's plugins only ever run in `serve` mode — the dev-helper
- * websocket bridge, caper.config validation via `ssrLoadModule`, the asset
+ * websocket bridge, caper.config type generation, the asset
  * manifest watcher, and all five discovery plugins. A production build diff says
  * nothing about them, so this starts a real Vite dev server against
  * `test/fixtures/app` and asks it to transform each virtual module.
@@ -102,7 +102,7 @@ describe('dev server', () => {
     expect(await load('virtual:caper-plugins')).toContain('pluginsList');
   });
 
-  it('loads and validates caper.config.ts', async () => {
+  it('loads the caper.config.ts virtual module', async () => {
     const code = await load('virtual:caper-config');
     expect(code).toContain('caper.config');
   });

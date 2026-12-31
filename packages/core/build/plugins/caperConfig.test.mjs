@@ -8,15 +8,71 @@
  * `watch: null`), so the hooks are driven directly with a stub server.
  */
 import fs from 'node:fs';
+import { EventEmitter } from 'node:events';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { resolveConfig } from 'vite';
 import { caper } from '../index.mjs';
-import { caperConfigPlugin, pluginTypeImports } from './caperConfig.mjs';
+import { caperConfigPlugin, createDevConfigChecker, pluginTypeImports } from './caperConfig.mjs';
 import { parse } from '../internal/ast.mjs';
 import { logger } from '../internal/util.mjs';
+
+describe('dev config checker', () => {
+  it('sends errors, replays them to new clients, and forgets them when the next check starts', () => {
+    const ws = new EventEmitter();
+    ws.send = vi.fn();
+    const workers = [];
+    const run = createDevConfigChecker({ ws }, '/game', () => {
+      const worker = new EventEmitter();
+      workers.push(worker);
+      return worker;
+    });
+    const log = vi.spyOn(logger, 'error').mockImplementation(() => {});
+    try {
+      run();
+      workers[0].emit('message', [{ line: 2, column: 4, message: 'defualtScene' }]);
+      expect(ws.send).toHaveBeenCalledWith({
+        type: 'error',
+        err: {
+          message: 'caper.config.ts has 1 mistake(s):\n  caper.config.ts:2:4  defualtScene',
+          id: '/game/caper.config.ts', plugin: 'vite-plugin-caper-config', stack: '',
+        },
+      });
+      ws.emit('connection');
+      expect(ws.send).toHaveBeenCalledTimes(2);
+      // The page reloads and connects again while the next check is still running.
+      run();
+      ws.emit('connection');
+      workers[1].emit('message', []);
+      ws.emit('connection');
+      expect(ws.send).toHaveBeenCalledTimes(2);
+      run();
+      run();
+      workers[2].emit('message', [{ line: 1, column: 1, message: 'stale' }]);
+      expect(ws.send).toHaveBeenCalledTimes(2);
+      workers[3].emit('message', []);
+    } finally {
+      log.mockRestore();
+    }
+  });
+
+  it('warns when a worker crashes without throwing into the dev server', () => {
+    const ws = new EventEmitter();
+    ws.send = vi.fn();
+    const worker = new EventEmitter();
+    const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {});
+    try {
+      const run = createDevConfigChecker({ ws }, '/game', () => worker);
+      run();
+      expect(() => worker.emit('error', new Error('worker crashed'))).not.toThrow();
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining('worker crashed'));
+    } finally {
+      warn.mockRestore();
+    }
+  });
+});
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const fixtureRoot = path.resolve(here, '../../test/fixtures/app');
@@ -43,7 +99,7 @@ function wire() {
       add: (target) => watched.push(target),
       on: (_event, handler) => handlers.push(handler),
     },
-    ws: { send: () => {} },
+    ws: { on: () => {}, send: () => {} },
     // Every id is "loaded", so a test can see which modules a file event invalidates.
     environments: {
       client: {
@@ -146,6 +202,8 @@ describe('npm plugin type imports', () => {
       "import type {} from '@caperjs/plugin-3d';",
       "import type {} from '@caperjs/plugin-z';",
     ]);
+    expect(types).toContain('"3d": typeof import(\'@caperjs/plugin-3d\').default;');
+    expect(types).toContain('"z": typeof import(\'@caperjs/plugin-z\').default;');
   });
 
   it('omits packages that are unlisted, missing, or lack declarations', async () => {
@@ -155,7 +213,10 @@ describe('npm plugin type imports', () => {
       ['@caperjs/plugin-untyped', {}],
     ]);
 
-    expect(await generatedAppTypes()).not.toContain('import type {} from');
+    const types = await generatedAppTypes();
+    expect(types).not.toContain('import type {} from');
+    expect(types).not.toContain('"unlisted": typeof import(');
+    expect(types).not.toContain('"untyped": typeof import(');
   });
 
   it('ignores local, inactive, and dynamic config entries', () => {

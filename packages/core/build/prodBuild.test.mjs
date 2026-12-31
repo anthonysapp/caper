@@ -80,3 +80,34 @@ describe('production build', () => {
     expect(fs.existsSync(path.join(fixtureRoot, 'src/types/caper-app.d.ts'))).toBe(true);
   });
 });
+
+it('checks the config in a copied production app', async () => {
+  const gameRoot = fs.mkdtempSync(path.join(path.dirname(fixtureRoot), 'caper-prod-config-'));
+  try {
+    fs.cpSync(fixtureRoot, gameRoot, { recursive: true });
+    fs.writeFileSync(path.join(gameRoot, 'tsconfig.json'), JSON.stringify({
+      compilerOptions: {
+        baseUrl: '.', paths: {
+          '@/*': ['src/*'],
+          '@caperjs/core': [path.join(coreSrc, 'index.ts')],
+        },
+        module: 'ESNext', moduleResolution: 'Bundler', target: 'ESNext',
+        strict: true, skipLibCheck: true,
+      },
+      include: ['caper.config.ts', 'src/**/*.d.ts'],
+    }));
+    const options = {
+      configFile: false, root: gameRoot, logLevel: 'silent',
+      plugins: [caper({ assets: false })],
+      build: { outDir: path.join(gameRoot, 'dist'), emptyOutDir: true },
+      resolve: { alias: { '@caperjs/core': coreSrc } },
+    };
+    await expect(build(options)).resolves.toBeDefined();
+
+    const configPath = path.join(gameRoot, 'caper.config.ts');
+    fs.writeFileSync(configPath, fs.readFileSync(configPath, 'utf8').replace('defaultScene:', 'defualtScene:'));
+    await expect(build(options)).rejects.toThrow(/defualtScene/);
+  } finally {
+    fs.rmSync(gameRoot, { recursive: true, force: true });
+  }
+}, 180_000);

@@ -11,7 +11,7 @@ import { Plugin, type IPlugin } from './Plugin';
  */
 
 export interface GSAPPluginOptions {
-  /** Custom easing functions to register with GSAP */
+  /** Named easing functions registered with GSAP at plugin init. @default {} */
   eases: Eases;
 }
 

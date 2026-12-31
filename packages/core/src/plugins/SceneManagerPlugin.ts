@@ -59,12 +59,19 @@ export type LoadSceneMethod =
 export type SplashHideWhen = 'firstSceneEnter' | 'requiredAssetsLoaded';
 export type SplashZOrder = 'top' | 'bottom';
 
+/** Splash screen shown while the app boots and before the first scene is ready. */
 export type SplashOptions = {
+  /** Splash transition instance or constructor. No splash when omitted or null. @default null */
   view: ISceneTransition | typeof SceneTransition | null;
+  /** Whether the splash sits above or below scene transitions in the stack. @default 'top' */
   zOrder: SplashZOrder;
+  /** When to remove the splash: first scene entering, or once required assets finish loading. @default 'firstSceneEnter' */
   hideWhen: SplashHideWhen;
+  /** Assets to load before the splash can hide when `hideWhen` is `requiredAssetsLoaded`. */
   preload?: {
+    /** Individual assets or aliases to preload with the splash. @default [] */
     assets?: AssetTypes;
+    /** Asset bundles to preload with the splash. @default [] */
     bundles?: BundleTypes;
   };
 };

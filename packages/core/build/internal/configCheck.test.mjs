@@ -1,0 +1,120 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { afterEach, describe, expect, it } from 'vitest';
+import { checkConfig, formatConfigErrors } from './configCheck.mjs';
+
+const coreSrc = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../src');
+let root;
+
+function game(source) {
+  root = fs.mkdtempSync(path.join(os.tmpdir(), 'caper-config-check-'));
+  fs.mkdirSync(path.join(root, 'src/types'), { recursive: true });
+  fs.mkdirSync(path.join(root, 'src/plugins'), { recursive: true });
+  fs.writeFileSync(path.join(root, 'tsconfig.json'), JSON.stringify({
+    compilerOptions: {
+      baseUrl: '.', paths: { '@caperjs/core': [path.join(coreSrc, 'index.ts')] },
+      module: 'ESNext', moduleResolution: 'Bundler', target: 'ESNext',
+      strict: true, skipLibCheck: true,
+    },
+    include: ['caper.config.ts', 'src/**/*.d.ts'],
+  }));
+  fs.writeFileSync(path.join(root, 'src/plugins/Crunch.ts'),
+    'export default class Crunch { initialize(options: { speed: number; enabled?: boolean }) { return options; } }\n');
+  fs.writeFileSync(path.join(root, 'src/plugins/Physics.ts'),
+    'export default class Physics { async initialize(options?: Partial<{ gravity: number }>, app?: unknown) { return [options, app]; } }\n');
+  fs.writeFileSync(path.join(root, 'src/types/caper-app.d.ts'), `
+import type {} from '@caperjs/core';
+declare module '@caperjs/core' {
+  interface AppTypeOverrides {
+    Scenes: 'start' | 'game';
+    Plugins: 'crunch' | 'physics' | 'untyped';
+    PluginClasses: {
+      crunch: typeof import('../plugins/Crunch').default;
+      physics: typeof import('../plugins/Physics').default;
+      untyped: never;
+    };
+  }
+}
+`);
+  fs.writeFileSync(path.join(root, 'caper.config.ts'), source);
+  return root;
+}
+
+afterEach(() => { if (root) fs.rmSync(root, { recursive: true, force: true }); root = undefined; });
+
+const imports = "import { defineConfig } from '@caperjs/core';\n";
+
+describe('checkConfig', () => {
+  it('reports twelve config mistakes from one TypeScript program', () => {
+    const mistakes = [
+      ["defualtScene: 'start'", 'defualtScene', true],
+      ['resizer: { minwidth: 3 }', 'minwidth', true],
+      ["defaultSceneLoadMethod: 'imediate'", 'imediate', true],
+      ["defaultScene: 'no-such-scene'", 'no-such-scene'],
+      ["plugins: ['no-such-plugin']", 'no-such-plugin'],
+      ["assets: { preload: { bundels: ['a'] } }", 'bundels', true],
+      ["logger: 'loud'", 'loud'],
+      ['focus: { usePixiAcessibility: true }', 'usePixiAcessibility', true],
+      ['data: { initail: {} }', 'initail', true],
+      ["splash: { hideWhen: 'never-ever' }", 'never-ever'],
+      ['input: { contrlos: {} }', 'contrlos', true],
+      ["i18n: { defaultLocal: 'en' }", 'defaultLocal', true],
+    ];
+    game(imports + mistakes.map(([body], i) => `export const c${i} = defineConfig({ id: 'x', ${body} });`).join('\n'));
+    const errors = checkConfig(root);
+    expect(errors).toHaveLength(mistakes.length);
+    for (const [index, [, name, nearMatch]] of mistakes.entries()) {
+      expect(errors[index].message).toContain(name);
+      if (nearMatch) expect(errors[index].message).toContain('Did you mean');
+    }
+    expect(formatConfigErrors(errors)).toMatch(/^caper\.config\.ts has 12 mistake\(s\):\n  caper\.config\.ts:\d+:\d+  /);
+  });
+
+  it('requires id and explains the removed useLayout option', () => {
+    game(imports + "defineConfig({ defaultScene: 'start' });\n" +
+      "defineConfig({ id: 'x', useLayout: true });\n");
+    const errors = checkConfig(root);
+    expect(errors).toHaveLength(2);
+    expect(errors[0].message).toContain('id');
+    expect(errors[1].message).toBe('Layout is always on now. Delete this line.');
+  });
+
+  it('accepts Pixi options and honors ts-expect-error', () => {
+    game(imports + `
+defineConfig({ id: 'x', resolution: 2, antialias: true, backgroundColor: 0x123456, useBackBuffer: true });
+// @ts-expect-error intentional invalid config
+defineConfig({ id: 'x', defualtScene: 'start' });
+`);
+    expect(checkConfig(root)).toEqual([]);
+  });
+
+  it('types known plugin options and allows an unknown class', () => {
+    game(imports + `
+defineConfig({ id: 'x', plugins: [['crunch', { options: { speed: 2 } }], ['untyped', { options: { anything: true } }]] });
+defineConfig({ id: 'x', plugins: [['physics', { options: { gravity: 2 } }], ['physics', { autoLoad: false }]] });
+defineConfig({ id: 'x', plugins: [['crunch', { options: { speeed: 2 } }]] });
+defineConfig({ id: 'x', plugins: [['physics', { options: { gravitty: 2 } }]] });
+`);
+    const errors = checkConfig(root);
+    expect(errors).toHaveLength(2);
+    expect(errors[0].message).toContain('speeed');
+    expect(errors[1].message).toContain('gravitty');
+  });
+
+  it("uses core's TypeScript when the game's has no compiler API", () => {
+    game(imports + "defineConfig({ id: 'x', defualtScene: 'start' });");
+    const stub = path.join(root, 'node_modules/typescript');
+    fs.mkdirSync(stub, { recursive: true });
+    fs.writeFileSync(path.join(stub, 'package.json'), '{ "name": "typescript", "version": "7.0.0", "main": "index.js" }');
+    fs.writeFileSync(path.join(stub, 'index.js'), 'module.exports = { version: "7.0.0" };');
+    expect(checkConfig(root)).toHaveLength(1);
+  });
+
+  it('returns no errors without a tsconfig', () => {
+    game(imports + "defineConfig({ id: 'x', defualtScene: 'start' });");
+    fs.rmSync(path.join(root, 'tsconfig.json'));
+    expect(checkConfig(root)).toEqual([]);
+  });
+});

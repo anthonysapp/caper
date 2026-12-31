@@ -50,13 +50,15 @@ type i18nImportListItem<T> = {
   json?: string;
 };
 
-/**
- * Type definition for i18n options.
- */
+/** Locale and translation file settings for the i18n plugin. */
 export type i18nOptions = {
+  /** Locale id used at boot and when a key is missing elsewhere. @default 'en' */
   defaultLocale: string;
+  /** Locale ids the app can switch to. @default ['en'] */
   locales: string[];
+  /** Load every locale file up front instead of on demand. @default false */
   loadAll: boolean;
+  /** Discovered locale modules or JSON paths (usually filled by the build). @default [] */
   files: i18nImportListItem<i18nDict>[];
 };
 

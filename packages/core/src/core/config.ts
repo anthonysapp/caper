@@ -3,8 +3,21 @@ import { type AppTypeOverrides, ImportList, type ImportListItem, Logger } from '
 import { AppConfig } from './types';
 
 type PluginId = AppTypeOverrides['Plugins'];
+type PluginClasses = AppTypeOverrides extends { PluginClasses: infer Classes } ? Classes : {};
+/** What the plugin's `initialize` takes. `any` for a plugin whose class is not known. */
+type PluginOptions<Id extends PluginId> = Id extends keyof PluginClasses
+  ? [PluginClasses[Id]] extends [never]
+    ? any
+    : PluginClasses[Id] extends abstract new (...args: any[]) => {
+          initialize: (options: infer Options, ...rest: any[]) => any;
+        }
+      ? Partial<NonNullable<Options>>
+      : any
+  : any;
 
-export type PluginConfig = PluginId | [PluginId, { autoLoad?: boolean; options?: any }];
+export type PluginConfig = PluginId | {
+  [Id in PluginId]: [Id, { autoLoad?: boolean; options?: PluginOptions<Id> }];
+}[PluginId];
 
 /**
  * Resolves the config's plugin list (which may be a mix of IDs and `[id, opts]`
@@ -43,7 +56,7 @@ export async function generatePluginList<T extends IPlugin = IPlugin>(plugins: P
     .filter(Boolean) as ImportList<T>;
 }
 
-export function defineConfig(config: Partial<AppConfig>) {
+export function defineConfig(config: AppConfig) {
   return config;
 }
 
