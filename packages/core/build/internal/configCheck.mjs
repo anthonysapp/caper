@@ -36,13 +36,22 @@ function readTsconfig(ts, tsconfigPath) {
   return ts.parseJsonConfigFileContent(config, ts.sys, path.dirname(tsconfigPath));
 }
 
-/** The game's tsconfig, or the one it references that covers `caper.config.ts`. */
-function findProject(ts, root, configPath) {
-  const main = readTsconfig(ts, path.join(root, 'tsconfig.json'));
-  const covers = (project) => project.fileNames.some((file) => path.resolve(file) === configPath);
-  if (covers(main)) return main;
-  const references = (main.projectReferences ?? []).map(ts.resolveProjectReferencePath).filter(ts.sys.fileExists);
-  return references.map((file) => readTsconfig(ts, file)).find(covers) ?? main;
+/**
+ * The settings to check the config with. In a game whose `tsconfig.json` only points at others, that is
+ * the one that covers `caper.config.ts`, or else the one that covers the game's own source.
+ */
+function findProject(ts, root, configPath, appTypes) {
+  const projects = new Map();
+  const read = (file) => {
+    if (projects.has(file) || !fs.existsSync(file)) return;
+    const project = readTsconfig(ts, file);
+    projects.set(file, project);
+    project.projectReferences?.forEach((reference) => read(path.resolve(ts.resolveProjectReferencePath(reference))));
+  };
+  read(path.join(root, 'tsconfig.json'));
+  const all = [...projects.values()];
+  const covering = (target) => all.find((project) => project.fileNames.some((file) => path.resolve(file) === target));
+  return covering(configPath) ?? covering(appTypes) ?? all[0];
 }
 
 /** Typecheck only the app config, with the declarations from its tsconfig and the ones Caper generates. */
@@ -51,8 +60,8 @@ export function checkConfig(root) {
   if (!fs.existsSync(configPath) || !fs.existsSync(path.join(root, 'tsconfig.json'))) return [];
 
   const ts = loadTypeScript(root);
-  const project = findProject(ts, root, configPath);
   const generated = [DTS_FILE_NAME, ASSET_DTS_FILE_NAME].map((name) => path.resolve(root, 'src/types', name));
+  const project = findProject(ts, root, configPath, generated[0]);
   const declarations = new Set([
     ...project.fileNames.filter((file) => file.endsWith('.d.ts')).map((file) => path.resolve(file)),
     ...generated.filter((file) => fs.existsSync(file)),
@@ -73,17 +82,18 @@ export function checkConfig(root) {
     return { line: line + 1, column: character + 1 };
   };
   const bare = file.statements.find((node) => ts.isExportAssignment(node) && ts.isObjectLiteralExpression(node.expression));
-  if (bare) {
-    const message = 'Wrap this object in defineConfig({ ... }). Caper cannot read or check it otherwise.';
-    return [{ ...at(bare.expression.getStart(file)), message }];
-  }
-  return [...program.getSyntacticDiagnostics(file), ...program.getSemanticDiagnostics(file)]
+  const unwrapped = bare ? [{
+    ...at(bare.expression.getStart(file)),
+    message: 'Wrap this object in defineConfig({ ... }). Caper cannot read or check it otherwise.',
+  }] : [];
+  const errors = [...program.getSyntacticDiagnostics(file), ...program.getSemanticDiagnostics(file)]
     .filter((diagnostic) => diagnostic.category === ts.DiagnosticCategory.Error)
     .map((diagnostic) => ({
       ...at(diagnostic.start ?? 0),
       message: removedOptionMessage(ts, file, diagnostic)
         ?? ts.flattenDiagnosticMessageText(diagnostic.messageText, ' '),
     }));
+  return [...unwrapped, ...errors];
 }
 
 export function formatConfigErrors(errors) {

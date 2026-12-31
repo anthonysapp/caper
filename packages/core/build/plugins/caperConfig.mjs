@@ -101,6 +101,7 @@ export function createDevConfigChecker(server, root, workerFactory = (gameRoot) 
       });
       worker.on('error', (error) => {
         failed = true;
+        if (worker !== current) return;
         logger.warn(`[caper] Config check worker failed: ${error.message}`);
       });
       worker.on('exit', (code) => {
@@ -482,7 +483,6 @@ declare module '@caperjs/core' {
       runDevCheck = createDevConfigChecker(server, root);
 
       const configPath = path.resolve(root, 'caper.config.ts');
-      const tsconfigPath = path.resolve(root, 'tsconfig.json');
       const scenesDir = path.resolve(root, 'src/scenes');
       const pluginsDir = path.resolve(root, 'src/plugins');
       const popupsDir = path.resolve(root, 'src/popups');
@@ -497,7 +497,8 @@ declare module '@caperjs/core' {
         const isEntity = file.startsWith(entitiesDir);
         const isUI = file.startsWith(uisDir);
         const isLocale = file.startsWith(localesDir);
-        const isConfig = file === configPath || file === tsconfigPath;
+        const isConfig = file === configPath ||
+          (path.dirname(file) === path.resolve(root) && /^tsconfig.*\.json$/.test(path.basename(file)));
 
         if (!isScene && !isPlugin && !isPopup && !isEntity && !isUI && !isLocale && !isConfig) return;
 

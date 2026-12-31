@@ -99,12 +99,13 @@ function wire() {
   const watched = [];
   const handlers = [];
   const invalidated = [];
+  const sent = [];
   const server = {
     watcher: {
       add: (target) => watched.push(target),
       on: (_event, handler) => handlers.push(handler),
     },
-    ws: { on: () => {}, send: () => {} },
+    ws: { on: () => {}, send: (message) => sent.push(message) },
     // Every id is "loaded", so a test can see which modules a file event invalidates.
     environments: {
       client: {
@@ -117,7 +118,7 @@ function wire() {
   };
   plugin.configResolved({ root });
   plugin.configureServer(server);
-  return { watched, handlers, invalidated };
+  return { watched, handlers, invalidated, sent };
 }
 
 describe('dev watcher', () => {
@@ -136,11 +137,14 @@ describe('dev watcher', () => {
   });
 
   // Vite reloads the page for it, and the page would get the old mistake back.
-  it('checks again when tsconfig.json changes', async () => {
-    const info = vi.spyOn(logger, 'info').mockImplementation(() => {});
-    const { handlers } = wire();
-    await handlers[0](path.resolve(root, 'tsconfig.json'));
-    expect(info.mock.calls.flat().join('\n')).toContain('Config file changed');
+  it.each(['tsconfig.json', 'tsconfig.app.json'])('checks again when %s changes', async (name) => {
+    vi.spyOn(logger, 'error').mockImplementation(() => {});
+    fs.writeFileSync(path.join(root, 'tsconfig.json'), '{}');
+    fs.writeFileSync(path.join(root, 'caper.config.ts'), "export default { id: 'x' };");
+    const { handlers, sent } = wire();
+    await handlers[0](path.resolve(root, name));
+    expect(sent).toEqual([{ type: 'full-reload' }]);
+    await vi.waitFor(() => expect(sent[1]?.err.message).toContain('Wrap this object in defineConfig'), 10_000);
   });
 
   // Without this the reloaded page gets the old list: "Scene item not found" until the server restarts.

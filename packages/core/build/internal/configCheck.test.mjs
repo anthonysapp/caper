@@ -115,22 +115,30 @@ defineConfig({ id: 'x', plugins: [['physics', { options: { gravitty: 2 } }]] });
     expect(checkConfig(root)).toHaveLength(1);
   });
 
-  it('uses the referenced tsconfig that covers the config, and always the generated types', () => {
-    game(imports + "defineConfig({ id: 'x', defaultScene: 'no-such-scene' });");
+  it.each([
+    ['the referenced tsconfig that covers the config', ['./tsconfig.node.json', './tsconfig.app.json'], ['caper.config.ts']],
+    ['a tsconfig behind another reference', ['./tsconfig.more.json'], ['caper.config.ts']],
+    ['the tsconfig that covers src when none covers the config', ['./tsconfig.node.json', './tsconfig.app.json'], ['src']],
+  ])('uses %s, and always the generated types', (_name, references, include) => {
+    game(imports + "defineConfig({ id: 'x', defaultScene: 'no-such-scene' });\nexport const wrong: OnlyInAssets = 'b';");
+    fs.writeFileSync(path.join(root, 'src/types/caper-assets.d.ts'), "declare type OnlyInAssets = 'a';\n");
     const options = JSON.parse(fs.readFileSync(path.join(root, 'tsconfig.json'), 'utf8')).compilerOptions;
     const write = (name, content) => fs.writeFileSync(path.join(root, name), JSON.stringify(content));
-    write('tsconfig.json', { files: [], references: [{ path: './tsconfig.node.json' }, { path: './tsconfig.app.json' }] });
+    write('tsconfig.json', { files: [], references: references.map((file) => ({ path: file })) });
+    write('tsconfig.more.json', { files: [], references: [{ path: './tsconfig.json' }, { path: './tsconfig.app.json' }] });
     write('tsconfig.node.json', { files: ['vite.config.ts'] });
-    write('tsconfig.app.json', { compilerOptions: options, include: ['caper.config.ts'] });
+    write('tsconfig.app.json', { compilerOptions: options, include });
     const errors = checkConfig(root);
-    expect(errors).toHaveLength(1);
+    expect(errors).toHaveLength(2);
     expect(errors[0].message).toContain('no-such-scene');
+    expect(errors[1].message).toContain('"b"');
   });
 
   it('asks for defineConfig when the default export is a bare object', () => {
-    game("export default { id: 'x', defualtScene: 'start' };");
+    game("export default { id: 'x', defualtScene: 'start', application: MissingClass };");
     expect(checkConfig(root)).toEqual([
       { line: 1, column: 16, message: 'Wrap this object in defineConfig({ ... }). Caper cannot read or check it otherwise.' },
+      { line: 1, column: 63, message: "Cannot find name 'MissingClass'." },
     ]);
     game("import type { AppConfig } from '@caperjs/core';\nexport default { id: 'x' } satisfies AppConfig;");
     expect(checkConfig(root)).toEqual([]);
