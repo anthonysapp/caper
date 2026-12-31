@@ -1,4 +1,4 @@
-import { FlexContainer, Input, defineScene } from '@caperjs/core';
+import { FlexContainer, Input, defineScene, type FocusOverlayOptions } from '@caperjs/core';
 
 import BaseScene from '@/scenes/BaseScene';
 
@@ -15,8 +15,8 @@ const overlaySettings = {
   activeFilter: ['mobile', 'touch'],
   marginTop: 60,
   scale: 2.5,
-  backing: { active: true, color: 0x0 },
-};
+  backing: { active: true, options: { color: 0x0 } },
+} satisfies Partial<FocusOverlayOptions>;
 
 export default class UIScene extends BaseScene {
   public title = 'UI Input';
@@ -49,7 +49,7 @@ export default class UIScene extends BaseScene {
         minWidth: 400,
         padding: [20, 30],
         bg: { radius: 200, stroke: { width: 6, color: 0x0 } },
-        selectionColor: 0x00ff00,
+        selection: { color: 0x00ff00 },
         layout: { width: 412, height: 70 },
       }),
       { label: 'input' },
@@ -62,7 +62,7 @@ export default class UIScene extends BaseScene {
         padding: [12, 15],
         error: {
           input: { fill: 0xff0000 },
-          bg: { fill: 0xf5e0df, stroke: { width: 2, color: 0xff0000 } },
+          bg: { fill: { color: 0xf5e0df }, stroke: { width: 2, color: 0xff0000 } },
         },
         type: 'tel',
         regex: /^1?-?\(?([2-9][0-9]{2})\)?[-. ]?([2-9][0-9]{2})[-. ]?([0-9]{4})$/,
@@ -153,7 +153,6 @@ export default class UIScene extends BaseScene {
           scaleOnType: 0.7,
           animationOnType: { duration: 0.2, alpha: 1 },
           offsetOnType: { x: -12, y: 2 },
-          layout: { width: 400, height: 70, transformOrigin: 'top left' },
         },
         padding: [15, 15],
         bg: {

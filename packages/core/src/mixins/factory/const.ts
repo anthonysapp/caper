@@ -51,11 +51,11 @@ import {
 /**
  * Keys consumed by text-family factory builds (`text`, `htmlText`,
  * `bitmapText`). Shared here so the three schemas don't drift — each one
- * flattens `{text, style, roundPixels, resolution, anchor, pivot}` into
+ * flattens `{text, style, textureStyle, roundPixels, resolution, anchor, pivot}` into
  * the Pixi constructor options in `build`, so all those keys must be
  * excluded from the schema's unknown-keys passthrough.
  */
-const TEXT_CONSUMED_KEYS = ['text', 'roundPixels', 'resolution', 'style', 'anchor', 'pivot'] as const;
+const TEXT_CONSUMED_KEYS = ['text', 'roundPixels', 'resolution', 'style', 'textureStyle', 'anchor', 'pivot'] as const;
 
 // Pixi reads these ParticleContainer options only in its constructor (it builds the per-property
 // upload layout there), so they must go in, not be assigned afterwards by the factory passthrough.
@@ -66,7 +66,7 @@ const ParticleContainerConstructorKeys = [
   'roundPixels',
   'texture',
   'particles',
-] as (keyof ParticleContainerConfig)[];
+] as const satisfies readonly (keyof ParticleContainerConfig)[];
 
 /**
  * Factory method table consumed by the `Factory()` mixin. Almost every
@@ -177,6 +177,7 @@ export const defaultFactoryMethods = {
               roundPixels: props.roundPixels,
               resolution: props.resolution,
               style: props.style,
+              textureStyle: props.textureStyle,
               anchor: props.anchor ? resolvePointLike(props.anchor, true) : undefined,
               pivot: props.pivot ? resolvePointLike(props.pivot, true) : undefined,
             }
@@ -195,6 +196,7 @@ export const defaultFactoryMethods = {
               roundPixels: props.roundPixels,
               resolution: props.resolution,
               style: props.style,
+              textureStyle: props.textureStyle,
               anchor: props.anchor ? resolvePointLike(props.anchor, true) : undefined,
               pivot: props.pivot ? resolvePointLike(props.pivot, true) : undefined,
             }

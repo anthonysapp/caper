@@ -92,6 +92,7 @@ export const UICanvasConfigKeys: (keyof UICanvasConfig)[] = [
   'useAppSize',
   'useSafeArea',
   'layout',
+  'autoLayoutChildren',
 ];
 
 export type UICanvasProps = {

@@ -4,6 +4,8 @@ Breaking changes between Caper versions, newest first. Each entry says what chan
 
 ## Next release
 
+**Factory `add`/`make` prop objects are strictly typed.** A typo or custom key in a prop literal is now a TypeScript error. Runtime factory behavior is unchanged. Set custom fields on the instance after creation.
+
 **The `useLayout` option is gone. Layout is always on.** `FlexContainer`, `UICanvas` and `Input` need it,
 and the app template already turned it on.
 

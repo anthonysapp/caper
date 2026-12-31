@@ -752,6 +752,8 @@ Most methods auto-resolve these from a single props object:
 }
 ```
 
+Only names on the method's `*Props` type compile; typos fail `tsc`, and custom fields belong on the instance after `add`/`make`.
+
 ### 6.3 Canonical snippet
 
 Composition of a title + body inside a vertically-centered flex container:

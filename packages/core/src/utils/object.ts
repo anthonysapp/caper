@@ -8,7 +8,7 @@ import { DeepPartial } from './types';
  * @param {K[]} keys The keys to pluck from the original object.
  * @returns {Pick<T, K>} A new object with only the plucked keys.
  */
-export function pluck<T extends object, K extends keyof T>(obj: T, keys: K[]): Pick<T, K> {
+export function pluck<T extends object, K extends keyof T>(obj: T, keys: readonly K[]): Pick<T, K> {
   return keys.reduce((acc, key) => (key in obj ? { ...acc, [key]: obj[key] } : acc), {} as Pick<T, K>);
 }
 

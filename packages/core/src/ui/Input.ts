@@ -93,7 +93,7 @@ export type FocusOverlayOptions = {
   /** Backing configuration */
   backing: {
     active: boolean;
-    options: Partial<ColorOptions>;
+    options?: Partial<ColorOptions>;
   };
 };
 
@@ -123,12 +123,12 @@ type ExtraPlaceholderOptions = {
   /** Scale factor when typing */
   scaleOnType: PointLike;
   /** Animation configuration when typing */
-  animationOnType: {
+  animationOnType: Partial<{
     duration: number;
     ease: EaseString;
     tint: number;
     alpha: number;
-  };
+  }>;
 };
 
 /**
@@ -190,7 +190,7 @@ export interface InputOptions extends Partial<TextProps> {
     input?: {
       fill?: number;
     };
-    bg?: Partial<Omit<BgStyleOptions, 'stroke'>>;
+    bg?: Partial<BgStyleOptions>;
   };
   /** Focus overlay configuration */
   focusOverlay: Partial<FocusOverlayOptions>;
@@ -1030,7 +1030,7 @@ export class Input extends Focusable(Interactive(WithSignals(Container))) {
       if (this.error && this.error !== hasError) {
         this.input.style.fill = this.options?.error?.input?.fill || 0x0;
       } else {
-        this.input.style.fill = this.options.input?.style?.fill || 0x0;
+        this.input.style.fill = this.options.style?.fill || 0x0;
       }
       this.drawBg();
     }
