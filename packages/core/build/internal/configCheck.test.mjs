@@ -24,15 +24,18 @@ function game(source) {
     'export default class Crunch { initialize(options: { speed: number; enabled?: boolean }) { return options; } }\n');
   fs.writeFileSync(path.join(root, 'src/plugins/Physics.ts'),
     'export default class Physics { async initialize(options?: Partial<{ gravity: number }>, app?: unknown) { return [options, app]; } }\n');
+  fs.writeFileSync(path.join(root, 'src/plugins/Loose.ts'),
+    'export default class Loose { initialize(options: unknown, app: unknown) { return [options, app]; } }\n');
   fs.writeFileSync(path.join(root, 'src/types/caper-app.d.ts'), `
 import type {} from '@caperjs/core';
 declare module '@caperjs/core' {
   interface AppTypeOverrides {
     Scenes: 'start' | 'game';
-    Plugins: 'crunch' | 'physics' | 'untyped';
+    Plugins: 'crunch' | 'physics' | 'loose' | 'untyped';
     PluginClasses: {
       crunch: typeof import('../plugins/Crunch').default;
       physics: typeof import('../plugins/Physics').default;
+      loose: typeof import('../plugins/Loose').default;
       untyped: never;
     };
   }
@@ -92,7 +95,7 @@ defineConfig({ id: 'x', defualtScene: 'start' });
 
   it('types known plugin options and allows an unknown class', () => {
     game(imports + `
-defineConfig({ id: 'x', plugins: [['crunch', { options: { speed: 2 } }], ['untyped', { options: { anything: true } }]] });
+defineConfig({ id: 'x', plugins: [['crunch', { options: { speed: 2 } }], ['untyped', { options: { anything: true } }], ['loose', { options: { anything: true } }]] });
 defineConfig({ id: 'x', plugins: [['physics', { options: { gravity: 2 } }], ['physics', { autoLoad: false }]] });
 defineConfig({ id: 'x', plugins: [['crunch', { options: { speeed: 2 } }]] });
 defineConfig({ id: 'x', plugins: [['physics', { options: { gravitty: 2 } }]] });
@@ -110,6 +113,27 @@ defineConfig({ id: 'x', plugins: [['physics', { options: { gravitty: 2 } }]] });
     fs.writeFileSync(path.join(stub, 'package.json'), '{ "name": "typescript", "version": "7.0.0", "main": "index.js" }');
     fs.writeFileSync(path.join(stub, 'index.js'), 'module.exports = { version: "7.0.0" };');
     expect(checkConfig(root)).toHaveLength(1);
+  });
+
+  it('uses the referenced tsconfig that covers the config, and always the generated types', () => {
+    game(imports + "defineConfig({ id: 'x', defaultScene: 'no-such-scene' });");
+    const options = JSON.parse(fs.readFileSync(path.join(root, 'tsconfig.json'), 'utf8')).compilerOptions;
+    const write = (name, content) => fs.writeFileSync(path.join(root, name), JSON.stringify(content));
+    write('tsconfig.json', { files: [], references: [{ path: './tsconfig.node.json' }, { path: './tsconfig.app.json' }] });
+    write('tsconfig.node.json', { files: ['vite.config.ts'] });
+    write('tsconfig.app.json', { compilerOptions: options, include: ['caper.config.ts'] });
+    const errors = checkConfig(root);
+    expect(errors).toHaveLength(1);
+    expect(errors[0].message).toContain('no-such-scene');
+  });
+
+  it('asks for defineConfig when the default export is a bare object', () => {
+    game("export default { id: 'x', defualtScene: 'start' };");
+    expect(checkConfig(root)).toEqual([
+      { line: 1, column: 16, message: 'Wrap this object in defineConfig({ ... }). Caper cannot read or check it otherwise.' },
+    ]);
+    game("import type { AppConfig } from '@caperjs/core';\nexport default { id: 'x' } satisfies AppConfig;");
+    expect(checkConfig(root)).toEqual([]);
   });
 
   it('returns no errors without a tsconfig', () => {

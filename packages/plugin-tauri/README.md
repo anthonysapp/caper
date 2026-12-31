@@ -30,6 +30,7 @@ pnpm add @caperjs/plugin-tauri @tauri-apps/api @tauri-apps/plugin-store
 ```ts
 // caper.config.ts
 export default defineConfig({
+  id: 'my-game',
   plugins: [
     'tauri',
     // or, with options:

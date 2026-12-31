@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
+import { ASSET_DTS_FILE_NAME, DTS_FILE_NAME } from './util.mjs';
 
 const coreRequire = createRequire(import.meta.url);
 const removedOptions = { useLayout: 'Layout is always on now. Delete this line.' };
@@ -29,19 +30,35 @@ function removedOptionMessage(ts, file, diagnostic) {
   return message;
 }
 
-/** Typecheck only the app config, with ambient declarations from its tsconfig. */
+function readTsconfig(ts, tsconfigPath) {
+  const { config, error } = ts.readConfigFile(tsconfigPath, ts.sys.readFile);
+  if (error) throw new Error(ts.flattenDiagnosticMessageText(error.messageText, '\n'));
+  return ts.parseJsonConfigFileContent(config, ts.sys, path.dirname(tsconfigPath));
+}
+
+/** The game's tsconfig, or the one it references that covers `caper.config.ts`. */
+function findProject(ts, root, configPath) {
+  const main = readTsconfig(ts, path.join(root, 'tsconfig.json'));
+  const covers = (project) => project.fileNames.some((file) => path.resolve(file) === configPath);
+  if (covers(main)) return main;
+  const references = (main.projectReferences ?? []).map(ts.resolveProjectReferencePath).filter(ts.sys.fileExists);
+  return references.map((file) => readTsconfig(ts, file)).find(covers) ?? main;
+}
+
+/** Typecheck only the app config, with the declarations from its tsconfig and the ones Caper generates. */
 export function checkConfig(root) {
-  const configPath = path.join(root, 'caper.config.ts');
-  const tsconfigPath = path.join(root, 'tsconfig.json');
-  if (!fs.existsSync(configPath) || !fs.existsSync(tsconfigPath)) return [];
+  const configPath = path.resolve(root, 'caper.config.ts');
+  if (!fs.existsSync(configPath) || !fs.existsSync(path.join(root, 'tsconfig.json'))) return [];
 
   const ts = loadTypeScript(root);
-  const tsconfig = ts.readConfigFile(tsconfigPath, ts.sys.readFile);
-  if (tsconfig.error) throw new Error(ts.flattenDiagnosticMessageText(tsconfig.error.messageText, '\n'));
-  const parsed = ts.parseJsonConfigFileContent(tsconfig.config, ts.sys, root);
-  const declarations = parsed.fileNames.filter((file) => file.endsWith('.d.ts'));
+  const project = findProject(ts, root, configPath);
+  const generated = [DTS_FILE_NAME, ASSET_DTS_FILE_NAME].map((name) => path.resolve(root, 'src/types', name));
+  const declarations = new Set([
+    ...project.fileNames.filter((file) => file.endsWith('.d.ts')).map((file) => path.resolve(file)),
+    ...generated.filter((file) => fs.existsSync(file)),
+  ]);
   const program = ts.createProgram([configPath, ...declarations], {
-    ...parsed.options,
+    ...project.options,
     noEmit: true,
     skipLibCheck: true,
     incremental: false,
@@ -51,17 +68,22 @@ export function checkConfig(root) {
   });
   const file = program.getSourceFile(configPath);
   if (!file) return [];
+  const at = (start) => {
+    const { line, character } = file.getLineAndCharacterOfPosition(start);
+    return { line: line + 1, column: character + 1 };
+  };
+  const bare = file.statements.find((node) => ts.isExportAssignment(node) && ts.isObjectLiteralExpression(node.expression));
+  if (bare) {
+    const message = 'Wrap this object in defineConfig({ ... }). Caper cannot read or check it otherwise.';
+    return [{ ...at(bare.expression.getStart(file)), message }];
+  }
   return [...program.getSyntacticDiagnostics(file), ...program.getSemanticDiagnostics(file)]
     .filter((diagnostic) => diagnostic.category === ts.DiagnosticCategory.Error)
-    .map((diagnostic) => {
-      const position = file.getLineAndCharacterOfPosition(diagnostic.start ?? 0);
-      return {
-        line: position.line + 1,
-        column: position.character + 1,
-        message: removedOptionMessage(ts, file, diagnostic)
-          ?? ts.flattenDiagnosticMessageText(diagnostic.messageText, ' '),
-      };
-    });
+    .map((diagnostic) => ({
+      ...at(diagnostic.start ?? 0),
+      message: removedOptionMessage(ts, file, diagnostic)
+        ?? ts.flattenDiagnosticMessageText(diagnostic.messageText, ' '),
+    }));
 }
 
 export function formatConfigErrors(errors) {

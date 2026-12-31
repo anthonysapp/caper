@@ -160,13 +160,13 @@ asset trio, then config, then dev-helper, then PWA.
 3. `configResolved` captures `config.root` / `config.publicDir` in every plugin.
    `caperPwaDefaultsPlugin` runs `order: 'pre'` so it can mutate the PWA options
    object *before* `vite-plugin-pwa` snapshots it (`plugins/pwa.mjs:181`).
-4. `buildStart`: AssetPack starts in watch mode (`assetpack.mjs:246`);
+4. `configureServer`: the config plugin watches `caper.config.ts`, `tsconfig.json` and the
+   source dirs; the asset-types plugin watches the manifest; the dev-helper subscribes to
+   `caper:show-error`.
+5. `buildStart`: AssetPack starts in watch mode (`assetpack.mjs:246`);
    `assetTypesPlugin` waits 500ms for the manifest then writes `caper-assets.d.ts`;
    `caperConfigPlugin` discovers everything, writes `caper-app.d.ts`, then runs the
    TypeScript config check; errors post to the Vite overlay.
-5. `configureServer`: the config plugin watches `caper.config.ts` and five source
-   dirs; the asset-types plugin watches the manifest; the dev-helper subscribes to
-   `caper:show-error`.
 6. Browser requests `/`. `transformIndexHtml` (`order: 'pre'`) injects
    `viewport-fit=cover` and `<script type="module">import("caper-runtime")</script>`.
 7. `caper-runtime` loads, pulling the five virtual list modules and

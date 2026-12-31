@@ -353,6 +353,7 @@ Then in `caper.config.ts`:
 
 ```ts
 export default defineConfig({
+  id: 'my-game',
   application: KitchenSinkApplication,
   // ...
 });
@@ -438,6 +439,7 @@ Wire them in the main config:
 
 ```ts
 export default defineConfig({
+  id: 'my-game',
   actions,
   input: { controls },
   /* ... */

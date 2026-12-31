@@ -38,6 +38,7 @@ needed.
 ```ts
 // caper.config.ts
 export default defineConfig({
+  id: 'my-game',
   plugins: [
     '3d',
     // or, with options:

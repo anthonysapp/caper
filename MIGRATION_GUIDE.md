@@ -15,7 +15,7 @@ and the app template already turned it on.
 **`caper.config.ts` is now checked, and a mistake fails the build.** A typo, a wrong value, an unknown scene or plugin
 id, or a wrong plugin option shows up in the dev server and stops `vite build`. Both name the line.
 
-- `id` is now required in `defineConfig`.
+- `id` is now required in `defineConfig`, and a bare `export default { ... }` must be wrapped in `defineConfig({ ... })`.
 - Plugin options are typed from the plugin's `initialize`, where they used to accept anything.
 - `scenes`, `sceneImportList`, `scenesLocation` and `container` never did anything here, and are now marked deprecated.
 - Only this one file is checked, not the rest of the app. To let a line through, put `// @ts-expect-error` above it.

@@ -26,10 +26,12 @@ describe('dev config checker', () => {
     const workers = [];
     const run = createDevConfigChecker({ ws }, '/game', () => {
       const worker = new EventEmitter();
+      worker.terminate = vi.fn(() => worker.emit('exit', 1));
       workers.push(worker);
       return worker;
     });
     const log = vi.spyOn(logger, 'error').mockImplementation(() => {});
+    const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {});
     try {
       run();
       workers[0].emit('message', [{ line: 2, column: 4, message: 'defualtScene' }]);
@@ -53,8 +55,11 @@ describe('dev config checker', () => {
       workers[2].emit('message', [{ line: 1, column: 1, message: 'stale' }]);
       expect(ws.send).toHaveBeenCalledTimes(2);
       workers[3].emit('message', []);
+      expect(workers.map((worker) => worker.terminate.mock.calls.length)).toEqual([1, 1, 1, 0]);
+      expect(warn).not.toHaveBeenCalled();
     } finally {
       log.mockRestore();
+      warn.mockRestore();
     }
   });
 
@@ -128,6 +133,14 @@ describe('dev watcher', () => {
     const { handlers } = wire();
     await handlers[0](path.resolve(root, 'src/ui/HudPanel.ts'));
     expect(info.mock.calls.flat().join('\n')).toContain('UI file changed');
+  });
+
+  // Vite reloads the page for it, and the page would get the old mistake back.
+  it('checks again when tsconfig.json changes', async () => {
+    const info = vi.spyOn(logger, 'info').mockImplementation(() => {});
+    const { handlers } = wire();
+    await handlers[0](path.resolve(root, 'tsconfig.json'));
+    expect(info.mock.calls.flat().join('\n')).toContain('Config file changed');
   });
 
   // Without this the reloaded page gets the old list: "Scene item not found" until the server restarts.

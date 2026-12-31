@@ -68,11 +68,11 @@ function invalidateListModules(server) {
 
 const configCheckWorker = path.join(path.dirname(fileURLToPath(import.meta.url)), '../internal/configCheck.worker.mjs');
 
-/** Run one TypeScript check per worker and discard results superseded by a newer check. */
+/** Run each TypeScript check in a worker of its own. A newer check stops the one before it. */
 export function createDevConfigChecker(server, root, workerFactory = (gameRoot) =>
   new Worker(configCheckWorker, { workerData: { root: gameRoot } })) {
   const configPath = path.resolve(root, 'caper.config.ts');
-  let generation = 0;
+  let current;
   let lastFailure;
 
   server.ws.on('connection', () => {
@@ -80,14 +80,17 @@ export function createDevConfigChecker(server, root, workerFactory = (gameRoot) 
   });
 
   return () => {
-    const current = ++generation;
+    const previous = current;
+    current = undefined;
+    previous?.terminate();
     // The page reloads when a check starts. Do not hand it the mistake that was just fixed.
     lastFailure = undefined;
     try {
       const worker = workerFactory(root);
+      current = worker;
       let failed = false;
       worker.on('message', (errors) => {
-        if (current !== generation || errors.length === 0) return;
+        if (worker !== current || errors.length === 0) return;
         const message = formatConfigErrors(errors);
         logger.error(`[caper] ${message}`);
         lastFailure = {
@@ -101,7 +104,7 @@ export function createDevConfigChecker(server, root, workerFactory = (gameRoot) 
         logger.warn(`[caper] Config check worker failed: ${error.message}`);
       });
       worker.on('exit', (code) => {
-        if (code !== 0 && !failed) logger.warn(`[caper] Config check worker exited with code ${code}`);
+        if (code !== 0 && !failed && worker === current) logger.warn(`[caper] Config check worker exited with code ${code}`);
       });
     } catch (error) {
       logger.warn(`[caper] Config check worker failed: ${error.message}`);
@@ -479,6 +482,7 @@ declare module '@caperjs/core' {
       runDevCheck = createDevConfigChecker(server, root);
 
       const configPath = path.resolve(root, 'caper.config.ts');
+      const tsconfigPath = path.resolve(root, 'tsconfig.json');
       const scenesDir = path.resolve(root, 'src/scenes');
       const pluginsDir = path.resolve(root, 'src/plugins');
       const popupsDir = path.resolve(root, 'src/popups');
@@ -493,7 +497,7 @@ declare module '@caperjs/core' {
         const isEntity = file.startsWith(entitiesDir);
         const isUI = file.startsWith(uisDir);
         const isLocale = file.startsWith(localesDir);
-        const isConfig = file === configPath;
+        const isConfig = file === configPath || file === tsconfigPath;
 
         if (!isScene && !isPlugin && !isPopup && !isEntity && !isUI && !isLocale && !isConfig) return;
 
