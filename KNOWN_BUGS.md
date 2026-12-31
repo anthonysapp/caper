@@ -16,6 +16,7 @@ Process: when a defect is found, add it here with severity + file:line; when fix
 | Low | `packages/core/cli/addPlugin.mjs:162` (`pluginsArrayStart`) | `caper add 3d` / `caper add klipp` and the doctor `3d-config` / `klipp-config` rows use the first `plugins: [...]` in `caper.config.ts`, not the one inside the exported `defineConfig`. A config with an earlier object that has a `plugins` array gets that one edited and read. Fix: find the `defineConfig` call first. |
 | Low | `packages/core/cli/addPlugin.mjs` (`addPlugin`, pin lookup) | When `package.json` declares the plugin but it is not installed, the engine pin comes from `npm view` (the latest plugin's peer) while the package manager installs the declared, possibly older, plugin. Fix: ask the registry for the declared version's peers, or tell the user to install first. |
 | Low | `packages/core/cli/add.mjs:242` | `caper add <kind> <Name> --dir <path>` accepts a path outside the app, and the write follows symlinks (`existsSync` then a plain `writeFileSync`). Fix: write with flag `wx` and keep the real target folder inside the app, as `addPlugin.mjs` does for sample scenes. |
+| Medium | `packages/core/src/mixins/focus.ts:27` | **With `usePixiAccessibility: true` every control is read as "Press enter to focus".** The default `accessibleHint` becomes the `aria-label` and hides `accessibleTitle`. Fix: no default hint. |
 
 ## Open defects (first-party plugins)
 
