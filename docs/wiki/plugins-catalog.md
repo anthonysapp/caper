@@ -377,20 +377,19 @@ side effect (`:658`). `PixiPlugin.registerPIXI` only registers `ColorMatrixFilte
 
 ## LayoutPlugin (`LayoutPlugin`)
 
-`packages/core/src/plugins/LayoutPlugin.ts:74` — opt-in `@pixi/layout` integration.
-Loaded in `preInitialize` only when `config.useLayout` is true.
+`packages/core/src/plugins/LayoutPlugin.ts:74` — the `@pixi/layout` integration.
+Loaded in `preInitialize` for every app; there is no option to turn it off.
 
 **Interface.** None beyond `initialize`. Its whole job is the side effect of importing
-`@pixi/layout` (+ its devtools) and setting `Layout.defaultStyle` (`:105`):
+`@pixi/layout` (+ its devtools, in dev only) and setting `Layout.defaultStyle` (`:105`):
 containers `auto`-sized with `gap: 0`, leaves `intrinsic` with `flexShrink: 1`, shared
 defaults of `transformOrigin: '50%'`, `objectPosition: 'center'`, `flexDirection: 'row'`,
 `alignContent: 'stretch'`, `flexWrap: 'nowrap'`, `overflow: 'visible'`.
 
 **Gotchas.** Not exported from `plugins/index.ts`, and not in `defaults.ts` — reach it
-via `app.getPlugin('LayoutPlugin')` if you need it at all. Caper's own `FlexContainer` /
-`UICanvas` are independent of this plugin; enabling it changes the defaults for
-`container.layout` on **every** Pixi container, so turning it on mid-project can shift
-existing layouts. Defaults are set at initialize time, so anything reading
+via `app.getPlugin('LayoutPlugin')` if you need it at all. `FlexContainer`,
+`UICanvas` and `Input` need it. The defaults apply to `container.layout` on **every** Pixi
+container, not just Caper's. Defaults are set at initialize time, so anything reading
 `Layout.defaultStyle` before `preInitialize` sees the library defaults.
 
 ---

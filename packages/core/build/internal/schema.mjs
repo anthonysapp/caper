@@ -94,7 +94,8 @@ export const caperConfigSchema = z
       .optional(),
     useStore: z.boolean().optional(),
     useSpine: z.boolean().optional(),
-    useLayout: z.boolean().optional(),
+    // Removed. Listed so an upgrading game is told what to do.
+    useLayout: z.undefined({ error: 'Layout is always on now. Delete this line.' }).optional(),
     useVoiceover: z.boolean().optional(),
     useHash: z.boolean().optional(),
     // Build-time only — read by readCaperBuildFlags(), no runtime effect.

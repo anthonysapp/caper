@@ -43,3 +43,15 @@ describe('caperConfigSchema orientation object form', () => {
     },
   );
 });
+
+describe('caperConfigSchema removed options', () => {
+  it.each([true, false])('tells an upgrading game to delete useLayout: %o', (useLayout) => {
+    const result = caperConfigSchema.safeParse({ useLayout });
+    expect(result.success).toBe(false);
+    expect(result.error.issues.map((i) => [i.path, i.message])).toEqual([[['useLayout'], 'Layout is always on now. Delete this line.']]);
+  });
+
+  it('accepts a config without it', () => {
+    expect(caperConfigSchema.safeParse({}).success).toBe(true);
+  });
+});

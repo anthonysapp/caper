@@ -32,7 +32,6 @@ export default defineConfig({
   // },
   defaultSceneLoadMethod: 'immediate',
   defaultScene: 'start',
-  useLayout: true,
   data: {
     initial: initialData,
     backupKeys: [],

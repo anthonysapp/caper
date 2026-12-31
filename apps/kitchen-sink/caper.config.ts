@@ -124,7 +124,6 @@ export default defineConfig({
   sceneTransition: Transition,
   defaultSceneLoadMethod: 'transitionExitEnter',
   useSpine: true,
-  useLayout: true,
   showSceneDebugMenu: true,
   useVoiceover: true,
   defaultScene: 'start',

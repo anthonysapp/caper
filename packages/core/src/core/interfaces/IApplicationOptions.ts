@@ -35,7 +35,6 @@ export interface IApplicationOptions extends ApplicationOptions {
   logger: LoggerMode;
   useStore: boolean;
   useSpine: boolean;
-  useLayout: boolean;
   useVoiceover: boolean;
   /**
    * Add `vite-plugin-wasm` to the Vite config. Only needed if your project

@@ -2,6 +2,17 @@
 
 Breaking changes between Caper versions, newest first. Each entry says what changed and what to do.
 
+## Next release
+
+**The `useLayout` option is gone. Layout is always on.** `FlexContainer`, `UICanvas` and `Input` need it,
+and the app template already turned it on.
+
+- Delete `useLayout` from `caper.config.ts`. Until you do, the dev server and `tsc` point at the line. (`tsc` suggests
+  `layout` instead. Ignore that.)
+- A game that never used layout now downloads about 60 KB more (compressed).
+- Two rows refreshed at the same moment now both measure their text. Before, the second one could stay squashed.
+  If you added a delay or a second `updateLayout()` to work around that, remove it.
+
 ## 0.8.0
 
 **`pixi.js` peer dependency is now `8.23.0`** (was `8.22.0`). Caper pins Pixi exactly.

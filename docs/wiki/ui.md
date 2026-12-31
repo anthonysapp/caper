@@ -24,8 +24,7 @@ for `this.add`/`this.make`, `WithSignals` for signal-connection lifecycle,
 
 **UICanvas** — `packages/core/src/ui/UICanvas.ts:124`. Construct via
 `this.add.uiCanvas({...})` (factory method, `UICanvasFactoryProps`) or
-`new UICanvas(config)` directly; throws in the constructor if
-`app.config.useLayout` isn't `true` (`UICanvas.ts:142-144`). Key config
+`new UICanvas(config)` directly. Key config
 (`UICanvasProps`, `UICanvas.ts:90-98`): `size`/`useAppSize` (bind to
 `app.size` and re-center every resize), `padding` (`Padding` or
 `PointLike`), `useSafeArea` (default `true` — folds device safe-area
@@ -54,8 +53,7 @@ directly (both throw — see Invariants); instead:
   `updateLayout()` via internal listeners.
 
 **FlexContainer** — `packages/core/src/ui/FlexContainer.ts:55`. Construct
-via `this.add.flexContainer({...})` or `new FlexContainer(config)`; same
-`useLayout` guard as `UICanvas` (`FlexContainer.ts:64-66`). Config
+via `this.add.flexContainer({...})` or `new FlexContainer(config)`. Config
 (`FlexContainerConfig`, `FlexContainerConfig.ts:26-32`): `bindTo` (mirror
 another container's width/height), `bindToAppSize` (mirror `app.size`),
 `autoLayoutChildren` (default `true` — auto-marks children `isLeaf` so
@@ -269,9 +267,10 @@ already declared its own layout.
   three internal rows, so a raw index reorder was never meaningful (and
   previously crashed deep inside Pixi, whose `setChildIndex` routes through
   the guarded `addChildAt`).
-- **`useLayout` must be `true` in app config** — both `UICanvas` and
-  `FlexContainer` throw synchronously in their constructors otherwise
-  (`UICanvas.ts:142-144`, `FlexContainer.ts:64-66`).
+- **Layout runs only when asked** (`LAYOUT_OPTIONS` in `core/create.ts`):
+  `autoUpdate: false` means no per-frame pass, so `throttle` must stay `0`.
+  The throttle is one timer shared by every container; with a delay, the
+  second of two rows refreshed together kept its old text width for good.
 - **Bound elements must not be `@pixi/layout` nodes.** Per the doc
   comment at `UICanvas.ts:571-573`: re-enabling `.layout` on a
   `bindElement`-attached child makes it a direct layout-enabled child of

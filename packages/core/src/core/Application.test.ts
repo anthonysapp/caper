@@ -201,6 +201,16 @@ describe('Application plugin phases', () => {
   });
 });
 
+describe('Application core plugins', () => {
+  it('loads layout for every app', async () => {
+    const app = makeApp();
+    app.config = {};
+    app.loadPlugin = vi.fn();
+    await app.preInitialize({ id: 'x' });
+    expect(app.loadPlugin.mock.calls.map(([p]: [{ id: string }]) => p.id)).toContain('LayoutPlugin');
+  });
+});
+
 describe('Application pre-renderer validation', () => {
   it('fails bootstrap when a discovered scene lists a pre-renderer plugin', async () => {
     const app = makeApp();
