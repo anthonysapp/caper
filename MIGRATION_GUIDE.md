@@ -21,6 +21,9 @@ id, or a wrong plugin option shows up in the dev server and stops `vite build`. 
 - Only this one file is checked, not the rest of the app. To let a line through, put `// @ts-expect-error` above it.
 - The check needs a `tsconfig.json` next to the config. Without one it is skipped.
 
+**Caper's build warnings and errors now print.** They were silenced by mistake. If a build shows a new `[caper]` or
+`Caper asset types` line, the problem was already there.
+
 **A paused game stays paused when its tab comes back.** After `app.pause()`, hiding and showing the tab no
 longer restarts sound and timers. `app.audio.paused` now says only whether the game paused the sound. It is no
 longer `true` just because the tab is hidden.
