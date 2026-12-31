@@ -32,9 +32,9 @@ export type CaptionsOptions = {
   defaultLocale: string;
   /** Caption locale modules or JSON paths (usually filled by the build). @default No files. */
   files: CaptionsImportListItem<CaptionsDict>[];
-  /** Bitmap font asset path for caption text. @default './caper/font/Sans.fnt' */
-  fontFile: string;
-  /** Font family name inside the bitmap font. @default 'Sans' */
+  /** Bitmap font file to load for captions, such as './fonts/Mine.fnt'. Needs every letter your captions use. @default No file. */
+  fontFile?: string;
+  /** Font family for captions: the one inside `fontFile`, or any font the page has. @default 'Arial' */
   fontName: string;
   /** Scales caption line size relative to the font size. @default 1 */
   fontSizeMultiplier: number;
@@ -62,8 +62,7 @@ export type CaptionsOptions = {
 const defaultOptions: Partial<CaptionsOptions> = {
   renderer: CaptionsRenderer,
   defaultLocale: 'en',
-  fontFile: './caper/font/Sans.fnt',
-  fontName: 'Sans',
+  fontName: 'Arial',
   fontSizeMultiplier: 1,
   maxWidth: 0.8,
   textColor: 0xffffff,

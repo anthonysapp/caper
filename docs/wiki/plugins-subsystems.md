@@ -167,14 +167,13 @@ Wiring happens in `postInitialize` (`:288`): five `app.voiceover` signals map to
 | --- | --- |
 | `CaptionsPlugin.ts` | dictionary loading, timing loop, option setters, VO/i18n wiring |
 | `CaptionsRenderer.ts` | default renderer: background sprite + bitmap text, layout/fade |
-| `font/Sans.fnt`, `font/Sans.png` | bundled bitmap font, loaded from `./caper/font/Sans.fnt` by default |
 
 ### Gotchas
 
 - Caption ids are voice-over asset ids with the extension stripped (`_getId`), so `vo_intro.mp3` and `vo_intro` are the same caption.
 - `loadLocale` returns early when `this._dicts[localeId]` is already populated (`CaptionsPlugin.ts:330`), so loading the same locale twice skips the re-fetch.
 - `postInitialize` connects i18n/voiceover signals directly, not via `addSignalConnection`, so they survive `destroy()`.
-- The default `fontFile` path assumes the `caper/font/` assets were copied into the app's public dir.
+- Captions use Arial, drawn by the browser, so every letter works. For a bitmap font set both `fontFile` and `fontName`; letters the file lacks are left out of the caption.
 - `CaptionsPlugin` is not re-exported from `plugins/index.ts`; only its interface leaks out, via `app.captions`.
 
 ---

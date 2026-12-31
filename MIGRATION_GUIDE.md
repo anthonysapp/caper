@@ -4,7 +4,19 @@ Breaking changes between Caper versions, newest first. Each entry says what chan
 
 ## Next release
 
-**Factory `add`/`make` prop objects are strictly typed.** A typo or custom key in a prop literal is now a TypeScript error. Runtime factory behavior is unchanged. Set custom fields on the instance after creation.
+**A misspelled option in `add.*` and `make.*` is a type error.** `this.add.sprite({ assset: 'hero' })` compiled and did
+nothing. Now TypeScript stops it and suggests the right name. Only types changed, so a running game is not affected.
+
+- Your own field on an object: set it after you create the object.
+- `cacheAsTexture` and `setMask` are methods: call them on the object.
+- `autoResize`, `autoUpdate` and `priority` never did anything on `flexContainer` and `uiCanvas`. Remove them.
+
+**Options that were ignored now work:** `autoLayoutChildren` on `add.uiCanvas`, `textureStyle` on `add.text` and
+`add.htmlText`, `style.fill` on an `Input` after its error is gone, and `fontName` for captions.
+
+**Captions no longer look for a font file.** They always showed Arial, because `fontName` was ignored and the build put
+the font in the wrong folder. Arial is now the documented default. The font that came with Caper is gone: it had no
+apostrophe, no dash and only French accents. For your own font set both `fontFile` and `fontName`.
 
 **The `useLayout` option is gone. Layout is always on.** `FlexContainer`, `UICanvas` and `Input` need it,
 and the app template already turned it on.
