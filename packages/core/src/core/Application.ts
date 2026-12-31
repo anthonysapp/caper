@@ -813,7 +813,9 @@ export class Application extends PIXIPApplication implements IApplication {
     this.webEvents.onVisibilityChanged.connect((visible) => {
       if (visible) {
         this.audio.restore();
-        this.timers.resumeAllTimers();
+        if (!(this._paused && this._pauseConfig.pauseTimers)) {
+          this.timers.resumeAllTimers();
+        }
       } else {
         this.audio.suspend();
         this.timers.pauseAllTimers();

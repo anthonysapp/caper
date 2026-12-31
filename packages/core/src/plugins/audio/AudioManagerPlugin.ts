@@ -174,7 +174,10 @@ export class AudioManagerPlugin<C extends ChannelName = ChannelName> extends Plu
   >();
 
   private _storedVolume: number | undefined = undefined;
+  /** The game paused the audio. */
   private _paused: boolean = false;
+  /** The tab is hidden. Kept apart from `_paused` so coming back does not undo a pause. */
+  private _suspended: boolean = false;
   private _idMap: Map<string, string> = new Map();
 
   /**
@@ -660,17 +663,21 @@ export class AudioManagerPlugin<C extends ChannelName = ChannelName> extends Plu
   }
 
   /**
-   * Restores the audio state after it has been suspended.
+   * Restores the audio state after it has been suspended. Audio the game paused stays paused.
    */
   public async restore() {
+    this._suspended = false;
+    if (this._storedVolume !== undefined) {
+      this.masterVolume = this._storedVolume;
+      this._storedVolume = undefined;
+    }
     const ctx = sound?.context?.audioContext;
     if (ctx) {
       await ctx.resume();
     }
-    this.resume();
-    if (this._storedVolume !== undefined) {
-      this.masterVolume = this._storedVolume;
-    }
+    // hidden again while the context was waking up
+    if (this._suspended) return;
+    this._setPaused();
     this._channels.forEach((channel) => {
       channel.restore();
     });
@@ -681,9 +688,11 @@ export class AudioManagerPlugin<C extends ChannelName = ChannelName> extends Plu
    * Suspends the audio by setting the master volume to 0 and pausing all sounds.
    */
   public suspend() {
+    if (this._suspended) return;
+    this._suspended = true;
     this._storedVolume = this._masterVolume;
     this.masterVolume = 0;
-    this.pause();
+    this._setPaused();
   }
 
   public getAudioInstance(soundId: AudioAsset, channelName: C = 'sfx' as C): IAudioInstance | undefined {
@@ -856,7 +865,7 @@ export class AudioManagerPlugin<C extends ChannelName = ChannelName> extends Plu
    * @private
    */
   private _setPaused(): void {
-    if (this._paused) {
+    if (this._paused || this._suspended) {
       sound.pauseAll();
     } else {
       sound.resumeAll();
