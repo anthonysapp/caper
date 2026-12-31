@@ -391,12 +391,12 @@ export type SceneId = keyof _SceneClassMap & string;
 export type SceneCtor<K extends SceneId> = _SceneClassMap[K] extends AnyCtor
   ? _SceneClassMap[K]
   : never;
-/** Instance type returned by `app.scenes.load(id, props)`. */
+/** Instance type returned by `app.scenes.loadScene(id, props)`. */
 export type SceneInstance<K extends SceneId> = SceneCtor<K> extends AnyCtor
   ? InstanceType<SceneCtor<K>>
   : never;
 /**
- * Props accepted by `app.scenes.load(id, props)`. Derived from the scene's
+ * Props accepted by `app.scenes.loadScene(id, props)`. Derived from the scene's
  * `Scene<Props>` generic — scenes that don't declare a generic resolve to
  * `void`, so callers don't pass a second argument. Scenes that declare
  * `class LevelScene extends Scene<{ levelId: number }>` require the prop

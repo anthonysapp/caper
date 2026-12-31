@@ -49,7 +49,7 @@ export default class LevelScene extends Scene<LevelProps> {
 
     this.add.text({
       text:
-        `this.props came from app.scenes.load('level', {...}).\n` +
+        `this.props came from app.scenes.loadScene('level', {...}).\n` +
         `Press 1 / 2 / 3 to reload with different typed props.`,
       resolution: 2,
       style: {

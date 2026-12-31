@@ -63,7 +63,7 @@ export interface IFullScreenPlugin extends IPlugin {
  * @example
  * ```typescript
  * // Get the fullscreen plugin
- * const fullscreen = app.plugins.get<IFullScreenPlugin>('fullscreen');
+ * const fullscreen = app.fullScreen;
  *
  * // Listen for fullscreen changes
  * fullscreen.onFullScreenChange.connect((isFullscreen) => {

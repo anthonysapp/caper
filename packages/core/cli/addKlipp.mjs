@@ -114,7 +114,7 @@ export async function addKlippCommand() {
       console.log(step);
     }
     for (const step of result.manualSteps) console.log(step);
-    console.log("Start your dev server (restart it if it is already running), then open the scene: set defaultScene: 'sample-camera-rig' in caper.config.ts, or call app.scenes.load('sample-camera-rig').");
+    console.log("Start your dev server (restart it if it is already running), then open the scene: set defaultScene: 'sample-camera-rig' in caper.config.ts, or call app.scenes.loadScene('sample-camera-rig').");
     console.log('The camera rig is experimental and adds about 16 KB (gzip).');
   } catch (err) {
     console.error(red(`caper add klipp: ${err.message}`));

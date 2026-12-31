@@ -71,7 +71,7 @@ export async function add3dCommand() {
     if (result.config === 'present') console.log(green(bold("✓ '3d' is in caper.config.ts")));
     if (result.scene !== 'skipped') console.log(green(bold(result.scene === 'created' ? '✓ Created sample scene' : '✓ Sample scene already exists')) + ` ${cyan(result.scenePath)}`);
     for (const step of result.manualSteps) console.log(step);
-    console.log("Start your dev server (restart it if it is already running), then open the scene: set defaultScene: 'sample-3d' in caper.config.ts, or call app.scenes.load('sample-3d').");
+    console.log("Start your dev server (restart it if it is already running), then open the scene: set defaultScene: 'sample-3d' in caper.config.ts, or call app.scenes.loadScene('sample-3d').");
     console.log('Types for this.add.view3d come from the generated caper-app.d.ts (dev server start, or npx caper types).');
     console.log('3D is experimental and adds about 160 KB (gzip) to startup.');
     console.log('Using an AI agent? Give it the PixiJS 3D skill: npx skills add https://github.com/pixijs/pixijs-skills --skill pixijs-3d');
