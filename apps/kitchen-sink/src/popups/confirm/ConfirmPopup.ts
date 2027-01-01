@@ -78,7 +78,7 @@ export default class ConfirmPopup extends Popup implements IPopup {
     });
 
     this.firstFocusableEntity = this.confirmBtn;
-    this.app.focus.add(this.cancelBtn, this.id, false);
+    this.app.focus.add([this.cancelBtn, this.closeBtn], this.id, false);
 
     if (this.backing) {
       this.backing.alpha = 0;

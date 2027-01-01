@@ -28,8 +28,8 @@ async function openScene(browser, url) {
   // The page around the game: something to Tab to before it and after it.
   await page.evaluate(() => {
     const link = (id) => Object.assign(document.createElement("button"), { id, textContent: id, tabIndex: 0 });
-    document.querySelector("#pixi-accessibility").before(link("before"));
-    document.querySelector("#pixi-accessibility").after(link("after"));
+    document.querySelector(".caper-page-buttons").before(link("before"));
+    document.querySelector(".caper-page-buttons").after(link("after"));
     globalThis.shortcuts = [];
     addEventListener("keydown", (event) => globalThis.shortcuts.push(event.key));
   });
@@ -47,10 +47,10 @@ const until = (page, name) =>
   page
     .waitForFunction((name) => (document.activeElement?.getAttribute("aria-label") ?? document.activeElement?.id) === name, name)
     .catch(async () => assert.equal(await active(page), name, "focus"));
-const button = (page, name) => page.locator("#pixi-accessibility").getByRole("button", { name, exact: true });
+const button = (page, name) => page.locator(".caper-page-buttons").getByRole("button", { name, exact: true });
 /** What a screen reader sends for a press: a click on the element, with no pointer. */
 const press = (page, name) => button(page, name).evaluate((element) => element.click());
-const listed = (page) => page.locator("#pixi-accessibility").getByRole("button").evaluateAll((all) => all.map((one) => one.getAttribute("aria-label")));
+const listed = (page) => page.locator(".caper-page-buttons").getByRole("button").evaluateAll((all) => all.map((one) => one.getAttribute("aria-label")));
 /** The middle of a control on the screen, from the game's own numbers. */
 const place = (page, name) =>
   button(page, name).evaluate((element) => {
@@ -66,7 +66,7 @@ const place = (page, name) =>
 const tests = {
   "lists every control with its name, in the order of the scene": async (page) => {
     assert.deepEqual(await listed(page), CONTROLS);
-    assert.equal(await page.locator("#pixi-accessibility p").textContent(), "Play 0, plain 0, popup 0, volume 50");
+    assert.equal(await page.locator(".caper-page-buttons p").textContent(), "Play 0, plain 0, popup 0, volume 50");
   },
 
   "a screen reader press counts once": async (page) => {
@@ -93,7 +93,7 @@ const tests = {
       await button(page, "Open popup").focus();
       await page.keyboard.press("Enter");
       await until(page, "Confirm");
-      assert.deepEqual((await listed(page)).sort(), ["Cancel", "Confirm"]);
+      assert.deepEqual((await listed(page)).sort(), ["Cancel", "Close", "Confirm"]);
       if (close === "Escape") await page.keyboard.press("Escape");
       else await press(page, close);
       await until(page, "Open popup");
@@ -141,7 +141,7 @@ const tests = {
 
   "a text field takes typing, and Tab and Enter go on from its control": async (page) => {
     const value = () =>
-      page.locator("#pixi-accessibility button").evaluateAll((all) => all.find((one) => one.ariaLabel === "Your name").container.value);
+      page.locator(".caper-page-buttons button").evaluateAll((all) => all.find((one) => one.ariaLabel === "Your name").container.value);
     const field = () => page.waitForFunction(() => document.activeElement?.tagName === "INPUT");
     await button(page, "Volume").focus();
     await page.keyboard.press("Tab");
@@ -154,6 +154,14 @@ const tests = {
     await field();
     await page.keyboard.press("Shift+Tab");
     await until(page, "Volume");
+
+    // The same for a player who clicked the field.
+    const { real } = await place(page, "Your name");
+    await page.mouse.click(real.x + real.width / 2, real.y + real.height / 2);
+    await field();
+    await page.keyboard.press("Tab");
+    await until(page, "Open popup");
+    assert.equal(await value(), "Ann");
   },
 
   "the mouse goes to the game: clicks and drags work": async (page) => {

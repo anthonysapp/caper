@@ -56,8 +56,11 @@ const frame = () => {
   app.renderer.runners.prerender.emit();
   app.renderer.runners.postrender.emit();
 };
-const buttons = () => Array.from(document.querySelectorAll<HTMLElement>('#pixi-accessibility > *'));
-const names = () => buttons().filter((div) => div.style.display !== 'none').map((div) => div.getAttribute('aria-label'));
+const buttons = () => Array.from(document.querySelectorAll<HTMLElement>('.caper-page-buttons > *'));
+const names = () =>
+  buttons()
+    .filter((div) => div.style.display !== 'none')
+    .map((div) => div.getAttribute('aria-label'));
 const button = (name: string) => buttons().find((div) => div.getAttribute('aria-label') === name)!;
 const key = (target: EventTarget, type: string, name: string, init = {}) =>
   target.dispatchEvent(new KeyboardEvent(type, { key: name, bubbles: true, cancelable: true, ...init }));
@@ -205,11 +208,49 @@ describe('a press', () => {
     expect(quit.events).toEqual([...HOVER, ...PRESS]);
   });
 
-  it('stops when the control is destroyed by it', () => {
+  it('stops when the control is destroyed, disabled, hidden or removed by it', () => {
     const { control } = plain('Play');
     frame();
     control.on('pointerdown', () => control.destroy());
     expect(() => button('Play').click()).not.toThrow();
+
+    const stops: ((control: Container) => void)[] = [
+      (control) => Object.assign(control, { enabled: false }),
+      (control) => (control.visible = false),
+      (control) => control.removeFromParent(),
+    ];
+    for (const stop of stops) {
+      const { control, events } = plain('Quit');
+      frame();
+      control.on('pointerdown', () => stop(control));
+      button('Quit').click();
+      expect(events).toEqual([...HOVER, 'pointerdown', 'mousedown', 'pointerupoutside']);
+      control.destroy();
+      frame();
+    }
+  });
+
+  it('works again when the last key was let go in another window', () => {
+    const { events } = plain('Play');
+    frame();
+    button('Play').focus();
+    events.length = 0;
+    key(button('Play'), 'keydown', 'Enter');
+    press(button('Play'));
+    expect(events).toEqual(['pointerdown', 'mousedown', 'pointerupoutside', ...PRESS]);
+  });
+
+  it('leaves a shortcut such as Ctrl+Enter to the game', () => {
+    const shortcut = vi.fn();
+    document.addEventListener('keydown', shortcut);
+    const { events } = plain('Play');
+    frame();
+    button('Play').focus();
+    events.length = 0;
+    key(button('Play'), 'keydown', 'Enter', { ctrlKey: true });
+    expect(shortcut).toHaveBeenCalledOnce();
+    expect(events).toEqual([]);
+    document.removeEventListener('keydown', shortcut);
   });
 });
 
@@ -263,6 +304,15 @@ describe('the focus manager', () => {
     plugin.addFocusable(b, 'menu', true);
     frame();
     expect(names()).toEqual(['Help', 'B', 'C', 'A', 'Credits']);
+  });
+
+  it('follows a control that moves to another place among the others', () => {
+    plain('A');
+    const last = plain('B').control;
+    frame();
+    stage.setChildIndex(last, 0);
+    frame();
+    expect(names()).toEqual(['B', 'A']);
   });
 
   it('does not move the button that has the focus', () => {
@@ -335,6 +385,20 @@ describe('a popup', () => {
     shut(popup);
     expect(names()).toEqual(['Play', 'Shop']);
     expect(document.activeElement).toBe(button('Shop'));
+  });
+
+  it('leaves the focus alone while the player types in a form next to the game', () => {
+    const chat = document.body.appendChild(document.createElement('input'));
+    const play = focusable('Play');
+    plugin.addFocusLayer('menu', true, play);
+    frame();
+    button('Play').focus();
+    chat.focus();
+    const { popup } = open();
+    plugin.setFocus(play);
+    shut(popup);
+    expect(document.activeElement).toBe(chat);
+    expect(play.isFocused).toBe(false);
   });
 
   it('leaves the focus alone for a player with a mouse', () => {

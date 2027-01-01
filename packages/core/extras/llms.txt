@@ -1419,9 +1419,11 @@ this.app.focus.add([play], 'menu');
 - Change the name when the state changes: `button.accessibleTitle = 'Sound: off'`.
 - Set `enabled = false` on a button that cannot be used now. It stays in the list and is read as unavailable.
 - Order the controls of a layer the way a player would read them: that is the Tab order.
-- A popup needs nothing extra: only its controls are listed while it is up.
+- While a popup is up, only its controls are listed. Add each one to the popup's layer:
+  `this.app.focus.add([ok, close], this.id)`.
 - For text that is not a control, set `accessible = true` and `accessibleType = 'p'`.
 - Enter and Space do not reach your own shortcuts while a page button has the focus. Other keys do.
+- `app.focus.keyboardActive` is true while the player uses the keyboard or a screen reader. Use it to show key hints.
 - `accessibility: false` in the config turns all of this off.
 
 ---

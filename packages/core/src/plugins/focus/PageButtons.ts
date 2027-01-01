@@ -19,7 +19,10 @@ type PixiAccessibility = {
   _div: HTMLElement;
   _canvasObserver: { updateTranslation: () => void };
   _deactivateOnMouseMove: boolean;
+  _isMobileAccessibility: boolean;
+  _androidUpdateFrequency: number;
   _destroyTouchHook(): void;
+  _updateAccessibleObjects(container: Container): void;
   setAccessibilityEnabled(enabled: boolean): void;
 };
 
@@ -52,6 +55,8 @@ export class PageButtons {
   /** The control outside the focus layer that was told the pointer is over it. */
   private _hovered?: Control;
   private _held?: { control: Control; key: string; cancelled: boolean };
+  /** The controls that Pixi met in this frame, in the order of the scene. */
+  private _scene: Control[] = [];
   /** Every control in page order, and what that order was made from. */
   private _sorted: Control[] = [];
   private _sortedFrom: Container[][] = [[], []];
@@ -60,18 +65,30 @@ export class PageButtons {
   private _unnamed = new WeakSet<Container>();
   private _place = { x: 0, y: 0, transform: '' };
 
-  constructor(private readonly _app: IApplication, private readonly _host: PageButtonsHost) {
+  constructor(
+    private readonly _app: IApplication,
+    private readonly _host: PageButtonsHost,
+  ) {
     this._pixi = _app.renderer.accessibility as unknown as PixiAccessibility;
     // On phones Pixi adds a red button to the page that has to be found first.
     this._pixi._destroyTouchHook();
+    this._pixi._isMobileAccessibility = false;
+    // On Android Pixi updates its buttons only twice a second.
+    this._pixi._androidUpdateFrequency = 0;
     // Off first: Pixi does not follow the game when it was switched on before the canvas was in the page.
     this._pixi.setAccessibilityEnabled(false);
     this._pixi._deactivateOnMouseMove = false;
     this._pixi.setAccessibilityEnabled(true);
     this._layer = this._pixi._div;
-    this._layer.id = 'pixi-accessibility';
+    this._layer.className = 'caper-page-buttons';
     this._layer.style.transformOrigin = '0 0';
-    this._pixi._canvasObserver.updateTranslation = () => this.prerender();
+    this._pixi._canvasObserver.updateTranslation = () => this._placeLayer();
+    // Pixi walks the scene in every frame, and calls this for each object it meets.
+    const visit = this._pixi._updateAccessibleObjects;
+    this._pixi._updateAccessibleObjects = (container) => {
+      if (container.accessible && container.visible && container.accessibleChildren) this._scene.push(container);
+      visit.call(this._pixi, container);
+    };
     _app.renderer.runners.prerender.add(this);
     _app.renderer.runners.postrender.add(this);
 
@@ -97,6 +114,14 @@ export class PageButtons {
     this._pixi.setAccessibilityEnabled(false);
   }
 
+  /** True when another part of the page has the focus, such as a form or a chat box next to the game. */
+  get isFocusElsewhere(): boolean {
+    let at = document.activeElement;
+    while (at?.shadowRoot?.activeElement) at = at.shadowRoot.activeElement;
+    if (!at || at === document.body || at === this._app.renderer.canvas) return false;
+    return !at.contains(this._layer) && !this._layer.contains(at) && !this._ownerOf(at);
+  }
+
   /** Moves the focus of the page to this control, now or as soon as it has a page button. */
   focus(control: Container): void {
     this._wanted = control as Control;
@@ -112,6 +137,11 @@ export class PageButtons {
 
   /** Runs before each frame, when reading positions costs the browser no extra layout. */
   prerender(): void {
+    this._scene = [];
+    this._placeLayer();
+  }
+
+  private _placeLayer(): void {
     const canvas = this._app.renderer.canvas as HTMLCanvasElement;
     if (!this._layer.isConnected) return;
     const parent = canvas.parentElement;
@@ -123,8 +153,9 @@ export class PageButtons {
     if (Math.abs(dx) > 0.01) this._place.x += dx / pageScale;
     if (Math.abs(dy) > 0.01) this._place.y += dy / pageScale;
     const { width, height } = this._app.renderer.screen;
-    const transform = `translate(${this._place.x}px, ${this._place.y}px) `
-      + `scale(${target.width / pageScale / width}, ${target.height / pageScale / height})`;
+    const transform =
+      `translate(${this._place.x}px, ${this._place.y}px) ` +
+      `scale(${target.width / pageScale / width}, ${target.height / pageScale / height})`;
     if (transform !== this._place.transform) {
       this._place.transform = this._layer.style.transform = transform;
     }
@@ -169,24 +200,19 @@ export class PageButtons {
     setAttribute(div, 'aria-disabled', control.enabled === false ? 'true' : null);
     // Text to read, such as a <p>, is not a stop for the Tab key. Safari skips a button that has no tabindex at all.
     const isStop = div.tagName === 'BUTTON' || control.isInteractive();
-    setAttribute(div, 'tabindex', !isStop ? null : control.enabled === false || control.focusEnabled === false ? '-1' : '0');
+    setAttribute(
+      div,
+      'tabindex',
+      !isStop ? null : control.enabled === false || control.focusEnabled === false ? '-1' : '0',
+    );
     setStyle(div, 'pointerEvents', 'none');
   }
 
   /** Puts the page buttons in the order of the scene, and the ones of the focus layer in the order of the layer. */
   private _sort(layered: readonly Container[]): void {
-    const controls = this._pixi._children;
-    if (isSame(this._sortedFrom[0], controls) && isSame(this._sortedFrom[1], layered)) return;
-    this._sortedFrom = [[...controls], [...layered]];
-
-    const known = new Set<Container>(controls);
-    const scene: Control[] = [];
-    const walk = (container: Control) => {
-      if (!container.visible || !container.accessibleChildren) return;
-      if (known.has(container)) scene.push(container);
-      container.children.forEach((child) => walk(child as Control));
-    };
-    if (this._app.renderer.lastObjectRendered) walk(this._app.renderer.lastObjectRendered);
+    const scene = this._scene;
+    if (isSame(this._sortedFrom[0], scene) && isSame(this._sortedFrom[1], layered)) return;
+    this._sortedFrom = [scene, [...layered]];
 
     const found = new Set<Container>(scene);
     const inLayer = layered.filter((control) => found.has(control)) as Control[];
@@ -286,10 +312,15 @@ export class PageButtons {
   private _onKeyDown = (event: KeyboardEvent): void => {
     const control = controlOf(event);
     if (!control || (event.key !== 'Enter' && event.key !== ' ')) return;
-    // One press does one thing: the page button takes it, and the game's own shortcuts do not see it.
     event.preventDefault();
+    // A shortcut of the game, such as Ctrl+Enter.
+    if (event.ctrlKey || event.metaKey || event.altKey) return;
+    // One press does one thing: the page button takes it, and the game's own shortcuts do not see it.
     event.stopPropagation();
-    if (event.repeat || control.enabled === false || (this._held && !this._held.cancelled)) return;
+    if (event.repeat || !this._canPress(control)) return;
+    // The key was let go where the page could not see it, for example in another window.
+    if (this._held?.key === event.key) this._cancelPress();
+    if (this._held && !this._held.cancelled) return;
     this._enter(control);
     this._held = { control, key: event.key, cancelled: false };
     window.addEventListener('keyup', this._onKeyUp, true);
@@ -311,7 +342,7 @@ export class PageButtons {
     event.preventDefault();
     event.stopPropagation();
     const control = controlOf(event);
-    if (!control || control.enabled === false) return;
+    if (!control || !this._canPress(control)) return;
     control._accessibleDiv?.focus({ preventScroll: true });
     this._enter(control);
     this._send(control, 'pointerdown', 'mousedown');
@@ -320,18 +351,28 @@ export class PageButtons {
 
   /** Tab in an open text field goes on from the page button of its control. */
   private _onFieldKeyDown = (event: Event): void => {
-    if ((event as KeyboardEvent).key === 'Tab' && this._isField(event.target)) {
-      this._current!._accessibleDiv?.focus({ preventScroll: true });
-    }
+    if ((event as KeyboardEvent).key !== 'Tab') return;
+    this._ownerOf(event.target)?._accessibleDiv?.focus({ preventScroll: true });
   };
 
   /** A text field that closes gives the focus back to the page button of its control. */
   private _onFieldBlur = (event: Event): void => {
-    if (this._isField(event.target) && !(event as FocusEvent).relatedTarget) this._wanted = this._current;
+    if ((event as FocusEvent).relatedTarget) return;
+    if (this._current && this._ownerOf(event.target) === this._current) this._wanted = this._current;
   };
 
-  private _isField(target: EventTarget | null): boolean {
-    return !!target && target === this._current?.domElement;
+  /** The control that opened this text field. */
+  private _ownerOf(field: EventTarget | null): Control | undefined {
+    return field ? this._pixi._children.find((control) => control.domElement === field) : undefined;
+  }
+
+  /** False when the control was disabled, hidden or removed. A press that began before that is cancelled. */
+  private _canPress(control: Control): boolean {
+    if (control.destroyed || control.enabled === false) return false;
+    for (let at: Container | null = control; at?.visible; at = at.parent) {
+      if (at === this._app.renderer.lastObjectRendered) return true;
+    }
+    return false;
   }
 
   private _cancelPress(): void {
@@ -341,6 +382,10 @@ export class PageButtons {
   }
 
   private _release(control: Control): void {
+    if (!this._canPress(control)) {
+      this._send(control, 'pointerupoutside', 'mouseupoutside');
+      return;
+    }
     this._send(control, 'pointerup', 'mouseup');
     // Pixi sends both of these with the type 'click'.
     this._send(control, 'click', 'pointertap');

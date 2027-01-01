@@ -239,6 +239,8 @@ export interface IFocusManagerPlugin extends IPlugin {
   readonly currentLayer: IFocusLayer | undefined;
   readonly currentLayerId: string | number | null;
   readonly active: boolean;
+  /** True while the player uses the keyboard or a screen reader in the game, and not in a form next to it. */
+  readonly keyboardActive: boolean;
   readonly layers: Map<string | number, IFocusLayer>;
 
   onFocusManagerActivated: Signal<() => void>;
@@ -319,6 +321,10 @@ export class FocusManagerPlugin extends Plugin<FocusManagerPluginOptions> implem
 
   get active(): boolean {
     return this._active;
+  }
+
+  get keyboardActive(): boolean {
+    return this._keyboardActive && !this._pageButtons?.isFocusElsewhere;
   }
 
   private _enabled: boolean = true;
@@ -626,7 +632,7 @@ export class FocusManagerPlugin extends Plugin<FocusManagerPluginOptions> implem
     if (app.config.accessibility !== false && app.renderer.accessibility) {
       this._pageButtons = new PageButtons(app, {
         focusables: () => this._getCurrentLayer()?.focusables ?? [],
-        byKeys: () => this._keyboardActive,
+        byKeys: () => this.keyboardActive,
         enter: (control) => this._enterControl(control as IFocusable),
         leave: () => this._focusTarget && this._setTarget(null),
       });
@@ -700,7 +706,7 @@ export class FocusManagerPlugin extends Plugin<FocusManagerPluginOptions> implem
     if (oldFocusTarget && this._active) {
       this._clearFocusTarget(oldFocusTarget);
     }
-    if (this._keyboardActive) {
+    if (this.keyboardActive) {
       if (this._focusTarget) {
         if (!this._active) {
           this._active = true;

@@ -197,12 +197,13 @@ Plugin surface — the first ten are exposed as core functions, so they are call
 | `addFocusLayer(id?, setAsCurrent?, focusables?)` | id defaults to `layers.size`; re-adding an existing id warns and reuses it |
 | `removeFocusLayer(id?)` / `removeAllFocusLayers()` | no id removes the top layer and falls back to the previous one |
 | `setFocusLayer(id)`, `setLayerOrder(ids)` | switching a layer emits `onFocusLayerChange` and re-targets |
-| `add / addFocusable / remove / removeFocusable` | default to the current layer. Adding sets `accessible = true`; removing from the last layer sets it back to `false` |
+| `add / addFocusable / remove / removeFocusable` | default to the current layer. Only the controls of the current layer have `accessible = true`; a control that is removed, or whose layer is not current, has `false` |
 | `focus / setFocus / forceFocus / clearFocus / restart(reverse?)` | all funnel into `_setTarget` |
 | `enabled`, `active`, `currentLayer`, `layers`, `view` | `view` holds the `FocusOutliner` |
+| `keyboardActive` | true while the player uses the keyboard or a screen reader in the game. Hovering a control gives it the focus only when this is false |
 | signals | `onFocusManagerActivated`, `onFocusManagerDeactivated`, `onFocusLayerChange`, `onFocusChange` |
 
-**Page buttons** (default). Every control in a focus layer, and every other object with `accessible = true`, has a page button in `#pixi-accessibility`:
+**Page buttons** (default). Every control in a focus layer, and every other object with `accessible = true`, has a page button in the element with the class `caper-page-buttons`:
 
 | Part | Rule |
 | --- | --- |
@@ -211,8 +212,9 @@ Plugin surface — the first ten are exposed as core functions, so they are call
 | State | `enabled === false` gives `aria-disabled`; the button stays listed, but Tab skips it and a press does nothing |
 | Order | the order of the scene tree; the controls of a focus layer follow the order of the layer |
 | Popups | while a popup is up, only its own controls are listed. The focus goes in when the popup opens and back when it closes, if the player was using the keyboard or a screen reader |
-| Keys | the browser moves the focus with Tab, and Tab leaves the game after the last control. Enter and Space press the focused control and do not reach the game's own shortcuts. Everything else does |
-| Press | the control gets the same events as a mouse press (`pointerdown`, `pointerup`, `click`, `pointertap` and the mouse ones), once |
+| Rest of the page | while a form or a chat box next to the game has the focus, the game never takes it |
+| Keys | the browser moves the focus with Tab, and Tab leaves the game after the last control, also in a popup. Enter and Space press the focused control and do not reach the game's own shortcuts. Everything else does, Ctrl+Enter too |
+| Press | the control gets the same events as a mouse press (`pointerdown`, `pointerup`, `click`, `pointertap` and the mouse ones), once. It is cancelled when the control is disabled, hidden or removed before the key is up |
 | Mouse and touch | page buttons ignore the pointer, so clicks and drags go to the canvas |
 
 A game that handles Tab itself (calls `preventDefault` on it) keeps it. A mouse move hides the outline; a press of the mouse or a finger also lets go of the page button.

@@ -53,7 +53,7 @@ ignore the mouse. They cover each control in `app.focus` and each object with `a
   itself, and calls `preventDefault`, sees no change.
 - Enter and Space on a focused control no longer reach your own `keydown` listeners. Before, one press could do two
   things.
-- A control that you remove from its last focus layer gets `accessible = false`.
+- A control that you remove from a focus layer gets `accessible = false`, unless it is in the current layer too.
 
 **Caper's build warnings and errors now print.** They were silenced by mistake. If a build shows a new `[caper]` or
 `Caper asset types` line, the problem was already there.
