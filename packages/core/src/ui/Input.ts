@@ -613,7 +613,12 @@ export class Input extends Focusable(Interactive(WithSignals(Container))) {
    * Removes the DOM element and hides the cursor
    */
   focusOut() {
-    this.domElement?.blur();
+    if (this.domElement?.matches(':focus')) {
+      this.domElement.blur();
+    } else if (this.domElement) {
+      // It gets the focus a moment after it is made. Without it, no blur event would close it.
+      this._handleDomElementBlur();
+    }
   }
 
   update() {
@@ -920,6 +925,7 @@ export class Input extends Focusable(Interactive(WithSignals(Container))) {
     }
     clearTimeout(this._focusTimer);
     clearTimeout(this._pointerDownTimer);
+    this.destroyDomElement();
 
     this.domElement = document.createElement('input');
     this.domElement.type = 'text';
@@ -964,6 +970,7 @@ export class Input extends Focusable(Interactive(WithSignals(Container))) {
     this.app.canvas.parentElement?.appendChild(this.domElement);
     this.domElement.value = this.value;
     this.domElement.setAttribute('placeholder', this.options?.placeholder?.text ?? '');
+    if (this.accessibleTitle) this.domElement.setAttribute('aria-label', this.accessibleTitle);
     if (this.options?.maxLength) {
       this.domElement.setAttribute('maxLength', this.options.maxLength.toString());
     }
