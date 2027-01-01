@@ -42,13 +42,18 @@ export type PageButtonsHost = {
   leave(): void;
 };
 
+const POINTER_EVENTS = ['pointerdown', 'pointermove', 'pointerup'] as const;
+/** The click of a tap comes within this time, in milliseconds. */
+const TAP_TIME = 500;
+
 /**
  * Keeps Pixi's page buttons truthful.
  *
  * Pixi puts an invisible, real button in the page for every object with `accessible = true`. Browsers and screen
  * readers understand those. This class gives them the right name, state, order and place, hides the ones behind a
  * popup, ties them to the focus manager, and turns a key or screen reader press into one normal press in the game.
- * They never catch the mouse or a finger.
+ * They do not catch the mouse or a finger, except while a screen reader is in use: it only finds a button under the
+ * finger when that button would catch a touch.
  */
 export class PageButtons {
   private readonly _pixi: PixiAccessibility;
@@ -68,6 +73,9 @@ export class PageButtons {
   /** Each open popup, where the focus was before it, and whether the focus went in. */
   private _popups = new Map<Container, { from?: Control; entered: boolean }>();
   private _unnamed = new WeakSet<Container>();
+  /** When the buttons stop to catch a touch: never from a press by a screen reader on, until a real mouse or finger. */
+  private _catchUntil = -Infinity;
+  private _pointerTime = -Infinity;
   private _place = { x: 0, y: 0, transform: '' };
 
   constructor(
@@ -105,6 +113,7 @@ export class PageButtons {
     this._layer.addEventListener('click', this._onClick, true);
     this._layer.parentNode?.addEventListener('keydown', this._onFieldKeyDown, true);
     this._layer.parentNode?.addEventListener('blur', this._onFieldBlur, true);
+    for (const type of POINTER_EVENTS) window.addEventListener(type, this._onPointer, true);
   }
 
   destroy(): void {
@@ -117,6 +126,7 @@ export class PageButtons {
     this._layer.parentNode?.removeEventListener('keydown', this._onFieldKeyDown, true);
     this._layer.parentNode?.removeEventListener('blur', this._onFieldBlur, true);
     window.removeEventListener('keyup', this._onKeyUp, true);
+    for (const type of POINTER_EVENTS) window.removeEventListener(type, this._onPointer, true);
     this._pixi.setAccessibilityEnabled(false);
   }
 
@@ -221,7 +231,7 @@ export class PageButtons {
       'tabindex',
       !isStop ? null : control.enabled === false || control.focusEnabled === false ? '-1' : '0',
     );
-    setStyle(div, 'pointerEvents', 'none');
+    setStyle(div, 'pointerEvents', performance.now() < this._catchUntil ? 'auto' : 'none');
     // Otherwise it is wider than its control: a browser gives a button room around its text.
     setStyle(div, 'padding', '0px');
     setStyle(div, 'overflow', 'hidden');
@@ -387,10 +397,20 @@ export class PageButtons {
     if (!cancelled) this._release(control);
   };
 
-  /** A screen reader presses a button with a click. Nothing else can: the buttons ignore the mouse and touch. */
+  private _onPointer = (event: PointerEvent): void => {
+    // Android's screen reader presses like a mouse that never moved.
+    if (event.pointerType === 'mouse' && event.type !== 'pointermove') return;
+    this._pointerTime = event.timeStamp;
+    // The click of this tap is still for the button: it took the touch, so the game did not see it.
+    const end = event.pointerType === 'mouse' ? 0 : event.timeStamp + TAP_TIME;
+    this._catchUntil = Math.min(this._catchUntil, end);
+  };
+
+  /** A screen reader presses a button with a click. So does the first real tap after the screen reader was in use. */
   private _onClick = (event: MouseEvent): void => {
     event.preventDefault();
     event.stopPropagation();
+    if (event.timeStamp - this._pointerTime > TAP_TIME) this._catchUntil = Infinity;
     const control = controlOf(event);
     if (!control || !this._canPress(control)) return;
     control._accessibleDiv?.focus({ preventScroll: true });

@@ -150,6 +150,44 @@ describe('names and state', () => {
     expect([paragraph.textContent, paragraph.hasAttribute('tabindex')]).toEqual(['Three lives left', false]);
   });
 
+  it('lets a finger find the buttons while a screen reader is in use', () => {
+    vi.useFakeTimers({ toFake: ['performance'], now: 10_000 });
+    const { events } = plain('Play');
+    frame();
+    const point = (type: string, pointerType: string) =>
+      button('Play').dispatchEvent(new PointerEvent(type, { pointerType, bubbles: true }));
+    const catches = () => {
+      frame();
+      return button('Play').style.pointerEvents;
+    };
+    // TalkBack presses like a mouse that never moved.
+    const readerPress = () => {
+      vi.advanceTimersByTime(1000);
+      point('pointerdown', 'mouse');
+      button('Play').click();
+    };
+    readerPress();
+    expect(catches()).toBe('auto');
+
+    // A real tap after the screen reader was switched off: it still counts once, and the next one goes to the game.
+    vi.advanceTimersByTime(1000);
+    events.length = 0;
+    point('pointerdown', 'touch');
+    vi.advanceTimersByTime(80);
+    expect(catches()).toBe('auto');
+    point('pointerup', 'touch');
+    button('Play').click();
+    expect(events.filter((type) => type === 'click')).toHaveLength(1);
+    vi.advanceTimersByTime(500);
+    expect(catches()).toBe('none');
+
+    readerPress();
+    expect(catches()).toBe('auto');
+    point('pointermove', 'mouse');
+    expect(catches()).toBe('none');
+    vi.useRealTimers();
+  });
+
   it('puts a round hit area where it is', () => {
     const { control } = plain('Coin');
     control.hitArea = new Circle(0, 0, 20);
@@ -456,6 +494,17 @@ describe('the focus manager', () => {
     expect(plugin.active).toBe(true);
     document.dispatchEvent(new PointerEvent('pointerdown'));
     expect([plugin.active, document.activeElement === document.body]).toEqual([false, true]);
+  });
+
+  it('drops the focus before a touch reaches the game, so that the touch is not cancelled', () => {
+    const control = focusable('Play');
+    frame();
+    button('Play').focus();
+    const blur = vi.spyOn(control, 'blur');
+    const before = vi.fn(() => expect(blur).toHaveBeenCalled());
+    app.canvas.addEventListener('pointerdown', before);
+    app.canvas.dispatchEvent(new PointerEvent('pointerdown', { pointerType: 'touch', bubbles: true }));
+    expect(before).toHaveBeenCalledOnce();
   });
 });
 

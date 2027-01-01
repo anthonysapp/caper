@@ -18,7 +18,7 @@ const CONTROLS = ["Play", "Sound: on", "Continue", "Volume", "Your name", "Open 
 const STOPS = CONTROLS.filter((name) => name !== "Continue");
 
 async function openScene(browser, url) {
-  const page = await browser.newPage({ viewport: { width: 1000, height: 800 } });
+  const page = await browser.newPage({ viewport: { width: 1000, height: 800 }, hasTouch: true });
   page.setDefaultTimeout(15_000);
   page.errors = [];
   page.on("pageerror", (error) => page.errors.push(error.message));
@@ -74,6 +74,28 @@ const tests = {
     await press(page, "Plain object");
     await press(page, "Play");
     assert.deepEqual(await state(page), { play: 2, plain: 1, popup: 0, volume: 50 });
+  },
+
+  "a finger finds the buttons after a screen reader press, and each real touch still counts once": async (page) => {
+    const catches = () => button(page, "Play").evaluate((element) => element.style.pointerEvents);
+    const { real } = await place(page, "Play");
+    const tap = async (play) => {
+      await page.touchscreen.tap(real.x + real.width / 2, real.y + real.height / 2);
+      await page.waitForTimeout(700);
+      assert.equal((await state(page)).play, play, `after touch ${play}`);
+    };
+    await tap(1);
+    assert.equal(await catches(), "none");
+    await press(page, "Play");
+    await page.waitForTimeout(700);
+    await press(page, "Play");
+    await page.waitForTimeout(100);
+    assert.equal(await catches(), "auto");
+    for (const play of [4, 5, 6]) await tap(play);
+    assert.equal(await catches(), "none");
+    // A touch on the button that has the focus of the keyboard.
+    await button(page, "Play").focus();
+    await tap(7);
   },
 
   "says that a disabled button is disabled, and ignores a press": async (page) => {

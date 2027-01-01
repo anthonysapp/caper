@@ -759,12 +759,13 @@ export class FocusManagerPlugin extends Plugin<FocusManagerPluginOptions> implem
 
   private _addGlobalListeners() {
     globalThis.document.addEventListener('mousemove', this._handleGlobalMouseMove);
-    globalThis.document.addEventListener('pointerdown', this._handleGlobalPointerDown);
+    // Before the game gets the touch: a button that loses the focus lets go of the press on it.
+    globalThis.document.addEventListener('pointerdown', this._handleGlobalPointerDown, true);
   }
 
   private _removeGlobalListeners() {
     globalThis.document.removeEventListener('mousemove', this._handleGlobalMouseMove);
-    globalThis.document.removeEventListener('pointerdown', this._handleGlobalPointerDown);
+    globalThis.document.removeEventListener('pointerdown', this._handleGlobalPointerDown, true);
     window.removeEventListener('keydown', this._onKeyDown, false);
     window.removeEventListener('keyup', this._onKeyUp, false);
     // capture-phase listener added by _activate()

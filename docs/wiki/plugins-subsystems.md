@@ -217,7 +217,7 @@ Plugin surface — the first ten are exposed as core functions, so they are call
 | Rest of the page | while a form or a chat box next to the game has the focus, the game never takes it |
 | Keys | the browser moves the focus with Tab, and Tab leaves the game after the last control, also in a popup. Enter and Space press the focused control and do not reach the game's own shortcuts. Everything else does, Ctrl+Enter too |
 | Press | the control gets the same events as a mouse press (`pointerdown`, `pointerup`, `click`, `pointertap` and the mouse ones), once. It is cancelled when the control is disabled, hidden or removed before the key is up |
-| Mouse and touch | page buttons ignore the pointer, so clicks and drags go to the canvas |
+| Mouse and touch | page buttons ignore the pointer, so clicks and drags go to the canvas. A phone's screen reader only finds a button under the finger when the button would catch a touch, so after a screen reader press they do, until the mouse moves or a real finger touches the page |
 
 A game that handles Tab itself (calls `preventDefault` on it) keeps it. A mouse move hides the outline; a press of the mouse or a finger also lets go of the page button.
 
@@ -234,7 +234,7 @@ A game that handles Tab itself (calls `preventDefault` on it) keeps it. A mouse 
 ### Gotchas
 
 - `destroy()` calls `_removeGlobalListeners()`, which removes every `document`/`window`/`globalThis` `mousemove`/`keydown`/`keyup` handler the plugin attached (including the capture-phase one from `_activate()`), then destroys the outliner and chains `super.destroy()`.
-- `pnpm kitchen-sink:accessibility` tests the page buttons in a real browser, on the demo scene `screen-reader`. Use the same scene to test with a real screen reader.
+- `pnpm kitchen-sink:accessibility` tests the page buttons in a real browser, on the demo scene `screen-reader`. Use the same scene to test with a real screen reader. An Android emulator with a Play Store image has TalkBack; send it touches through the emulator console (`event mouse x y 0 1`), because `adb shell input` skips the screen reader.
 - The plugin registers `removeAllFocusLayers` on `app.scenes.onSceneChangeStart`, so every scene starts with zero layers. A scene that needs one must build its own.
 - `FocusOutliner.setFocusTarget` adds a ticker callback per target and only removes it in `clearFocusTarget`.
 - `layerId` may be `0` — code paths that test truthiness of the layer id (e.g. `currentLayer`, `FocusManagerPlugin.ts:301`) treat layer `0` as "no layer".
