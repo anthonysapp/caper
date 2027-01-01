@@ -1,6 +1,7 @@
 import { FlexContainer, SceneTransition } from '@caperjs/core';
 import { gsap } from 'gsap';
 import { Text } from 'pixi.js';
+import { Front } from '../theme';
 import { FONT_BODY } from '../utils/Constants';
 
 export class Splash extends SceneTransition {
@@ -14,7 +15,7 @@ export class Splash extends SceneTransition {
 
   initialize() {
     this.addColoredBackground({
-      color: 0x1f2937,
+      color: Front.brine,
     });
 
     this._textContainer = this.add.flexContainer({

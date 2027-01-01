@@ -1,6 +1,9 @@
-import BaseScene from '@/scenes/BaseScene';
-import { ActionDetail, Button, FlexContainer, defineScene } from '@caperjs/core';
-import { Text } from 'pixi.js';
+import { defineDemo } from '@/shell/demo';
+import DemoScene, { type StageLabel } from '@/shell/DemoScene';
+import { Front } from '@/theme';
+import { FONT_BODY, FONT_DISPLAY } from '@/utils/Constants';
+import { type ActionDetail, type Container, defineScene, type Size } from '@caperjs/core';
+import type { Graphics, Text } from 'pixi.js';
 
 export const scene = defineScene({
   id: 'voiceover',
@@ -10,310 +13,221 @@ export const scene = defineScene({
   },
 });
 
-function outputColor(value: number[]) {
-  return (value[0] << 16) + (value[1] << 8) + value[2];
-}
+type CaptionTheme = { backgroundColor: number; backgroundAlpha: number; textColor: number };
 
-export default class VoiceoverScene extends BaseScene {
-  protected readonly title = 'Voiceovers / Captions';
-  protected readonly subtitle = 'Demonstrates VO / Captioning.';
+const DARK: CaptionTheme = { backgroundColor: Front.deepBrine, backgroundAlpha: 0.9, textColor: Front.label };
+const LIGHT: CaptionTheme = { backgroundColor: Front.label, backgroundAlpha: 0.9, textColor: Front.ink };
+const MARGIN = 48;
+/** Captions sit this far above the stage's bottom edge. */
+const CAPTION_GAP = 24;
+/** `.stage-label`: 16px in from the stage corner, 9 / 12 padding, radius 4, JetBrains Mono 12. */
+/** Below this stage width (phone) the type steps down and the block tucks under the label, clear of the captions. */
+const NARROW = 600;
+const NARROW_TOP = 56;
+/** At rest, a dimmed caption bar shows where the captions will be and what they look like. */
+const SAMPLE_LINE = 'Welcome to the cutting edge of creativity and code.';
+const SAMPLE_ALPHA = 0.45;
 
-  protected config = {
-    volume: 2,
-    muted: false,
-    captions: {
-      enabled: true,
-      fontSizeMultiplier: 1,
-      maxWidth: 0.6,
-      floating: false,
-      distance: 10,
-      padding: {
-        top: 20,
-        right: 20,
-        bottom: 20,
-        left: 20,
-      },
-      position: 'top',
-      backgroundColor: [0, 0, 0],
-      textColor: [255, 255, 255],
-      backgroundAlpha: 0.5,
-    },
-  };
+/**
+ * Voiceover queue with live captions. Captions are app-wide (the renderer centres them on the window), so
+ * the scene floats them just above the stage's bottom edge, keeps them narrower than the stage, and puts
+ * the app's caption options and locale back on the way out.
+ */
+export default class VoiceoverScene extends DemoScene {
+  private block: Container;
+  private headline: Text;
+  private sub: Text;
+  private stageLabel: StageLabel;
+  private sample: Container;
+  private sampleBg: Graphics;
+  private sampleText: Text;
+  private state = 'IDLE';
+  private entryCaptions: ReturnType<typeof this.captionOptions>;
+  private entryLocale: string;
 
-  protected _captionsBgColorController: dat.GUIController;
-  protected _captionsTextColorController: dat.GUIController;
-  protected _captionsBgAlphaController: dat.GUIController;
-  protected _floatingSettingsFolder: dat.GUI;
-
-  protected buttonContainer: FlexContainer;
-  protected voButtons: FlexContainer;
-  protected captionsButtons: FlexContainer;
-
-  private _voPauseButton: Button;
-
-  constructor() {
-    super();
+  protected demo() {
+    return defineDemo({
+      controls: [
+        {
+          type: 'buttons',
+          items: [
+            {
+              label: 'Play',
+              line: "this.app.action('vo', { ids });",
+              onPress: () => this.app.action('vo', { ids: ['vo_intro_0', 'vo_intro_1', 'vo_intro_2'] }),
+            },
+            { label: 'Pause', line: "this.app.action('pause_vo');", onPress: () => this.app.action('pause_vo') },
+            { label: 'Stop', line: "this.app.action('stop_vo');", onPress: () => this.app.action('stop_vo') },
+          ],
+        },
+        {
+          type: 'toggle',
+          label: 'French',
+          value: false,
+          onChange: (on) => {
+            void this.app.i18n.setLocale(on ? 'fr' : 'en');
+            this.panel?.code.setLiveLine(`this.app.i18n.setLocale('${on ? 'fr' : 'en'}');`);
+          },
+        },
+        {
+          type: 'toggle',
+          label: 'Light captions',
+          value: false,
+          onChange: (on) => {
+            this.app.action('caption_theme', on ? LIGHT : DARK);
+            this.panel?.code.setLiveLine(`this.app.action('caption_theme', ${on ? 'LIGHT' : 'DARK'});`);
+          },
+        },
+        {
+          type: 'toggle',
+          label: 'Captions',
+          value: true,
+          onChange: (on) => {
+            this.app.captions.enabled = on;
+            this.drawSample();
+            this.panel?.code.setLiveLine(`this.app.captions.enabled = ${on};`);
+          },
+        },
+      ],
+      code: [
+        'const vo = this.app.voiceover;',
+        "this.app.actions('vo').connect(",
+        '  ({ data }) => vo.playVO(data.ids, {',
+        '    localized: true,',
+        '  }),',
+        ');',
+        'this.app.captions.floating = true;',
+      ].join('\n'),
+      liveLine: "this.app.action('vo', { ids });",
+      uses: ['app.voiceover.playVO', 'app.captions', 'app.i18n.setLocale'],
+      source: 'apps/kitchen-sink/src/scenes/accessibility/VoiceoverScene.ts',
+    });
   }
 
   public async initialize() {
+    this.entryLocale = this.app.i18n.locale;
+    this.entryCaptions = this.captionOptions();
+    if (this.entryLocale !== 'en') {
+      this.app.i18n.setLocale('en');
+    }
     await super.initialize();
-    this.app.actionContext = 'default';
-    this.app.focus.addFocusLayer(this.id);
-    this.app.audio.muted = this.config.muted;
 
-    this.buttonContainer = this.add.flexContainer({
-      gap: 30,
-      justifyContent: 'center',
-      layout: { width: this.app.size.width, flexWrap: 'wrap' },
+    this.block = this.stage.add.container();
+    this.headline = this.block.add.text({
+      text: 'Say it, show it.',
+      style: { fontFamily: FONT_DISPLAY, fontSize: 72, lineHeight: 76, fill: Front.label },
     });
-    this.buttonContainer.label = 'ButtonContainer';
-
-    this.voButtons = this.buttonContainer.add.flexContainer({
-      gap: 10,
-      flexDirection: 'column',
-      alignItems: 'center',
-      layout: { width: 256, flexGrow: 0, flexShrink: 0 },
+    this.sub = this.block.add.text({
+      text:
+        'Play queues three voiceover lines. Captions follow each line, in English or French. ' + 'Turn the sound up.',
+      style: { fontFamily: FONT_BODY, fontSize: 20, lineHeight: 28, fill: Front.sage, wordWrap: true },
     });
 
-    this.captionsButtons = this.buttonContainer.add.flexContainer({
-      gap: 10,
-      flexDirection: 'column',
-      alignItems: 'center',
-      layout: { width: 256, flexGrow: 0, flexShrink: 0 },
+    this.stageLabel = this.addStageLabel();
+    this.sample = this.stage.add.container({ label: 'Caption sample' });
+    this.sample.alpha = SAMPLE_ALPHA;
+    this.sampleBg = this.sample.add.graphics();
+    this.sampleText = this.sample.add.text({
+      text: SAMPLE_LINE,
+      anchor: [0.5, 0],
+      style: { fontFamily: FONT_BODY, fontWeight: '700', fontSize: 24, align: 'center', wordWrap: true },
     });
+    this.setState('IDLE');
 
-    this.voButtons.add.text({ text: 'VO', style: { fill: 0xffffff, fontSize: 36, fontWeight: 'bold' } });
-    this.captionsButtons.add.text({ text: 'Captions', style: { fill: 0xffffff, fontSize: 36, fontWeight: 'bold' } });
+    const vo = this.app.voiceover;
+    this.addSignalConnection(
+      this.app.actions('vo').connect(({ data }: ActionDetail) =>
+        vo.playVO(data.ids, {
+          localized: true,
+        }),
+      ),
+      this.app.actions('pause_vo').connect(() => (vo.paused ? vo.resumeVO() : vo.pauseVO())),
+      this.app.actions('stop_vo').connect(() => void vo.stopVO()),
+      this.app.actions('caption_theme').connect(({ data }: ActionDetail) => this.setTheme(data)),
+      vo.onVoiceOverStart.connect(() => this.setState('PLAYING')),
+      vo.onVoiceOverPaused.connect(() => this.setState('PAUSED')),
+      vo.onVoiceOverResumed.connect(() => this.setState('PLAYING')),
+      vo.onVoiceOverComplete.connect(() => this.setState('IDLE')),
+      vo.onVoiceOverStopped.connect(() => this.setState('IDLE')),
+    );
 
-    const localeButton = this.addButton(this.voButtons, `Locale: ${this.app.i18n.locale}`, () => {
-      this.app.i18n.setLocale(this.app.i18n.locale === 'en' ? 'fr' : 'en');
-    });
-
-    this.app.i18n.onLocaleChanged.connect((locale) => {
-      (localeButton.getChildAt(1) as Text).text = `Locale: ${locale}`;
-    });
-
-    this.addButton(this.voButtons, 'Play', () => {
-      this.app.action('vo', {
-        ids: ['vo_intro_0', 'vo_intro_1', 'vo_intro_2'],
-      });
-    });
-
-    this._voPauseButton = this.addButton(this.voButtons, 'Pause', () => {
-      this.app.action('pause_vo');
-      this._updatePauseButton();
-    });
-
-    this.addButton(this.voButtons, 'Stop', () => {
-      this.app.action('stop_vo');
-    });
-
-    this.addButton(this.captionsButtons, 'Light Mode', () => {
-      this.app.action('caption_theme', {
-        backgroundColor: [255, 255, 255],
-        backgroundAlpha: 0.5,
-        textColor: [0, 0, 0],
-      });
-    });
-    this.addButton(this.captionsButtons, 'Dark Mode', () => {
-      this.app.action('caption_theme', {
-        backgroundColor: [0, 0, 0],
-        backgroundAlpha: 0.5,
-        textColor: [255, 255, 255],
-      });
-    });
-
-    this.app.actions('vo').connect(this._handleVo);
-    this.app.actions('pause_vo').connect(this._handlePauseVo);
-    this.app.actions('stop_vo').connect(this._handleStopVo);
-    this.app.actions('caption_theme').connect(this._handlCaptionThemeChanged);
-
-    this._handleCaptionsFloatingChanged(this.config.captions.enabled);
-
-    this.app.captions.options = {
-      ...this.config.captions,
-      maxWidth: this.config.captions.maxWidth * this.app.size.width,
-      position: this.config.captions.position as 'top' | 'bottom',
-      textColor: outputColor(this.config.captions.textColor),
-      backgroundColor: outputColor(this.config.captions.backgroundColor),
-    };
+    this.app.captions.options = { ...DARK, enabled: true, position: 'bottom' };
+    this.app.captions.floating = true;
+    this.app.captions.padding = { top: 14, right: 20, bottom: 14, left: 20 };
+    this.resizeStage(this.stageSize);
   }
 
   public async start() {
     this.app.captions.enabled = true;
   }
 
+  private captionOptions() {
+    const { enabled, floating, position, distance, padding, maxWidth, backgroundColor, backgroundAlpha, textColor } =
+      this.app.captions.options;
+    return { enabled, floating, position, distance, padding, maxWidth, backgroundColor, backgroundAlpha, textColor };
+  }
+
+  private setTheme(theme: CaptionTheme) {
+    this.app.captions.backgroundColor = theme.backgroundColor;
+    this.app.captions.backgroundAlpha = theme.backgroundAlpha;
+    this.app.captions.textColor = theme.textColor;
+    this.drawSample();
+  }
+
+  /** The resting caption bar, in the captions' own colours and place; hidden while a line can play. */
+  private drawSample() {
+    if (this.destroyed || !this.sample) return;
+    const { enabled, maxWidth, padding, distance } = this.app.captions;
+    const { backgroundColor = DARK.backgroundColor, textColor = DARK.textColor } = this.app.captions.options;
+    this.sample.visible = enabled && this.state === 'IDLE';
+    this.sampleText.style.fill = textColor;
+    this.sampleText.style.wordWrapWidth = maxWidth;
+    this.sampleText.position.set(0, padding.top);
+    const w = this.sampleText.width + padding.left + padding.right;
+    const h = this.sampleText.height + padding.top + padding.bottom;
+    this.sampleBg.clear().rect(-w / 2, 0, w, h).fill(backgroundColor);
+    // Same spot as the live captions: centred on the window, `distance` above its bottom edge.
+    const local = this.stage.toLocal({ x: this.app.size.width / 2, y: this.app.size.height - distance - h });
+    this.sample.position.set(Math.round(local.x), Math.round(local.y));
+  }
+
+  private setState(state: string) {
+    if (this.destroyed || !this.stageLabel) return;
+    this.state = state;
+    this.drawSample();
+    this.stageLabel.text = `VOICEOVER: ${state}`;
+  }
+
+  protected resizeStage({ width, height }: Size) {
+    if (!this.block) return;
+    const narrow = width < NARROW;
+    const margin = narrow ? 16 : Math.min(MARGIN, width * 0.06);
+    const inner = width - margin * 2;
+    Object.assign(this.headline.style, narrow ? { fontSize: 32, lineHeight: 34 } : { fontSize: 72, lineHeight: 76 });
+    Object.assign(this.sub.style, narrow ? { fontSize: 15, lineHeight: 20 } : { fontSize: 20, lineHeight: 28 });
+    this.headline.scale.set(1);
+    this.headline.scale.set(Math.min(1, inner / this.headline.width));
+    this.sub.style.wordWrapWidth = Math.min(560, inner);
+    this.sub.position.set(2, this.headline.height + (narrow ? 10 : 16));
+    this.block.position.set(-width / 2 + margin, -height / 2 + (narrow ? NARROW_TOP : Math.round(height * 0.2)));
+
+    // Float the captions inside the stage: above its bottom edge, and narrow enough to stay in it
+    // even though the renderer centres them on the window.
+    const stageBottom = this.stage.getGlobalPosition().y + height / 2;
+    const centreX = this.app.size.width / 2;
+    const left = centreX - (this.stage.getGlobalPosition().x - width / 2);
+    const right = this.stage.getGlobalPosition().x + width / 2 - centreX;
+    this.app.captions.maxWidth = Math.max(160, Math.min(560, 2 * Math.min(left, right) - 80));
+    this.app.captions.distance = Math.round(this.app.size.height - stageBottom + CAPTION_GAP);
+    this.drawSample();
+  }
+
   public destroy() {
-    super.destroy();
-  }
-
-  resize() {
-    super.resize();
-    this.buttonContainer.layoutWidth = this.app.size.width;
-    this.buttonContainer.position.set(-this.app.size.width * 0.5, -this.buttonContainer.height / 2);
-  }
-
-  addButton(container: FlexContainer, label: string = 'Button', callback: () => void) {
-    const btn = container.add.button({
-      scale: 0.5,
-      cursor: 'pointer',
-      textures: { default: 'btn/blue', hover: 'btn/yellow', disabled: 'btn/grey', active: 'btn/red' },
-      sheet: 'ui',
-      accessibleTitle: label,
-      accessibleHint: `Press me to play a sound`,
-      layout: { width: 256, height: 70 },
-    });
-
-    btn.addLabel({
-      text: label,
-      anchor: 0.5,
-      style: { fill: 0xffffff, fontWeight: 'bold', fontSize: 48, align: 'center' },
-    });
-
-    this.addSignalConnection(btn.onClick.connect(callback));
-
-    btn.label = label;
-    this.app.focus.add(btn, this.id, false);
-    return btn;
-  }
-
-  _handleVOVolumeChanged(value: number) {
-    this.app.audio.setChannelVolume('voiceover', value);
-  }
-
-  _handleMuteChanged(value: boolean) {
-    this.app.audio.muted = value;
-  }
-
-  _handleCaptionsEnabledChanged(value: boolean) {
-    this.app.captions.enabled = value;
-  }
-
-  _handleCaptionsFloatingChanged(value: boolean) {
-    this.app.captions.floating = value;
-    if (value) {
-      this._floatingSettingsFolder.open();
-    } else {
-      this._floatingSettingsFolder.close();
-    }
-  }
-
-  _handlePaddingChanged() {
-    this.app.captions.padding = this.config.captions.padding;
-  }
-
-  _handleDistanceChanged() {
-    this.app.captions.distance = this.config.captions.distance;
-  }
-
-  _handleCaptionsPositionChanged(value: 'top' | 'bottom') {
-    this.app.captions.position = value;
-  }
-
-  _handleBgColorChanged(value: number[]) {
-    this.app.captions.backgroundColor = outputColor(value);
-  }
-
-  _handleCaptionsSizeChanged(value: number) {
-    this.app.captions.fontSizeMultiplier = value;
-  }
-
-  _handleMaxWidthChanged(value: number) {
-    this.app.captions.maxWidth = value;
-  }
-
-  _handleBgAlphaChanged(value: number) {
-    this.app.captions.backgroundAlpha = value;
-  }
-
-  _handleTextColorChanged(value: number[]) {
-    this.app.captions.textColor = outputColor(value);
-  }
-
-  protected configureGUI() {
-    // this.gui.open();
-    const voFolder = this.gui.addFolder('Voiceover');
-    voFolder.open();
-    voFolder.add(this.config, 'volume', 0, 5, 0.001).name('Volume').onChange(this._handleVOVolumeChanged);
-    voFolder.add(this.config, 'muted').name('Mute').onChange(this._handleMuteChanged);
-
-    const captionsFolder = this.gui.addFolder('Captions');
-    captionsFolder.open();
-    captionsFolder.add(this.config.captions, 'enabled').name('Enabled').onChange(this._handleCaptionsEnabledChanged);
-    captionsFolder
-      .add(this.config.captions, 'fontSizeMultiplier', 1, 3, 0.25)
-      .name('Size')
-      .onChange(this._handleCaptionsSizeChanged);
-    captionsFolder
-      .add(this.config.captions, 'maxWidth', 0.25, 1, 0.05)
-      .name('Text Width')
-      .onChange(this._handleMaxWidthChanged);
-
-    this._captionsBgAlphaController = captionsFolder
-      .add(this.config.captions, 'backgroundAlpha', 0.1, 1, 0.1)
-      .name('BG Alpha')
-      .onChange(this._handleBgAlphaChanged);
-
-    this._captionsBgColorController = captionsFolder
-      .addColor(this.config.captions, 'backgroundColor')
-      .name('BG Color')
-      .onChange(this._handleBgColorChanged);
-
-    this._captionsTextColorController = captionsFolder
-      .addColor(this.config.captions, 'textColor')
-      .name('Text Color')
-      .onChange(this._handleTextColorChanged);
-
-    captionsFolder
-      .add(this.config.captions, 'position', ['top', 'bottom'])
-      .name('Position')
-      .onChange(this._handleCaptionsPositionChanged);
-
-    const padding = captionsFolder.addFolder('Padding');
-    padding.open();
-    padding.add(this.config.captions.padding, 'top', 0, 50, 1).onChange(this._handlePaddingChanged);
-    padding.add(this.config.captions.padding, 'right', 0, 50, 1).onChange(this._handlePaddingChanged);
-    padding.add(this.config.captions.padding, 'bottom', 0, 50, 1).onChange(this._handlePaddingChanged);
-    padding.add(this.config.captions.padding, 'left', 0, 50, 1).onChange(this._handlePaddingChanged);
-
-    captionsFolder.add(this.config.captions, 'floating').name('Floating').onChange(this._handleCaptionsFloatingChanged);
-    const floatingSettingsFolder = captionsFolder.addFolder('Float Settings');
-    floatingSettingsFolder.add(this.config.captions, 'distance', 0, 100, 1).onChange(this._handleDistanceChanged);
-
-    this._floatingSettingsFolder = floatingSettingsFolder;
-  }
-
-  private _updatePauseButton() {
-    if (this.app.voiceover.paused) {
-      (this._voPauseButton.getChildAt(1) as Text).text = 'Resume';
-    } else {
-      (this._voPauseButton.getChildAt(1) as Text).text = 'Pause';
-    }
-  }
-
-  private _handleVo(action: ActionDetail) {
-    void this.app.voiceover.playVO(action.data.ids, { localized: true });
-    this._updatePauseButton();
-  }
-
-  private _handlePauseVo() {
-    if (this.app.voiceover.paused) {
-      this.app.voiceover.resumeVO();
-    } else {
-      this.app.voiceover.pauseVO();
-    }
-    this._updatePauseButton();
-  }
-
-  private _handleStopVo() {
     void this.app.voiceover.stopVO();
-    this._updatePauseButton();
-  }
-
-  private _handlCaptionThemeChanged(action: ActionDetail) {
-    const { backgroundColor, backgroundAlpha, textColor } = action.data;
-    this._captionsBgColorController.setValue(backgroundColor);
-    this._captionsBgAlphaController.setValue(backgroundAlpha);
-    this._captionsTextColorController.setValue(textColor);
+    this.app.captions.options = this.entryCaptions;
+    if (this.app.i18n.locale !== this.entryLocale) {
+      void this.app.i18n.setLocale(this.entryLocale);
+    }
+    super.destroy();
   }
 }

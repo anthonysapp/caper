@@ -1,4 +1,5 @@
 import { Container, defineEntity, Focusable, Interactive } from '@caperjs/core';
+import { gsap } from 'gsap';
 import { Graphics } from 'pixi.js';
 
 export const entity = defineEntity({
@@ -12,8 +13,8 @@ const _Actor = Focusable(Interactive(Container));
 
 export class Actor extends _Actor {
   private _view: Graphics;
-  private _originalY: number;
   private color: number;
+  private _hop?: gsap.core.Tween;
 
   constructor(props?: ActorProps) {
     super();
@@ -28,17 +29,15 @@ export class Actor extends _Actor {
     this.alpha = 0.5;
   }
 
+  /** Enter or Space on a focused actor: it hops until it loses focus. */
   click() {
-    this._view.tint = 0xff0000;
-    this.addAnimation(
-      this.animateFromTo({ y: this._originalY }, { y: 400, yoyo: true, repeat: -1, duration: 1, ease: 'sine.inOut' }),
-    );
+    this._hop?.kill();
+    this._hop = gsap.to(this._view, { y: -30, yoyo: true, repeat: -1, duration: 0.4, ease: 'sine.out' });
   }
 
   blur() {
-    this._view.tint = this.color;
-    this.destroyAnimations();
-    this.y = this._originalY;
+    this._hop?.kill();
+    this._view.y = 0;
   }
 
   getFocusPosition() {
@@ -56,7 +55,7 @@ export class Actor extends _Actor {
   }
 
   destroy() {
-    this.destroyAnimations();
+    this._hop?.kill();
     super.destroy({ children: true });
   }
 
@@ -69,7 +68,6 @@ export class Actor extends _Actor {
     this._view.tint = this.color;
 
     this.alpha = 0.5;
-    this._originalY = this.y;
   }
 
   setTint(color: number = 0xffffff) {

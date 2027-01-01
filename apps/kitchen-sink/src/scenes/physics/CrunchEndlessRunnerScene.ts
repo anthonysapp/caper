@@ -1,5 +1,7 @@
-import BaseScene from '@/scenes/BaseScene';
-import { bool, Container, defineScene, PointLike, Signal } from '@caperjs/core';
+import { defineDemo } from '@/shell/demo';
+import DemoScene, { type StageLabel } from '@/shell/DemoScene';
+import { Front } from '@/theme';
+import { bool, Container, defineScene, PointLike, Signal, type Size } from '@caperjs/core';
 import {
   Actor,
   CollisionLayer,
@@ -10,17 +12,23 @@ import {
   Solid,
 } from '@caperjs/plugin-crunch';
 import gsap from 'gsap';
-import { Graphics, Rectangle, Ticker } from 'pixi.js';
+import { Rectangle, Ticker } from 'pixi.js';
 
 export const scene = defineScene({
   id: 'endless-runner',
   debug: {
-    group: 'Crunch Physics',
+    group: 'Physics',
     label: 'Endless Runner',
     order: 7,
   },
   plugins: ['crunch'],
 });
+
+/** `.stage-label`: 16px in from the stage corner. */
+/** The left wall stops the runner this far in from the stage edge, so it never sits half off it. */
+const GUTTER = 24;
+/** The runner is the mascot sprite, this many px square. */
+const RUNNER = 48;
 
 class Runner extends Actor {
   type = 'Runner';
@@ -177,9 +185,9 @@ class Coin extends Sensor {
   }
 
   initialize(): void {
-    const sprite = new Graphics();
+    const sprite = this.make.graphics();
     sprite.circle(12, 12, 12);
-    sprite.fill({ color: 0xffd700, alpha: 0.75 });
+    sprite.fill(Front.label);
     this.view = sprite;
     this.view.visible = true;
     this.width = 20;
@@ -239,15 +247,15 @@ class Segment extends Group {
     canMove: boolean = false,
     isFloor: boolean = false,
   ): Solid {
-    const sprite = new Graphics();
+    const sprite = this.make.graphics();
     sprite.rect(0, 0, width, height);
 
     // Use different colors for floor vs elevated platforms
-    // Floor platforms (collidable) are blue, non-floor platforms are light blue
-    sprite.fill({ color: isFloor ? 0x0000ff : 0x0f0f0f });
+    // Floor platforms (on the FLOOR layer) are Sage, elevated platforms Deep brine
+    sprite.fill(isFloor ? Front.sage : Front.deepBrine);
 
     // Add a border to indicate collision status
-    sprite.rect(0, 0, width, height).stroke({ color: 0xffff00, width: 2 });
+    sprite.rect(0, 0, width, height).stroke({ color: Front.sage, width: 2 });
 
     const platform = this.physics.createSolid({
       type: isFloor ? 'Floor' : 'Platform',
@@ -306,10 +314,8 @@ class Segment extends Group {
   }
 
   private _createObstacle(platform: Solid, offset: PointLike, isOnFloor: boolean): Solid {
-    const sprite = new Graphics();
-    // Use different colors for obstacles based on whether they're on floor platforms
-    // Add a border to indicate collision status
-    sprite.rect(0, 0, 32, 32).fill({ color: 0xff0000, alpha: 0.75 }).stroke({ color: 0xffff00, width: 2 });
+    const sprite = this.make.graphics();
+    sprite.rect(0, 0, 32, 32).fill(Front.sage);
 
     const obstacle = this.physics.createSolid({
       type: 'Obstacle',
@@ -359,24 +365,20 @@ class Segment extends Group {
   }
 }
 
-export default class CrunchEndlessRunnerScene extends BaseScene {
-  title = 'Crunch Physics - Endless Runner';
-  subtitle = 'Score: 0';
-
+export default class CrunchEndlessRunnerScene extends DemoScene {
   private runner: Runner;
   private physicsContainer: Container;
   private segments: Segment[] = [];
   private gameSpeed = 100;
   private segmentWidth = 800;
   private floorLayer: CollisionLayer;
+  private score = -1;
+  private scoreLabel: StageLabel;
 
-  protected config = {
-    debug: true,
+  private settings = {
+    debug: false,
     gravity: 6000,
     maxVelocity: 3000,
-    gameSpeed: 100,
-    segmentWidth: 800,
-    // showCollisionInfo: false,
     restrictCollisions: false,
   };
 
@@ -384,66 +386,95 @@ export default class CrunchEndlessRunnerScene extends BaseScene {
     return this.app.getPlugin('crunch') as unknown as ICrunchPhysicsPlugin;
   }
 
-  configureGUI() {
-    const gameFolder = this.gui.addFolder('Game Settings');
-    gameFolder.open();
-    gameFolder
-      .add(this.config, 'gameSpeed', 200, 600, 50)
-      .onChange(() => {
-        this.gameSpeed = this.config.gameSpeed;
-      })
-      .name('Game Speed');
-
-    gameFolder
-      .add(this.config, 'segmentWidth', 400, 1200, 100)
-      .onChange(() => {
-        this.segmentWidth = this.config.segmentWidth;
-      })
-      .name('Segment Width');
-
-    const physicsFolder = this.gui.addFolder('Physics Settings');
-    physicsFolder.add(this.config, 'gravity', 0, 6000, 1000).onChange(() => {
-      this.physics.system.gravity = this.config.gravity;
+  protected demo() {
+    return defineDemo({
+      controls: [
+        {
+          type: 'slider',
+          label: 'Game speed',
+          min: 100,
+          max: 600,
+          step: 50,
+          value: this.gameSpeed,
+          onChange: (v) => (this.gameSpeed = v),
+        },
+        {
+          type: 'slider',
+          label: 'Segment width',
+          min: 400,
+          max: 1200,
+          step: 100,
+          value: this.segmentWidth,
+          onChange: (v) => (this.segmentWidth = v),
+        },
+        {
+          type: 'slider',
+          label: 'Gravity',
+          min: 0,
+          max: 6000,
+          step: 1000,
+          value: this.settings.gravity,
+          onChange: (v) => {
+            this.settings.gravity = v;
+            this.physics.system.gravity = v;
+            this.panel?.code.setLiveLine(`this.physics.system.gravity = ${v};`);
+          },
+        },
+        {
+          type: 'toggle',
+          label: 'Floor only',
+          value: this.settings.restrictCollisions,
+          onChange: (on) => {
+            this.settings.restrictCollisions = on;
+            this._updateCollisionRestrictions();
+            this.panel?.code.setLiveLine(
+              on ? 'runner.collisionMask = FLOOR;' : 'runner.collisionMask = CollisionLayer.ALL;',
+            );
+          },
+        },
+        {
+          type: 'toggle',
+          label: 'Debug physics',
+          value: this.settings.debug,
+          onChange: (on) => {
+            this.settings.debug = on;
+            this.physics.system.debug = on;
+          },
+        },
+      ],
+      code: [
+        'const FLOOR = this.physics',
+        "  .registerCollisionLayer('FLOOR', 0);",
+        'this.physics.createSolid({',
+        "  type: 'Floor',",
+        '  group: this,',
+        '  view: sprite,',
+        '  collisionLayer: FLOOR,',
+        '  collisionMask: CollisionLayer.PLAYER,',
+        '});',
+        'segment.move(moveAmount, 0);',
+      ].join('\n'),
+      liveLine: 'runner.collisionMask = CollisionLayer.ALL;',
+      uses: ['@caperjs/plugin-crunch', 'registerCollisionLayer'],
+      source: 'apps/kitchen-sink/src/scenes/physics/CrunchEndlessRunnerScene.ts',
     });
-
-    physicsFolder
-      .add(this.config, 'debug')
-      .onChange(() => {
-        this.physics.system.debug = this.config.debug;
-      })
-      .name('Debug Physics');
-
-    // physicsFolder
-    //   .add(this.config, 'showCollisionInfo')
-    //   .onChange(() => {
-    //     // if (this.debugText) {
-    //     //   this.debugText.visible = this.config.showCollisionInfo;
-    //     // }
-    //   })
-    //   .name('Show Collision Info');
-
-    physicsFolder
-      .add(this.config, 'restrictCollisions')
-      .onChange(() => {
-        this._updateCollisionRestrictions();
-      })
-      .name('Restrict Collisions');
   }
 
   async initialize() {
-    super.initialize();
+    await super.initialize();
+    const { width, height } = this.stageSize;
 
     this.app.actionContext = 'game';
-    this.physicsContainer = this.add.container();
+    this.physicsContainer = this.stage.add.container();
 
     await this.physics.initialize({
       container: this.physicsContainer,
-      gravity: this.config.gravity,
-      maxVelocity: this.config.maxVelocity,
+      gravity: this.settings.gravity,
+      maxVelocity: this.settings.maxVelocity,
       gridSize: 200,
-      debug: this.config.debug,
+      debug: this.settings.debug,
       culling: true,
-      boundary: new Rectangle(-100, -100, this.app.size.width + 200, this.app.size.height + 200),
+      boundary: new Rectangle(-100, -100, width + 200, height + 200),
     });
 
     // Register the FLOOR collision layer - this is a custom layer (bits 16-31)
@@ -477,7 +508,10 @@ export default class CrunchEndlessRunnerScene extends BaseScene {
     this._createRunner();
     this._createLeftBoundaryWall();
     this._createInitialSegments();
-    this.physicsContainer.position.set(-this.app.size.width / 2, -this.app.size.height / 2);
+
+    // Stage label: the score.
+    this.scoreLabel = this.addStageLabel();
+    this.resizeStage(this.stageSize);
   }
 
   /**
@@ -577,33 +611,27 @@ export default class CrunchEndlessRunnerScene extends BaseScene {
   }
 
   private _createLeftBoundaryWall(): void {
-    const sprite = new Graphics();
-    sprite.rect(0, 0, 32, this.app.size.height);
-    sprite.fill({ color: 0xff0000 });
-
+    // No view: an invisible wall GUTTER px in from the edge.
     this.physics.createSolid({
       type: 'Wall',
-      x: -32,
+      x: GUTTER - 32,
       y: 0,
       width: 32,
-      height: this.app.size.height,
-      view: sprite,
+      height: this.stageSize.height,
       collisionLayer: this.floorLayer,
       collisionMask: CollisionLayer.PLAYER,
     });
   }
 
   private _createRunner(): void {
-    const sprite = new Graphics();
-    sprite.rect(0, 0, 32, 64);
-    sprite.fill({ color: 0x00ff00 });
-
-    this.physicsContainer.addChild(sprite);
+    const sprite = this.physicsContainer.add.sprite({ asset: 'caper' });
+    sprite.width = RUNNER;
+    sprite.height = RUNNER;
 
     this.runner = new Runner({
       type: 'Runner',
-      position: [125, this.app.size.height * 0.5],
-      size: [32, 64],
+      position: [125, this.stageSize.height * 0.5],
+      size: [RUNNER, RUNNER],
       view: sprite,
     });
 
@@ -619,11 +647,11 @@ export default class CrunchEndlessRunnerScene extends BaseScene {
 
   private _createInitialSegments(): void {
     // Create enough segments to fill 2x the screen width
-    const minRequiredWidth = this.app.size.width * 2;
+    const minRequiredWidth = this.stageSize.width * 2;
     let totalWidth = 0;
 
     while (totalWidth < minRequiredWidth) {
-      const segment = new Segment(totalWidth, this.app.size.height - 60, this.segmentWidth, this.floorLayer);
+      const segment = new Segment(totalWidth, this.stageSize.height - 60, this.segmentWidth, this.floorLayer);
       this.segments.push(segment);
       totalWidth += this.segmentWidth;
     }
@@ -646,14 +674,14 @@ export default class CrunchEndlessRunnerScene extends BaseScene {
     }
 
     let totalWidth = this.segments.reduce((sum, segment) => sum + segment.width, 0);
-    const minRequiredWidth = this.app.size.width * 2;
+    const minRequiredWidth = this.stageSize.width * 2;
 
     //Check if we need to add new segments
     while (totalWidth < minRequiredWidth) {
       const lastSegment = this.segments[this.segments.length - 1];
       const newSegment = new Segment(
         Math.round(lastSegment.x + lastSegment.width),
-        this.app.size.height - 60,
+        this.stageSize.height - 60,
         this.segmentWidth,
         this.floorLayer,
       );
@@ -662,18 +690,24 @@ export default class CrunchEndlessRunnerScene extends BaseScene {
     }
 
     // Update score
-    this._subtitle.text = `Score: ${this.runner.getScore()}`;
+    const score = this.runner.getScore();
+    if (score !== this.score) {
+      this.score = score;
+      this.scoreLabel.text = `SCORE: ${score}`;
+    }
   }
 
-  resize() {
-    super.resize();
-    this.physicsContainer.position.set(-this.app.size.width / 2, -this.app.size.height / 2);
-    this.physics.system.boundary = new Rectangle(-100, -100, this.app.size.width + 200, this.app.size.height + 200);
-    this.segments.forEach((s) => (s.y = this.app.size.height - 60));
+  protected resizeStage({ width, height }: Size) {
+    if (!this.scoreLabel) return;
+    this.physicsContainer.position.set(-width / 2, -height / 2);
+    this.physics.system.boundary = new Rectangle(-100, -100, width + 200, height + 200);
+    this.segments.forEach((s) => (s.y = height - 60));
   }
 
   destroy(): void {
     this.segments.forEach((s) => s.destroy());
+    // The layer registry is global and outlives the plugin (KNOWN_BUGS.md); free FLOOR for the next visit.
+    this.physics.removeCollisionLayer('FLOOR');
     this.physics.destroy();
     super.destroy();
   }
@@ -721,7 +755,7 @@ export default class CrunchEndlessRunnerScene extends BaseScene {
   private _updateCollisionRestrictions(): void {
     if (!this.runner) return;
 
-    if (this.config.restrictCollisions) {
+    if (this.settings.restrictCollisions) {
       // Restrict collisions to only FLOOR layer
       this.runner.collisionMask = this.floorLayer;
       console.log('Restricted collisions: Runner will only collide with FLOOR layer');

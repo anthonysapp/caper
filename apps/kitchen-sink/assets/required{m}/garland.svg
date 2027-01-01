@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="180" height="180" viewBox="0 0 180 180">
+<g><path d="M95 164 Q39 164 29 114" fill="none" stroke="#14201A" stroke-width="2" stroke-linecap="round"></path>
+<g fill="#14201A"><path d="M76.3 162.4 C72.7 171.1 64.3 172.5 56.5 169.3 C60.6 162.0 68.1 157.9 76.3 162.4Z"></path><path d="M60.6 157.5 C59.4 166.1 52.2 169.3 44.5 168.2 C46.5 160.7 52.2 155.3 60.6 157.5Z"></path><path d="M47.9 149.4 C41.6 154.2 34.8 151.7 30.5 146.1 C36.6 142.4 43.8 142.6 47.9 149.4Z"></path><path d="M38.2 138.1 C33.4 143.5 26.9 142.5 22.0 138.2 C26.8 133.8 33.3 132.7 38.2 138.1Z"></path><path d="M32.1 125.3 C25.6 126.1 21.8 121.6 21.0 115.8 C26.8 115.7 31.9 118.7 32.1 125.3Z"></path><path d="M29.0 114.0 C23.5 112.1 22.2 107.0 23.9 102.1 C28.6 104.3 31.4 108.7 29.0 114.0Z"></path></g>
+<path d="M68.1 160.4 L64.0 168.4" fill="none" stroke="#14201A" stroke-width="2" stroke-linecap="round"></path>
+<g fill="#B5CC3A" stroke="#14201A" stroke-width="1.5"><ellipse cx="64.0" cy="168.4" rx="3.2" ry="3.9"></ellipse></g></g>
+<g transform="translate(180 0) scale(-1 1)"><path d="M95 164 Q39 164 29 114" fill="none" stroke="#14201A" stroke-width="2" stroke-linecap="round"></path>
+<g fill="#14201A"><path d="M76.3 162.4 C72.7 171.1 64.3 172.5 56.5 169.3 C60.6 162.0 68.1 157.9 76.3 162.4Z"></path><path d="M60.6 157.5 C59.4 166.1 52.2 169.3 44.5 168.2 C46.5 160.7 52.2 155.3 60.6 157.5Z"></path><path d="M47.9 149.4 C41.6 154.2 34.8 151.7 30.5 146.1 C36.6 142.4 43.8 142.6 47.9 149.4Z"></path><path d="M38.2 138.1 C33.4 143.5 26.9 142.5 22.0 138.2 C26.8 133.8 33.3 132.7 38.2 138.1Z"></path><path d="M32.1 125.3 C25.6 126.1 21.8 121.6 21.0 115.8 C26.8 115.7 31.9 118.7 32.1 125.3Z"></path><path d="M29.0 114.0 C23.5 112.1 22.2 107.0 23.9 102.1 C28.6 104.3 31.4 108.7 29.0 114.0Z"></path></g>
+<path d="M68.1 160.4 L64.0 168.4" fill="none" stroke="#14201A" stroke-width="2" stroke-linecap="round"></path>
+<g fill="#B5CC3A" stroke="#14201A" stroke-width="1.5"><ellipse cx="64.0" cy="168.4" rx="3.2" ry="3.9"></ellipse></g></g>
+</svg>

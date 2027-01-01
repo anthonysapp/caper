@@ -133,7 +133,7 @@ const tests = {
     await page.keyboard.type("Ada");
     await pressLikeIPhone("Open popup");
     await until(page, "Confirm");
-    assert.deepEqual((await listed(page)).sort(), ["Cancel", "Close", "Confirm"]);
+    assert.deepEqual((await listed(page)).sort(), ["Cancel", "Confirm"]);
     await pressLikeIPhone("Cancel");
     await until(page, "Open popup");
     assert.deepEqual(await state(page), { play: 3, plain: 0, popup: 1, volume: 50 });
@@ -156,7 +156,7 @@ const tests = {
       await button(page, "Open popup").focus();
       await page.keyboard.press("Enter");
       await until(page, "Confirm");
-      assert.deepEqual((await listed(page)).sort(), ["Cancel", "Close", "Confirm"]);
+      assert.deepEqual((await listed(page)).sort(), ["Cancel", "Confirm"]);
       if (close === "Escape") await page.keyboard.press("Escape");
       else await press(page, close);
       await until(page, "Open popup");

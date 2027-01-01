@@ -3,7 +3,7 @@
 // an instance-field signal, which means imperative callers (`bar.damage(15)`)
 // and the declarative view stay in sync without either knowing about the other.
 
-import { CaperColors } from '@/theme';
+import { Front } from '@/theme';
 import { FONT_BODY } from '@/utils/Constants';
 import type { Graphics } from 'pixi.js';
 import { animated, ComposableContainer, type Composes } from '@caperjs/solid';
@@ -13,9 +13,9 @@ const WIDTH = 220;
 const HEIGHT = 22;
 
 const bg = (g: Graphics) =>
-  g.roundRect(0, 0, WIDTH, HEIGHT, 4).fill({ color: CaperColors.panel2 }).stroke({ color: CaperColors.line, width: 2 });
+  g.roundRect(0, 0, WIDTH, HEIGHT, 4).fill({ color: Front.deepBrine }).stroke({ color: Front.sage, width: 2 });
 
-const fill = (g: Graphics) => g.roundRect(0, 0, WIDTH, HEIGHT, 4).fill({ color: CaperColors.olive });
+const fill = (g: Graphics) => g.roundRect(0, 0, WIDTH, HEIGHT, 4).fill({ color: Front.caper });
 
 export class HealthBar extends ComposableContainer implements Composes {
   private health = createSignal(100);
@@ -40,9 +40,9 @@ export class HealthBar extends ComposableContainer implements Composes {
         <graphics draw={fill} scale={{ x: hpA(), y: 1 }} />
         <text
           text={`${hp()} HP`}
-          style={{ fontFamily: FONT_BODY, fontSize: 14, fill: CaperColors.text }}
-          anchor={{ x: 0.5, y: 0.5 }}
-          x={WIDTH / 2}
+          style={{ fontFamily: FONT_BODY, fontSize: 14, fontWeight: '700', fill: Front.label }}
+          anchor={{ x: 0, y: 0.5 }}
+          x={WIDTH + 12}
           y={HEIGHT / 2}
         />
       </container>

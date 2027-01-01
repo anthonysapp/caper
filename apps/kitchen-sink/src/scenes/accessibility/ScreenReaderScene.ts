@@ -1,8 +1,6 @@
-import BaseScene from '@/scenes/BaseScene';
-import { CaperColors } from '@/theme';
-import CaperButton from '@/ui/CaperButton';
-import { FONT_BODY } from '@/utils/Constants';
-import { type Button, defineScene, Input } from '@caperjs/core';
+import { Front } from '@/theme';
+import { FONT_BODY, FONT_DISPLAY } from '@/utils/Constants';
+import { type Button, defineScene, Input, Scene } from '@caperjs/core';
 import { type Container, type Text, Texture } from 'pixi.js';
 
 export const scene = defineScene({
@@ -17,21 +15,28 @@ const WIDTH = 280;
 const HEIGHT = 52;
 
 /** Every kind of control, for a screen reader or a keyboard to try. `scripts/accessibility.mjs` tests this scene. */
-export default class ScreenReaderScene extends BaseScene {
-  protected title = 'Screen reader';
-  protected subtitle = 'Press Tab, or turn on VoiceOver or TalkBack.\nEach press must count once.';
-
+export default class ScreenReaderScene extends Scene {
   public readonly count = { play: 0, plain: 0, popup: 0 };
   public volume = 50;
 
   private controls: Container[] = [];
+  private header: Text[] = [];
   private status: Text;
 
   public async initialize() {
-    await super.initialize();
+    this.addColoredBackground(Front.brine);
+    const style = { align: 'center', fill: Front.label } as const;
+    this.header = [
+      this.add.text({ text: 'Screen reader', anchor: 0.5, style: { ...style, fontFamily: FONT_DISPLAY, fontSize: 36 } }),
+      this.add.text({
+        text: 'Press Tab, or turn on VoiceOver or TalkBack.\nEach press must count once.',
+        anchor: 0.5,
+        style: { ...style, fontFamily: FONT_BODY, fontSize: 16 },
+      }),
+    ];
 
     this.status = this.add.text({
-      style: { fontFamily: FONT_BODY, fontSize: 18, fill: CaperColors.text },
+      style: { fontFamily: FONT_BODY, fontSize: 18, fill: Front.label },
       anchor: 0.5,
     });
     // Text to read, not a control to press.
@@ -73,9 +78,16 @@ export default class ScreenReaderScene extends BaseScene {
     });
 
     // Buttons and text fields are controls by themselves. Any other object needs `accessible = true`.
-    const plain = this.add.existing(
-      new CaperButton({ text: 'Plain object', width: WIDTH, height: HEIGHT, onClick: () => this.press('plain') }),
-    );
+    const plain = this.add.container({ eventMode: 'static', cursor: 'pointer' });
+    plain.add.graphics().roundRect(0, 0, WIDTH, HEIGHT, 6).stroke({ width: 2, color: Front.sage });
+    plain.add.text({
+      text: 'Plain object',
+      anchor: 0.5,
+      x: WIDTH / 2,
+      y: HEIGHT / 2,
+      style: { fontFamily: FONT_BODY, fontSize: 18, fill: Front.label },
+    });
+    plain.on('pointertap', () => this.press('plain'));
     plain.accessible = true;
     this.controls.push(plain);
 
@@ -83,9 +95,9 @@ export default class ScreenReaderScene extends BaseScene {
   }
 
   public resize() {
-    super.resize();
     const step = Math.min(HEIGHT + 14, (this.app.size.height - 200) / (this.controls.length + 1));
     const top = -this.app.size.height / 2 + 160;
+    this.header.forEach((text, index) => text.position.set(0, top - 120 + index * 52));
     this.status?.position.set(0, top);
     this.controls.forEach((control, index) => control.position.set(-WIDTH / 2, top + 20 + index * step));
   }
@@ -94,10 +106,10 @@ export default class ScreenReaderScene extends BaseScene {
     const button = this.add.button({
       textures: { default: Texture.WHITE },
       cursor: 'pointer',
-      textLabel: { text, style: { fontFamily: FONT_BODY, fontSize: 18, fill: 0xffffff } },
+      textLabel: { text, style: { fontFamily: FONT_BODY, fontSize: 18, fill: Front.label } },
     });
     button.view.setSize(WIDTH, HEIGHT);
-    button.view.tint = CaperColors.panel2;
+    button.view.tint = Front.deepBrine;
     button.positionLabel();
     button.onClick.connect(() => {
       onClick();

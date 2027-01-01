@@ -1,15 +1,16 @@
 import type Robot from '@/entities/Robot';
-import BaseScene from '@/scenes/BaseScene';
-import { CaperColors } from '@/theme';
-import { FONT_BODY, FONT_DISPLAY } from '@/utils/Constants';
-import { defineScene, type Container, type UICanvas } from '@caperjs/core';
+import { defineDemo } from '@/shell/demo';
+import DemoScene, { type StageLabel } from '@/shell/DemoScene';
+import { Front } from '@/theme';
+import { FONT_DISPLAY } from '@/utils/Constants';
+import { defineScene, type Container, type Size } from '@caperjs/core';
 import type { View3D } from '@caperjs/plugin-3d';
-import type { Graphics, Text } from 'pixi.js';
+import type { Graphics } from 'pixi.js';
 
 export const scene = defineScene({
   id: 'view-3d',
   debug: {
-    group: 'Display',
+    group: '3D',
     label: 'View 3D',
   },
   assets: {
@@ -19,28 +20,82 @@ export const scene = defineScene({
   },
 });
 
-export default class View3DScene extends BaseScene {
-  protected readonly title = 'View 3D';
-  protected readonly subtitle = '2D art behind, a 3D stage, 2D UI on top. Tap a cube.';
+/** `.stage-label`: 16px in from the stage corner, 9 / 12 padding, radius 4, JetBrains Mono 12. */
 
+export default class View3DScene extends DemoScene {
   view: View3D;
   robot: Robot;
   taps = 0;
   private sun: Graphics;
   private nameTag: Container;
-  private ui: UICanvas;
-  private score: Text;
   private walk = 0;
+  private walkSpeed = 1;
+  private scoreLabel: StageLabel;
+
+  protected demo() {
+    return defineDemo({
+      controls: [
+        {
+          type: 'buttons',
+          items: [
+            { label: 'Wave', line: "robot.react('Wave');", onPress: () => this.robot.react('Wave') },
+            { label: 'Jump', line: "robot.react('Jump');", onPress: () => this.robot.react('Jump') },
+          ],
+        },
+        {
+          type: 'slider',
+          label: 'Walk',
+          min: 0,
+          max: 2,
+          step: 0.1,
+          value: this.walkSpeed,
+          format: (v) => `${v.toFixed(1)}x`,
+          onChange: (v) => (this.walkSpeed = v),
+        },
+        {
+          type: 'toggle',
+          label: '2D behind (sun)',
+          value: true,
+          onChange: (on) => (this.sun.renderable = on),
+        },
+        {
+          type: 'toggle',
+          label: '2D on top (name tag)',
+          value: true,
+          onChange: (on) => (this.nameTag.renderable = on),
+        },
+      ],
+      code: [
+        'const sun = this.stage.add.graphics();',
+        'const view = this.stage.add.view3d({',
+        '  width,',
+        '  height,',
+        '  camera: { fov: 36, fitAspect: 1 },',
+        '});',
+        "const robot = view.add.entity('robot');",
+        'const tag = this.stage.add.container();',
+        'view.pin(tag, robot, {',
+        '  offset: [0, 2, 0],',
+        '});',
+      ].join('\n'),
+      liveLine: 'cube.pop();',
+      uses: ['@caperjs/plugin-3d', 'view.pin', 'view.add.entity'],
+      source: 'apps/kitchen-sink/src/scenes/display/View3DScene.ts',
+    });
+  }
 
   public async initialize() {
     await super.initialize();
+    const { width, height } = this.stageSize;
 
     // 1. 2D behind: anything added before the view draws under it.
-    this.sun = this.add.graphics().circle(0, 0, 100).fill(CaperColors.olive);
+    this.sun = this.stage.add.graphics().circle(0, 0, 100).fill(Front.caper);
 
-    // 2. The 3D stage. The view is see-through, so the sun and the scene background show around it.
-    this.view = this.add.view3d({
-      // fitAspect: on a screen narrower than this the camera widens, so the stage never crops.
+    // 2. The 3D stage. The view is see-through, so the sun and the stage ground show around it.
+    this.view = this.stage.add.view3d({
+      width,
+      height,
+      // fitAspect: on a stage narrower than this the camera widens, so the scene never crops.
       camera: { position: [10, 8.5, 10], lookAt: [0, -0.5, 0], fov: 36, fitAspect: 1 },
       environment: { skyColor: 0xdfe8d0, groundColor: 0x6b7558, intensity: 0.8 },
       shadowFilter: 'pcf-high',
@@ -60,51 +115,39 @@ export default class View3DScene extends BaseScene {
       cube.on('pointertap', () => {
         cube.pop();
         this.robot.react('ThumbsUp');
-        this.score.text = `${++this.taps}`;
+        this.taps++;
+        this.setScore();
+        this.panel?.code.setLiveLine('cube.pop();');
       });
     }
 
     // 3. 2D on top: anything added after the view draws over it and wins taps.
-    this.nameTag = this.add.container();
-    this.nameTag.add.graphics().roundRect(-44, -13, 88, 26, 13).fill({ color: CaperColors.ink, alpha: 0.85 });
+    this.nameTag = this.stage.add.container();
+    this.nameTag.add.graphics().roundRect(-44, -13, 88, 26, 13).fill(Front.ink);
     this.nameTag.add.text({
       text: 'SCOUT',
       anchor: 0.5,
-      style: { fontFamily: FONT_DISPLAY, fontSize: 11, fill: CaperColors.olive, letterSpacing: 2 },
+      style: { fontFamily: FONT_DISPLAY, fontSize: 12, fill: Front.caper, letterSpacing: 2 },
     });
     // Pin 2D to 3D: worldToScreen gives global pixels, then each parent converts them to local space.
     // The tag follows the robot; the sun stays behind the cubes over the stage center.
     this.view.pin(this.nameTag, this.robot, { offset: [0, 2, 0] });
     this.view.pin(this.sun, [0, 2, 0]);
 
-    this.ui = this.add.uiCanvas({ useAppSize: true });
-    const hud = this.make.flexContainer({ flexDirection: 'column', alignItems: 'center', gap: 14, layout: { paddingBottom: 64 } });
-    this.ui.addElement(hud, { align: 'bottom' });
-    const readout = hud.add.flexContainer({ alignItems: 'center', gap: 10 });
-    readout.add.text({
-      text: 'CUBES TAPPED',
-      style: { fontFamily: FONT_DISPLAY, fontSize: 12, fill: CaperColors.textDim, letterSpacing: 2 },
-    });
-    this.score = readout.add.text({
-      text: '0',
-      style: { fontFamily: FONT_BODY, fontWeight: 'bold', fontSize: 26, fill: CaperColors.text },
-    });
-    const button = hud.add.button({
-      textures: { default: 'btn/blue', hover: 'btn/yellow' },
-      scale: 0.4,
-      layout: { width: 205, height: 56 },
-      cursor: 'pointer',
-      label: 'View 3D button',
-    });
-    button.addLabel({ type: 'text', text: 'Wave', anchor: 0.5, style: { fontFamily: FONT_BODY, fontSize: 48, fill: CaperColors.ink } });
-    button.onClick.connect(() => this.robot.react('Wave'));
-    this.resize();
+    // Stage label: the tap count, over the view.
+    this.scoreLabel = this.addStageLabel();
+    this.setScore();
+    this.resizeStage(this.stageSize);
+  }
+
+  private setScore() {
+    this.scoreLabel.text = `CUBES TAPPED: ${this.taps}`;
   }
 
   update() {
     if (!this.robot) return;
-    // Walk a circle around the cubes, facing along it; stand still while waving.
-    if (!this.robot.reacting) this.walk += this.app.ticker.deltaMS / 1000;
+    // Walk a circle around the cubes, facing along it; stand still while reacting.
+    if (!this.robot.reacting) this.walk += (this.app.ticker.deltaMS / 1000) * this.walkSpeed;
     const angle = this.walk * 0.45;
     const x = Math.sin(angle) * 2.1;
     const z = Math.cos(angle) * 2.1;
@@ -112,12 +155,14 @@ export default class View3DScene extends BaseScene {
     this.robot.rotation.y = angle + Math.PI / 2;
   }
 
-  resize() {
-    super.resize();
-    if (!this.sun) return;
-    const { width, height } = this.app.size;
+  protected resizeStage({ width, height }: Size) {
+    if (!this.view) return;
+    this.view.setSize(width, height);
+    this.view.position.set(-width / 2, -height / 2);
+    // Re-fit the camera's field of view to the new aspect.
+    this.view.resize();
     this.sun.scale.set(Math.min(width * 0.38, height * 0.25) / 100);
-    // On a tall screen aim the camera higher, which lowers the stage toward the controls.
+    // On a tall stage aim the camera higher, which lowers the scene.
     this.view.camera.lookAt({ x: 0, y: width < height ? 0.8 : -0.5, z: 0 });
   }
 }

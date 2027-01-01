@@ -27,7 +27,7 @@ sed -n '<start>,<end>p' node_modules/@caperjs/core/extras/llms.txt
 | `caper.config.ts`, actions, contexts, data    | §4                                 |
 | scene lifecycle, assets per scene, transitions| §5                                 |
 | build a display tree (`add.*` / `make.*`)     | §6 (full catalog at §6.1)          |
-| buttons, flex layout, popups, toasts, HUD     | §7                                 |
+| buttons, flex layout, scroll lists (`scrollBox`), popups, toasts, HUD | §7 (`ScrollBox` at §7.8) |
 | `app.scenes / actions / popups / audio / …`   | §8                                 |
 | write or fix a plugin                         | §9                                 |
 | assets, bundles, AssetPack tags               | §11                                |

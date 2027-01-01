@@ -36,7 +36,9 @@ test('shipped TypeScript samples compile against source', () => {
   const sources = new Map<string, string>();
   const appModule = join(core, 'src/__docsSampleApp__.ts');
   const sidebarModule = join(core, 'src/__docsSampleSidebar__.ts');
+  const viewModule = join(core, 'src/__docsSampleView__.ts');
   sources.set(appModule, `export type MyApplication = import('./index').Application;`);
+  sources.set(viewModule, 'export declare function SceneView(scene: unknown): any;');
   sources.set(sidebarModule, `export class Sidebar { constructor(_app: import('./index').Application) {} mount(): void {} }`);
   const fixture = join(core, 'src/__docsSampleFixture__.ts');
   sources.set(fixture, `import * as Core from './index';
@@ -109,7 +111,7 @@ declare const CarEntity: new (props?: { color?: number }) => Entity3D<{ color?: 
       'solid-js': ['../plugin-solid/node_modules/solid-js'],
       '@/MyApplication': ['./src/__docsSampleApp__.ts'],
       '@/ui/sidebar': ['./src/__docsSampleSidebar__.ts'],
-      '@/solid-demo/View': ['../../apps/kitchen-sink/src/solid-demo/View.tsx'],
+      '@/solid-demo/View': ['./src/__docsSampleView__.ts'],
     },
     baseUrl: core,
   };

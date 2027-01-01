@@ -1,124 +1,54 @@
-import { Animated, FocusOutliner, FocusOutlinerConfig, IFocusable } from '@caperjs/core';
-import { Graphics } from 'pixi.js';
-import { gsap } from 'gsap';
+import { Front } from '@/theme';
+import { FocusOutliner, type FocusOutlinerConfig, type IFocusable } from '@caperjs/core';
 
-export class ExampleOutliner extends Animated(FocusOutliner) {
-  private static readonly animationOffset: number = 3;
-  _anim: gsap.core.Timeline;
-  private _corner1: Graphics = new Graphics();
-  private _corner2: Graphics = new Graphics();
-  private _corner3: Graphics = new Graphics();
-  private _corner4: Graphics = new Graphics();
-  private _corners: Graphics[] = [this._corner1, this._corner2, this._corner3, this._corner4];
+/**
+ * Set on focusables that draw their own focus state (the Front kit: cards, pills, chips, links,
+ * slider, toggle). The outliner skips them, so the ring is never drawn twice and Label surfaces
+ * keep their Ink ring (never Caper green on Label).
+ */
+export interface DrawsOwnFocusRing {
+  ownFocusRing?: boolean;
+}
 
+/** `outline-offset: 4px` in the boards. */
+const OFFSET = 4;
+const WIDTH = 3;
+
+/**
+ * Keyboard focus ring for everything else: one plain 3px Caper green ring, 4px outside the target's
+ * bounds. Those targets sit on Brine / Deep brine (legacy demos, demo stages), where Caper is right.
+ */
+export class ExampleOutliner extends FocusOutliner {
   constructor(config?: Partial<FocusOutlinerConfig>) {
-    super(config);
-    this.initialize();
-  }
-
-  initialize(): void {
-    this._corners.forEach((corner) => {
-      corner.strokeStyle = { width: 4, color: this._config.color, alpha: 1, alignment: 0.5 };
-      this.addChild(corner);
-    });
+    super({ color: Front.caper, lineWidth: WIDTH, radius: 6, shape: 'rounded rectangle', ...config });
   }
 
   draw(focusTarget: IFocusable): void {
     this.clear();
-    this.setFocusTarget(focusTarget);
-    if (!this.focusTarget) {
+    if (!focusTarget || (focusTarget as IFocusable & DrawsOwnFocusRing).ownFocusRing) {
       return;
     }
-    this.position.set(this.focusBounds.left, this.focusBounds.top);
-    this._corners.forEach((c) => c.position.set(0, 0));
-
-    //tl
-    this._corner1.moveTo(0, -2).lineTo(0, 12).stroke();
-    this._corner1.moveTo(-2, 0).lineTo(12, 0).stroke();
-
-    //tr
-    this._corner2.moveTo(this.focusBounds.width, -2).lineTo(this.focusBounds.width, 12).stroke();
-    this._corner2
-      .moveTo(this.focusBounds.width + 2, 0)
-      .lineTo(this.focusBounds.width - 12, 0)
-      .stroke();
-
-    //bl
-    this._corner3.moveTo(-2, this.focusBounds.height).lineTo(12, this.focusBounds.height).stroke();
-    this._corner3
-      .moveTo(0, this.focusBounds.height + 2)
-      .lineTo(0, this.focusBounds.height - 12)
-      .stroke();
-
-    //br
-    this._corner4
-      .moveTo(this.focusBounds.width + 2, this.focusBounds.height)
-      .lineTo(this.focusBounds.width - 12, this.focusBounds.height)
-      .stroke();
-    this._corner4
-      .moveTo(this.focusBounds.width, this.focusBounds.height + 2)
-      .lineTo(this.focusBounds.width, this.focusBounds.height - 12)
-      .stroke();
-
-    this._anim = gsap.timeline();
-    this._anim.to(
-      this._corner1,
-      {
-        x: `-=${ExampleOutliner.animationOffset}`,
-        y: `-=${ExampleOutliner.animationOffset}`,
-        duration: 0.5,
-        ease: 'sine.inOut',
-        repeat: -1,
-        yoyo: true,
-      },
-      0,
-    );
-    this._anim.to(
-      this._corner2,
-      {
-        x: `+=${ExampleOutliner.animationOffset}`,
-        y: `-=${ExampleOutliner.animationOffset}`,
-        duration: 0.5,
-        ease: 'sine.inOut',
-        repeat: -1,
-        yoyo: true,
-      },
-      0,
-    );
-    this._anim.to(
-      this._corner3,
-      {
-        x: `-=${ExampleOutliner.animationOffset}`,
-        y: `+=${ExampleOutliner.animationOffset}`,
-        duration: 0.5,
-        ease: 'sine.inOut',
-        repeat: -1,
-        yoyo: true,
-      },
-      0,
-    );
-    this._anim.to(
-      this._corner4,
-      {
-        x: `+=${ExampleOutliner.animationOffset}`,
-        y: `+=${ExampleOutliner.animationOffset}`,
-        duration: 0.5,
-        ease: 'sine.inOut',
-        repeat: -1,
-        yoyo: true,
-      },
-      0,
-    );
+    this.setFocusTarget(focusTarget);
+    this.updatePosition();
+    if (!this.parent) {
+      return;
+    }
+    // Bounds are global; draw in the outliner's parent space so a scaled stage still lines up.
+    const b = this.focusBounds;
+    const tl = this.parent.toLocal({ x: b.x, y: b.y });
+    const br = this.parent.toLocal({ x: b.x + b.width, y: b.y + b.height });
+    const o = OFFSET + WIDTH / 2;
+    this._graphics
+      .roundRect(-o, -o, br.x - tl.x + o * 2, br.y - tl.y + o * 2, (this._config.radius ?? 0) + OFFSET)
+      .stroke({ width: this._config.lineWidth ?? WIDTH, color: this._config.color });
   }
 
-  clear(): void {
-    this.clearFocusTarget();
-    this._corners.forEach((corner) => {
-      corner.clear();
-    });
-
-    if (this._anim) {
-      this._anim.kill();
+  /** Follows the target's bounds (not its origin), so anchored targets are ringed where they draw. */
+  updatePosition(): void {
+    if (!this.focusTarget || !this.parent) {
+      return;
     }
+    const b = this.focusTarget.getFocusArea();
+    this.position.copyFrom(this.parent.toLocal({ x: b.x, y: b.y }));
   }
 }

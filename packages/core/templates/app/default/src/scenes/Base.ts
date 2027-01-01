@@ -1,4 +1,4 @@
-import { COLOR_SLATE } from '@/utils/Constants';
+import { COLOR_BRINE } from '@/utils/Constants';
 import { Scene } from '@caperjs/core';
 
 // include this scene in the bundle
@@ -18,7 +18,7 @@ export const active = false;
 export default class Base extends Scene {
   constructor() {
     super();
-    this.addColoredBackground(COLOR_SLATE);
+    this.addColoredBackground(COLOR_BRINE);
 
     /* for enter / exit animations you could start the scene with 0 opacity, and fade in / out */
 
