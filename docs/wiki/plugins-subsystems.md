@@ -206,7 +206,7 @@ Plugin surface — the first ten are exposed as core functions, so they are call
 
 | Part | Rule |
 | --- | --- |
-| Name | `accessibleTitle`, else Pixi's `accessibleText`, else `accessibleHint`, else the text drawn inside the control. In dev, a control with none is warned about once |
+| Name | `accessibleTitle`, else Pixi's `accessibleText`, else `accessibleHint`, else the text drawn inside the control, without parts that have `accessibleChildren: false`. An `Input` is named after its placeholder, never after what was typed. In dev, a control with none is warned about once |
 | Hint | `accessibleHint` is the description (`title`) when there is also a name |
 | State | `enabled === false` gives `aria-disabled`; the button stays listed, but Tab skips it and a press does nothing |
 | Order | the order of the scene tree; the controls of a focus layer follow the order of the layer |

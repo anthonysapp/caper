@@ -1415,6 +1415,7 @@ this.app.focus.add([play], 'menu');
   Caper warns about a control without one.
 - `accessibleTitle` is the name ("Sound: on"), without the word "button". `accessibleHint` is an extra description.
   Leave it out when it only repeats the name.
+- An `Input` is named after its placeholder. What the player types is never part of a name.
 - Change the name when the state changes: `button.accessibleTitle = 'Sound: off'`.
 - Set `enabled = false` on a button that cannot be used now. It stays in the list and is read as unavailable.
 - Order the controls of a layer the way a player would read them: that is the Tab order.

@@ -398,11 +398,11 @@ function setStyle(div: HTMLElement, name: 'display' | 'outline' | 'pointerEvents
   if (div.style[name] !== value) div.style[name] = value;
 }
 
-/** The text a player sees in a control, without the controls inside it. */
+/** The text a player sees in a control, without the controls inside it and what `accessibleChildren: false` hides. */
 function visibleText(control: Container): string {
   const words: string[] = [];
   const walk = (container: Container) => {
-    if (!container.visible) return;
+    if (!container.visible || (container !== control && !container.accessibleChildren)) return;
     const { text } = container as { text?: unknown };
     if (typeof text === 'string') words.push(container instanceof HTMLText ? text.replace(/<[^>]*>/g, ' ') : text);
     for (const child of container.children) if (!child.accessible) walk(child);

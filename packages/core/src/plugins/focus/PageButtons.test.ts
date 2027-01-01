@@ -107,6 +107,15 @@ describe('names and state', () => {
     expect(button('Sound').title).toBe('Turns the music off too');
   });
 
+  it('leaves out text that is marked as not for screen readers, such as what a player typed', () => {
+    const { control } = plain('');
+    control.addChild(Object.assign(new Container(), { text: 'Password' }));
+    const typed = control.addChild(new Container({ accessibleChildren: false }));
+    typed.addChild(Object.assign(new Container(), { text: 'secret' }));
+    frame();
+    expect(names()).toEqual(['Password']);
+  });
+
   it('warns once about a control without a name', () => {
     const warn = vi.spyOn(Logger, 'warn').mockImplementation(() => {});
     const { control } = plain('');

@@ -22,6 +22,15 @@ it('does not take the focus back when the player tabs on before the field is rea
   vi.useRealTimers();
 });
 
+it('draws a password that is set from code as stars', () => {
+  const input = Object.assign(Object.create(Input.prototype), { options: { type: 'password' }, input: { text: '' } });
+  input.value = 'secret';
+  expect([input.value, input.input.text]).toEqual(['secret', '******']);
+  input.options.type = 'text';
+  input.value = 'Anna';
+  expect(input.input.text).toBe('Anna');
+});
+
 it('stops the entrance of the focus overlay when the overlay is removed during it', () => {
   app.animation = new GSAPPlugin();
   app.addAnimation = app.animation.addAnimation;

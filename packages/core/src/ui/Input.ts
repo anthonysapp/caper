@@ -425,6 +425,9 @@ export class Input extends Focusable(Interactive(WithSignals(Container))) {
     this.addPlaceholder();
 
     this.placeholder.text = this.options.placeholder.text || `Enter ${this.options.type}`;
+    // A screen reader says what the field is for. What the player typed never becomes its name.
+    this.accessibleText = this.placeholder.text;
+    this._inputContainer.accessibleChildren = false;
 
     this.input.eventMode = this.placeholder.eventMode = 'none';
 
@@ -518,7 +521,7 @@ export class Input extends Focusable(Interactive(WithSignals(Container))) {
       this.domElement.dispatchEvent(event);
     } else {
       this._value = value;
-      this.input.text = value;
+      this.input.text = this._shownText();
     }
   }
 
@@ -892,7 +895,7 @@ export class Input extends Focusable(Interactive(WithSignals(Container))) {
     this.input = this._inputContainer.add.text({
       ...this.options,
       style: { ...(this.options?.style || {}), padding: 2 },
-      text: this.options.value ?? '',
+      text: this._shownText(),
       label: 'input',
       resolution: 2,
       roundPixels: true,
@@ -1146,7 +1149,7 @@ export class Input extends Focusable(Interactive(WithSignals(Container))) {
           this.cloneOverlay = new Input(opts, true, this);
           this.cloneOverlay.label = `${this.label} -- clone`;
           this.cloneOverlay.alpha = 0;
-          this.cloneOverlay.input.text = this.value;
+          this.cloneOverlay.input.text = this.input.text;
           this.cloneOverlay.validate();
           this.app.stage.addChild(this.cloneOverlay);
           this._positionCloneOverlay();
@@ -1242,6 +1245,11 @@ export class Input extends Focusable(Interactive(WithSignals(Container))) {
     }
   }
 
+  /** The text to draw: a password is drawn as stars. */
+  private _shownText(): string {
+    return this.options.type === 'password' ? '*'.repeat(this._value?.length ?? 0) : this._value;
+  }
+
   private _handleDomElementChange(e: Event) {
     const target = e.target as HTMLInputElement;
     if (target && !this.domElement) {
@@ -1255,13 +1263,7 @@ export class Input extends Focusable(Interactive(WithSignals(Container))) {
       this._value = target.value;
     }
 
-    this.input.text =
-      this.options.type === 'password'
-        ? this._value
-            ?.split('')
-            .map(() => '*')
-            .join('')
-        : this._value;
+    this.input.text = this._shownText();
 
     this._updateCaretAndSelection();
 
