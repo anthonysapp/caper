@@ -19,9 +19,10 @@ export function runBuildTimeValidation({
   popups,
   entities,
   breakpointsName,
+  checkBundles = true,
 }) {
   const warnings = [];
-  const bundleNames = loadManifestBundleNames(root, manifestUrl, publicDir);
+  const bundleNames = checkBundles ? loadManifestBundleNames(root, manifestUrl, publicDir) : undefined;
 
   // 1. Scene bundle references
   if (bundleNames && bundleNames.size > 0) {

@@ -43,6 +43,7 @@ function mergeDirect(hooks = [], entry) {
 }
 
 function updateSettings(data, agent) {
+  // The stop hook may have to pack every asset, so it gets longer. Seconds.
   // npx finds the game's own caper from any folder inside it. Agents do not all start hooks in the same one.
   const edit = `npx --no-install caper hook edit --as ${agent}`;
   const stop = `npx --no-install caper hook stop --as ${agent}`;
@@ -51,19 +52,19 @@ function updateSettings(data, agent) {
     data.hooks ??= {};
     data.hooks.postToolUse = mergeDirect(data.hooks.postToolUse,
       { matcher: 'Edit|Write', command: edit, timeout: 60 });
-    data.hooks.stop = mergeDirect(data.hooks.stop, { command: stop, timeout: 60 });
+    data.hooks.stop = mergeDirect(data.hooks.stop, { command: stop, timeout: 300 });
   } else if (agent === 'antigravity') {
     data.caper ??= {};
     data.caper.PostToolUse = mergeGroups(data.caper.PostToolUse,
       { matcher: 'write_file|edit_file', hooks: [{ type: 'command', command: edit, timeout: 60 }] });
-    data.caper.Stop = mergeDirect(data.caper.Stop, { type: 'command', command: stop, timeout: 60 });
+    data.caper.Stop = mergeDirect(data.caper.Stop, { type: 'command', command: stop, timeout: 300 });
   } else {
     data.hooks ??= {};
     data.hooks.PostToolUse = mergeGroups(data.hooks.PostToolUse,
       { matcher: agent === 'codex' ? 'apply_patch' : 'Edit|Write',
         hooks: [{ type: 'command', command: edit, timeout: 60 }] });
     data.hooks.Stop = mergeGroups(data.hooks.Stop,
-      { hooks: [{ type: 'command', command: stop, timeout: 60 }] });
+      { hooks: [{ type: 'command', command: stop, timeout: 300 }] });
   }
   return data;
 }

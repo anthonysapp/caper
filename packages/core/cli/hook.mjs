@@ -10,11 +10,11 @@ const execFileAsync = promisify(execFile);
 const cli = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../cli.mjs');
 const agents = new Set(['claude', 'codex', 'cursor', 'antigravity']);
 
-/** The game the agent works in: the nearest folder with a `caper.config.ts`, from any folder it may be in. */
-function rootFor(input, agent) {
+/** The game of the edited file, or else the one the agent works in: the nearest folder up with a `caper.config.ts`. */
+function rootFor(input, agent, edited = []) {
   // Claude's folder can move during a session. An agent that Claude starts inherits the variable too.
   const project = agent === 'claude' ? process.env.CLAUDE_PROJECT_DIR : undefined;
-  const starts = [project, input.cwd, input.workspace_roots?.[0], input.workspacePaths?.[0], process.cwd()];
+  const starts = [...edited.map((file) => path.dirname(file)), project, input.cwd, input.workspace_roots?.[0], input.workspacePaths?.[0], process.cwd()];
   for (const start of starts.filter(Boolean)) {
     for (let dir = path.resolve(start); ; dir = path.dirname(dir)) {
       if (fs.existsSync(path.join(dir, 'caper.config.ts'))) return dir;
@@ -24,8 +24,8 @@ function rootFor(input, agent) {
   throw new Error('caper.config.ts not found');
 }
 
-/** The edited files that `caper check` can say something about, relative to the game. */
-export function editedFiles(input, agent, root) {
+/** The edited files that still exist. */
+function editedFiles(input, agent) {
   let paths;
   if (agent === 'codex') {
     const patch = input.tool_input?.command || '';
@@ -35,10 +35,8 @@ export function editedFiles(input, agent, root) {
   } else {
     paths = [input.file_path || input.tool_input?.file_path];
   }
-  const from = input.cwd || root;
-  const files = paths.filter(Boolean).map((file) => path.resolve(from, file)).filter((file) => fs.existsSync(file));
-  return [...new Set(files.map((file) => path.relative(root, file).replace(/\\/g, '/')))]
-    .filter((file) => file === 'caper.config.ts' || /^src\/.*\.tsx?$/.test(file));
+  const from = input.cwd || input.workspace_roots?.[0] || input.workspacePaths?.[0] || process.cwd();
+  return [...new Set(paths.filter(Boolean).map((file) => path.resolve(from, file)))].filter((file) => fs.existsSync(file));
 }
 
 function alreadyContinued(input, agent) {
@@ -47,17 +45,20 @@ function alreadyContinued(input, agent) {
   return input.stop_hook_active === true;
 }
 
+/** Changes when anything that `caper verify` looks at changes: the source, the assets, or a file beside the config. */
 function fingerprint(root) {
-  const files = ['caper.config.ts', 'package.json', 'tsconfig.json'];
-  const scan = (dir) => {
+  const files = [];
+  const scan = (dir, deep = true) => {
     if (!fs.existsSync(dir)) return;
     for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
       const file = path.join(dir, entry.name);
-      if (entry.isDirectory()) scan(file);
+      if (entry.isDirectory()) { if (deep) scan(file); }
       else if (entry.isFile()) files.push(path.relative(root, file));
     }
   };
+  scan(root, false);
   scan(path.join(root, 'src'));
+  scan(path.join(root, 'assets'));
   return files.sort().map((file) => {
     try {
       const stat = fs.statSync(path.join(root, file));
@@ -66,9 +67,9 @@ function fingerprint(root) {
   }).join('\n');
 }
 
-async function command(root, args) {
+async function command(root, args, timeout) {
   const { stdout } = await execFileAsync(process.execPath, [cli, ...args, '--json'],
-    { cwd: root, timeout: 55_000, maxBuffer: 10 * 1024 * 1024 }).catch((error) => {
+    { cwd: root, timeout, maxBuffer: 10 * 1024 * 1024 }).catch((error) => {
       if (error.code === 1) return { stdout: error.stdout };
       throw error;
     });
@@ -100,20 +101,23 @@ export async function hook(args) {
     let raw = '';
     for await (const chunk of process.stdin) raw += chunk;
     const input = JSON.parse(raw);
-    const root = rootFor(input, agent);
+    const edited = event === 'edit' ? editedFiles(input, agent) : [];
+    const root = rootFor(input, agent, edited);
     // The Cursor editor also runs Claude's hooks. When it has its own, the agent would hear everything twice.
     if (agent === 'claude' && input.cursor_version && installedHookAgents(root).includes('cursor')) return;
     if (event === 'stop' && alreadyContinued(input, agent)) return;
     let result;
     if (event === 'edit') {
-      const files = editedFiles(input, agent, root);
+      // `caper check` has something to say about these.
+      const files = edited.map((file) => path.relative(root, file).replace(/\\/g, '/'))
+        .filter((file) => file === 'caper.config.ts' || /^src\/.*\.tsx?$/.test(file));
       if (!files.length) return;
-      result = await command(root, ['check', ...files]);
+      result = await command(root, ['check', ...files], 55_000);
     } else {
       // Say each thing once: an agent that only talked, or left old problems alone, may stop.
       const stamp = path.join(root, 'node_modules/.cache/caper/last-stop');
       if (fs.existsSync(stamp) && fs.readFileSync(stamp, 'utf8') === fingerprint(root)) return;
-      result = await command(root, ['verify']);
+      result = await command(root, ['verify'], 290_000);
       fs.mkdirSync(path.dirname(stamp), { recursive: true });
       fs.writeFileSync(stamp, fingerprint(root));
     }

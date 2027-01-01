@@ -66,6 +66,24 @@ describe('checkConfig', () => {
     expect(selected.some((error) => error.file === 'src/Other.ts')).toBe(false);
     expect(selected.some((error) => error.file === 'src/Imported.ts')).toBe(false);
   }, 20_000);
+  it('checks every tsconfig that tsconfig.json points at', () => {
+    game(imports + "export default defineConfig({ id: 'x' });\n");
+    const { compilerOptions } = JSON.parse(fs.readFileSync(path.join(root, 'tsconfig.json'), 'utf8'));
+    const write = (name, value) => fs.writeFileSync(path.join(root, name), JSON.stringify(value));
+    write('tsconfig.json', { files: [], references: [{ path: './tsconfig.node.json' }, { path: './tsconfig.app.json' }] });
+    write('tsconfig.node.json', { compilerOptions, include: ['caper.config.ts'] });
+    write('tsconfig.app.json', { compilerOptions: { ...compilerOptions, noUnusedLocals: true }, include: ['src'] });
+    fs.writeFileSync(path.join(root, 'src/Unused.ts'), 'const unused = 1;\nexport {};\n');
+    const unused = expect.objectContaining({ file: 'src/Unused.ts', message: expect.stringContaining("'unused' is declared") });
+    expect(checkProject(root)).toContainEqual(unused);
+    expect(checkProject(root, ['src/Unused.ts'])).toContainEqual(unused);
+
+    write('tsconfig.app.json', { compilerOptions: { ...compilerOptions, module: 'nope' }, include: ['src'] });
+    expect(checkProject(root)).toContainEqual(expect.objectContaining({ file: 'tsconfig.app.json', message: expect.stringContaining('--module') }));
+    expect(() => checkConfig(root)).not.toThrow();
+    fs.writeFileSync(path.join(root, 'tsconfig.app.json'), '{ "include": [');
+    expect(checkProject(root)).toEqual([expect.objectContaining({ file: 'tsconfig.app.json' })]);
+  }, 40_000);
   it('reports twelve config mistakes from one TypeScript program', () => {
     const mistakes = [
       ["defualtScene: 'start'", 'defualtScene', true],

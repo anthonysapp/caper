@@ -66,7 +66,8 @@ export async function generateTypes(root, { assets = true, quiet = false } = {})
       await assetpackPlugin.api.runOnce();
     }
 
-    const warnings = await caperConfigPlugin.api.generateTypes({ quiet });
+    // Without a fresh pack, the list of bundles can be older than the scenes that name them.
+    const warnings = await caperConfigPlugin.api.generateTypes({ quiet, checkBundles: assets });
 
     if (assets && assetTypesPlugin) {
       await assetTypesPlugin.api.generateTypes();

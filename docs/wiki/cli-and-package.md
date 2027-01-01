@@ -365,21 +365,23 @@ into. It:
 
 **`caper check [files...] [--json]`** (`cli/check.mjs`) is the agent-facing
 gate after edits. It runs the same type regeneration as `caper types`, then
-type-checks the project (or only the listed files plus `caper.config.ts` when
-paths are given), then exercises the Vite preset's build-time validation. Exit 1 on any problem; `--json` prints a
-structured report.
+type-checks the project under every tsconfig that the game's `tsconfig.json` points at, then exercises the Vite
+preset's build-time validation. With file names it checks only those files plus `caper.config.ts`. It then packs no
+assets, leaves `caper-assets.d.ts` as it is, and says nothing about bundle names. Exit 1 on any problem, and that
+includes a broken or missing config, `tsconfig.json` or Vite config. Exit 2 when it was called wrongly. `--json` prints
+a structured report.
 
 **`caper verify [--url URL] [--json]`** (`cli/check.mjs`) is the gate before
 calling work done. It runs `caper check`, then `caper doctor` (exit 1 on any
 `fail` row). With `--url`, it also runs an automation-bridge probe against an
-already-running server (no dev server start). `--json` prints a structured
-report.
+already-running server (no dev server start). When that quick run cannot start, `error` says why. The problems found
+so far are still listed, and the exit code is 1 with problems and 2 without. `--json` prints a structured report.
 
 **`caper hook <edit|stop> --as <claude|codex|cursor|antigravity>`** (`cli/hook.mjs`) is what the agents start, never a
-person. It reads the agent's JSON on stdin, finds the game from it, and prints the problems in the shape that agent
+person. It reads the agent's JSON on stdin, finds the game from the edited file or the agent's folder, and prints the problems in the shape that agent
 expects. It prints nothing when all is well, and always exits 0: a broken hook must not stop a session. `edit` checks only
-the edited files. `stop` runs `verify` and speaks once per state of the source: it keeps a fingerprint in
-`node_modules/.cache/caper/last-stop`, and is silent when the agent was already sent back.
+the edited files. `stop` runs `verify` and speaks once per state of `src/`, `assets/` and the files beside the config: it
+keeps a fingerprint in `node_modules/.cache/caper/last-stop`, and is silent when the agent was already sent back.
 
 **`caper agent init --hooks [names]`** (`cli/agentHooks.mjs`) writes those commands into each agent's own file and keeps
 what is there. What each one does with them, tried on 2026-12-31:

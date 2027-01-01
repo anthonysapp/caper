@@ -231,7 +231,7 @@ subcommands run from the app root.
 | `vite build` | Production build. |
 | `vite build && vite preview` | Build then preview locally. |
 | `caper types [--no-assets]` | Regenerate `src/types/caper-app.d.ts` + `caper-assets.d.ts` **without a dev server** (runs AssetPack once unless `--no-assets`). Use after a fresh clone or a rename. |
-| `caper check [files...] [--json]` | Regenerate types, type-check (whole app, or listed files plus `caper.config.ts`), and run config/build validation. Exit 1 on failure. Agents: run after edits. |
+| `caper check [files...] [--json]` | Regenerate types, type-check (whole app, or listed files plus `caper.config.ts`), and run config/build validation. With listed files it does not pack assets or check bundle names. Exit 1 on failure. Agents: run after edits. |
 | `caper verify [--url URL] [--json]` | `check`, then `doctor` (exit 1 on any ✗). Optional `--url` probes a **running** server via the automation bridge; never starts a dev server. Agents: run before calling work done. |
 | `caper doctor [--offline] [--json]` | One-screen health check: installed vs latest caper, npm vs linked engine (and whether the linked build is stale), generated types present/fresh, asset manifest, agent pointers, peer deps, caches. Exit 1 on any ✗. |
 | `caper hook <edit\|stop> --as <claude\|codex\|cursor\|antigravity>` | Read agent JSON on stdin and return check or verify problems in that agent's hook format. |

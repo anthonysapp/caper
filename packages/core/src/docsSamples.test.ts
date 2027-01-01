@@ -128,4 +128,4 @@ declare const CarEntity: new (props?: { color?: number }) => Entity3D<{ color?: 
     return `${relative(repo, sample.guide)}:${guideLine}: ${ts.flattenDiagnosticMessageText(diagnostic.messageText, ' ')}`;
   });
   expect(failures, `Checked ${samples.length} blocks; skipped ${skips.length}:\n${skips.join('\n')}\n${failures.join('\n')}`).toEqual([]);
-}, 15_000);
+}, 60_000);

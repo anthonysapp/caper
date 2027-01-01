@@ -125,7 +125,7 @@ export function caperConfigPlugin(isProject = true, manifestUrl = 'assets.json')
   const virtualModuleId = 'virtual:caper-config';
   const resolvedVirtualModuleId = '\0' + virtualModuleId;
 
-  async function generateTypes(server, root, publicDir, quiet = false) {
+  async function generateTypes(server, root, publicDir, { quiet = false, checkBundles = true } = {}) {
     if (!isProject) return { types: 'export {}' };
 
     const configPath = path.resolve(root, 'caper.config.ts');
@@ -143,9 +143,9 @@ export function caperConfigPlugin(isProject = true, manifestUrl = 'assets.json')
         // This can happen during file saves that do a delete/recreate.
         return { types: '/* caper.config.ts not found, skipping augmentation. */' };
       }
-      logger.error(`[caper] Error parsing caper.config.ts: ${e.message}`);
-      if (e.stack) {
-        logger.error(e.stack);
+      if (!quiet) {
+        logger.error(`[caper] Error parsing caper.config.ts: ${e.message}`);
+        if (e.stack) logger.error(e.stack);
       }
       return {
         types: '/* Error parsing caper.config.ts, skipping augmentation. See console for details. */',
@@ -260,6 +260,7 @@ export function caperConfigPlugin(isProject = true, manifestUrl = 'assets.json')
       popups,
       entities,
       breakpointsName,
+      checkBundles,
     });
     if (!quiet) {
       for (const msg of warnings) console.warn(`\x1b[33m[caper] ${msg}\x1b[0m`);
@@ -429,9 +430,9 @@ declare module '@caperjs/core' {
     };
   }
 
-  async function build(msg = `Building ${DTS_FILE_NAME}`, server, shouldCheck = false, quiet = false) {
+  async function build(msg = `Building ${DTS_FILE_NAME}`, server, shouldCheck = false, { quiet = false, checkBundles = true } = {}) {
     if (!quiet) logger.info(msg);
-    const { types, error, warnings = [] } = await generateTypes(server, root, publicDir, quiet);
+    const { types, error, warnings = [] } = await generateTypes(server, root, publicDir, { quiet, checkBundles });
 
     if (error) {
       if (server) {
@@ -461,7 +462,7 @@ declare module '@caperjs/core' {
   return {
     name: 'vite-plugin-caper-config',
     api: {
-      generateTypes: ({ quiet = false } = {}) => build('Generating types from caper.config.ts', undefined, false, quiet),
+      generateTypes: (options) => build('Generating types from caper.config.ts', undefined, false, options),
     },
     configResolved(config) {
       publicDir = config.publicDir;

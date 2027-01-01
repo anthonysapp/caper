@@ -78,6 +78,11 @@ describe('runBuildTimeValidation bundle references', () => {
     expect(run({ root, manifestUrl: 'manifest.json' }).join('\n')).toContain("bundle 'typo'");
   });
 
+  it('says nothing about bundles when the manifest may be old', () => {
+    writeManifest(['menu'], 'manifest.json');
+    expect(run({ root, manifestUrl: 'manifest.json', checkBundles: false })).toEqual([]);
+  });
+
   it('stays quiet when the bundle exists', () => {
     writeManifest(['typo'], 'manifest.json');
     expect(run({ root, manifestUrl: 'manifest.json' })).toEqual([]);
