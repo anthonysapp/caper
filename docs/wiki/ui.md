@@ -146,6 +146,7 @@ is generic-typed (`Popup<T>`) and flows from the `show()` call site.
 `afterShow()` auto-focuses `firstFocusableEntity` if the subclass sets it
 (`Popup.ts:181-186`). Each popup gets its own focus layer keyed by `id`
 (`app.focus.addFocusLayer`/`removeFocusLayer`, `Popup.ts:143, 147, 206`).
+While a popup is up, screen readers and the Tab key see only its controls.
 
 **Toast / Toaster** — `packages/core/src/ui/Toast.ts:143` /
 `packages/core/src/ui/Toaster.ts:85`. Construct a `Toaster` via

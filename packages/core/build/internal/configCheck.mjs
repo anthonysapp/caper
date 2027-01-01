@@ -4,7 +4,10 @@ import path from 'node:path';
 import { ASSET_DTS_FILE_NAME, DTS_FILE_NAME } from './util.mjs';
 
 const coreRequire = createRequire(import.meta.url);
-const removedOptions = { useLayout: 'Layout is always on now. Delete this line.' };
+const removedOptions = {
+  useLayout: 'Layout is always on now. Delete this line.',
+  usePixiAccessibility: 'Accessibility is always on now. Delete this line. To turn it off, set accessibility: false in the config.',
+};
 
 /** The game's own TypeScript, or core's when the game has none or a version without the compiler API. */
 function loadTypeScript(root) {

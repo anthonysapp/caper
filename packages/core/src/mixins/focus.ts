@@ -23,8 +23,8 @@ export function Focusable<TBase extends Constructor<Container>>(Base: TBase): TB
     // pixi accessibility options
     accessible = false;
     accessibleType: keyof HTMLElementTagNameMap | undefined = 'button';
-    accessibleTitle = 'Focusable';
-    accessibleHint = 'Press enter to focus';
+    accessibleTitle = '';
+    accessibleHint = '';
     accessiblePointerEvents: PointerEvents = 'auto';
     accessibleChildren = true;
     // signals

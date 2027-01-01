@@ -182,7 +182,7 @@ Wiring happens in `postInitialize` (`:288`): five `app.voiceover` signals map to
 
 ### Purpose
 
-Keyboard/gamepad focus management for the Pixi scene graph: a stack of focus layers, each an ordered ring of focusables, plus a visual outline. It exists because Pixi's accessibility system alone cannot express "the popup owns focus now".
+Keyboard/gamepad focus management for the Pixi scene graph: a stack of focus layers, each an ordered ring of focusables, plus a visual outline. It also gives every control a real but invisible button in the page, so screen readers and the browser's own Tab key work. Pixi's accessibility system makes those page buttons; `PageButtons.ts` keeps their names, state, order, place and focus right, which Pixi alone does not.
 
 ### Interface
 
@@ -197,23 +197,40 @@ Plugin surface — the first ten are exposed as core functions, so they are call
 | `addFocusLayer(id?, setAsCurrent?, focusables?)` | id defaults to `layers.size`; re-adding an existing id warns and reuses it |
 | `removeFocusLayer(id?)` / `removeAllFocusLayers()` | no id removes the top layer and falls back to the previous one |
 | `setFocusLayer(id)`, `setLayerOrder(ids)` | switching a layer emits `onFocusLayerChange` and re-targets |
-| `add / addFocusable / remove / removeFocusable` | default to the current layer |
+| `add / addFocusable / remove / removeFocusable` | default to the current layer. Adding sets `accessible = true`; removing from the last layer sets it back to `false` |
 | `focus / setFocus / forceFocus / clearFocus / restart(reverse?)` | all funnel into `_setTarget` |
 | `enabled`, `active`, `currentLayer`, `layers`, `view` | `view` holds the `FocusOutliner` |
 | signals | `onFocusManagerActivated`, `onFocusManagerDeactivated`, `onFocusLayerChange`, `onFocusChange` |
 
-Two modes, chosen by `options.usePixiAccessibility` (default `false`). When false the plugin **destroys** Pixi's accessibility system and drives Tab/Shift-Tab/Enter/Space itself, synthesising `pointerdown`/`pointerup`/`click` on the target (`FocusManagerPlugin.ts:510`). When true it defers to Pixi and just focuses `_accessibleDiv`. Any real mouse move or pointer-down deactivates keyboard focus.
+**Page buttons** (default). Every control in a focus layer, and every other object with `accessible = true`, has a page button in `#pixi-accessibility`:
+
+| Part | Rule |
+| --- | --- |
+| Name | `accessibleTitle`, else Pixi's `accessibleText`, else `accessibleHint`, else the text drawn inside the control. In dev, a control with none is warned about once |
+| Hint | `accessibleHint` is the description (`title`) when there is also a name |
+| State | `enabled === false` gives `aria-disabled`; the button stays listed, but Tab skips it and a press does nothing |
+| Order | the order of the scene tree; the controls of a focus layer follow the order of the layer |
+| Popups | while a popup is up, only its own controls are listed. The focus goes in when the popup opens and back when it closes, if the player was using the keyboard or a screen reader |
+| Keys | the browser moves the focus with Tab, and Tab leaves the game after the last control. Enter and Space press the focused control and do not reach the game's own shortcuts. Everything else does |
+| Press | the control gets the same events as a mouse press (`pointerdown`, `pointerup`, `click`, `pointertap` and the mouse ones), once |
+| Mouse and touch | page buttons ignore the pointer, so clicks and drags go to the canvas |
+
+A game that handles Tab itself (calls `preventDefault` on it) keeps it. A mouse move hides the outline; a press of the mouse or a finger also lets go of the page button.
+
+**`accessibility: false`** in the config removes Pixi's system and the page buttons. The plugin then drives Tab, Shift-Tab, Enter and Space itself on `window`, for controls in the current layer only, and screen readers see nothing.
 
 ### Internal structure
 
 | File | Responsibility |
 | --- | --- |
 | `FocusManagerPlugin.ts` | plugin + private `FocusLayer` class + `IFocusable`/`IFocusLayer` contracts |
+| `PageButtons.ts` | the page buttons: two renderer runners (`prerender` places the layer over the canvas, `postrender` syncs each button) and the listeners for focus, keys and clicks. It reads private fields of Pixi's `AccessibilitySystem`, listed at the top of the file: check them when Pixi is upgraded |
 | `FocusOutliner.ts` | the highlight: a `Graphics` rect/rounded-rect that ticker-tracks the target's global position |
 
 ### Gotchas
 
 - `destroy()` calls `_removeGlobalListeners()`, which removes every `document`/`window`/`globalThis` `mousemove`/`keydown`/`keyup` handler the plugin attached (including the capture-phase one from `_activate()`), then destroys the outliner and chains `super.destroy()`.
+- `pnpm kitchen-sink:accessibility` tests the page buttons in a real browser, on the demo scene `screen-reader`. Use the same scene to test with a real screen reader.
 - The plugin registers `removeAllFocusLayers` on `app.scenes.onSceneChangeStart`, so every scene starts with zero layers; scenes must build their own.
 - `FocusOutliner.setFocusTarget` adds a ticker callback per target and only removes it in `clearFocusTarget`.
 - `layerId` may be `0` — code paths that test truthiness of the layer id (e.g. `currentLayer`, `FocusManagerPlugin.ts:301`) treat layer `0` as "no layer".

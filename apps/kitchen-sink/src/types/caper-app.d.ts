@@ -25,6 +25,7 @@ type AppScenes =
   | 'solid-jsx-prototype'
   | 'start'
   | 'focus'
+  | 'screen-reader'
   | 'voiceover'
   | 'audio'
   | 'music'
@@ -89,6 +90,7 @@ type AppSceneClasses = {
   "solid-jsx-prototype": typeof import('@/scenes/SolidJsxScene').default;
   "start": typeof import('@/scenes/Start').default;
   "focus": typeof import('@/scenes/accessibility/FocusScene').default;
+  "screen-reader": typeof import('@/scenes/accessibility/ScreenReaderScene').default;
   "voiceover": typeof import('@/scenes/accessibility/VoiceoverScene').default;
   "audio": typeof import('@/scenes/audio/AudioScene').default;
   "music": typeof import('@/scenes/audio/MusicScene').default;

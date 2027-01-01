@@ -42,6 +42,19 @@ id, or a wrong plugin option shows up in the dev server and stops `vite build`. 
 - Only this one file is checked, not the rest of the app. To let a line through, put `// @ts-expect-error` above it.
 - The check needs a `tsconfig.json` next to the config. Without one it is skipped.
 
+**Every control now has a real button in the page, for screen readers and the Tab key.** The buttons are invisible and
+ignore the mouse. They cover each control in `app.focus` and each object with `accessible = true`.
+
+- Delete `usePixiAccessibility` from `focus` in `caper.config.ts`. To turn the page buttons off, set
+  `accessibility: false`.
+- Controls no longer start with the name "Focusable" and the hint "Press enter to focus". A control with visible text is
+  named after it. Give the others an `accessibleTitle`. In dev, Caper warns about the ones you missed.
+- Tab now leaves the game after the last control, as on any web page. It used to go round. A game that handles Tab
+  itself, and calls `preventDefault`, sees no change.
+- Enter and Space on a focused control no longer reach your own `keydown` listeners. Before, one press could do two
+  things.
+- A control that you remove from its last focus layer gets `accessible = false`.
+
 **Caper's build warnings and errors now print.** They were silenced by mistake. If a build shows a new `[caper]` or
 `Caper asset types` line, the problem was already there.
 

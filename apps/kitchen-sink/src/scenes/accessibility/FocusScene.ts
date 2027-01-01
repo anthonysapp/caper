@@ -49,13 +49,11 @@ export default class FocusScene extends BaseScene {
     });
 
     this.actor1 = this.actorList.add.entity('actor');
-    this.actor1.accessibleTitle = 'Actor  1';
-    this.actor1.accessibleHint = 'one';
+    this.actor1.accessibleTitle = 'Actor 1';
     this.actor1.layout = { isLeaf: true, width: 100, height: 100, transformOrigin: 'center center' };
 
     this.actor2 = this.actorList.add.entity('actor', { color: 0x00fff0 });
     this.actor2.accessibleTitle = 'Actor 2';
-    this.actor2.accessibleHint = 'two';
     this.actor2.layout = { isLeaf: true, width: 100, height: 100 };
 
     this.actor1.onInteraction('pointerdown').connect(() => {
@@ -122,7 +120,6 @@ export default class FocusScene extends BaseScene {
       cursor: 'pointer',
       accessible: true,
       accessibleTitle: 'Button',
-      accessibleHint: 'HI!',
       layout: {
         flexGrow: 0,
         flexShrink: 0,

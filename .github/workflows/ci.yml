@@ -52,3 +52,6 @@ jobs:
 
       - name: Boot smoke test
         run: pnpm kitchen-sink:smoke
+
+      - name: Keyboard and screen reader test
+        run: pnpm kitchen-sink:accessibility

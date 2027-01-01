@@ -1,0 +1,355 @@
+import { AccessibilitySystem, Circle, Container, EventBoundary, Rectangle, SystemRunner } from 'pixi.js';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const app = vi.hoisted(() => ({}) as any);
+
+// FocusManagerPlugin transitively imports Application → Pixi display graph. Stub it.
+vi.mock('../../core', () => ({ coreFunctionRegistry: {}, coreSignalRegistry: {} }));
+vi.mock('../../core/Application', () => ({ Application: { getInstance: () => app } }));
+vi.mock('../../utils/env', async (original) => ({ ...(await original<object>()), isDev: true }));
+
+// Pixi adds these to its Container when an app starts.
+import 'pixi.js/accessibility';
+import 'pixi.js/events';
+import '../../mixins/factory/const';
+import { Focusable } from '../../mixins/focus';
+import { Logger } from '../../utils';
+import { FocusManagerPlugin } from './FocusManagerPlugin';
+
+const PRESS = ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click', 'pointertap'];
+const HOVER = ['pointerover', 'mouseover'];
+const FocusableContainer = Focusable(Container);
+
+let plugin: FocusManagerPlugin;
+let stage: Container;
+
+/** A renderer with Pixi's real accessibility system and event boundary, and nothing that draws. */
+function start(config = {}) {
+  stage = new Container();
+  const canvas = document.body.appendChild(document.createElement('canvas'));
+  const renderer: any = {
+    canvas,
+    view: { canvas },
+    resolution: 1,
+    screen: new Rectangle(0, 0, 800, 600),
+    width: 800,
+    height: 600,
+    renderingToScreen: true,
+    lastObjectRendered: stage,
+    runners: { prerender: new SystemRunner('prerender'), postrender: new SystemRunner('postrender') },
+    events: { rootBoundary: new EventBoundary(stage) },
+  };
+  renderer.accessibility = new AccessibilitySystem(renderer);
+  Object.assign(app, {
+    config: { focus: {}, ...config },
+    renderer,
+    canvas,
+    popups: { view: stage.addChild(new Container()), current: undefined },
+    scenes: { onSceneChangeStart: { connect: vi.fn() } },
+    ticker: { addOnce: vi.fn(), add: vi.fn(), remove: vi.fn() },
+    focus: (plugin = new FocusManagerPlugin()),
+  });
+  plugin.initialize({}, app);
+}
+
+const frame = () => {
+  app.renderer.runners.prerender.emit();
+  app.renderer.runners.postrender.emit();
+};
+const buttons = () => Array.from(document.querySelectorAll<HTMLElement>('#pixi-accessibility > *'));
+const names = () => buttons().filter((div) => div.style.display !== 'none').map((div) => div.getAttribute('aria-label'));
+const button = (name: string) => buttons().find((div) => div.getAttribute('aria-label') === name)!;
+const key = (target: EventTarget, type: string, name: string, init = {}) =>
+  target.dispatchEvent(new KeyboardEvent(type, { key: name, bubbles: true, cancelable: true, ...init }));
+const press = (target: EventTarget, name = 'Enter') => {
+  key(target, 'keydown', name);
+  key(target, 'keyup', name);
+};
+
+function add<T extends Container>(control: T, name: string, parent = stage): T {
+  control.eventMode = 'static';
+  control.accessibleTitle = name;
+  parent.addChildAt(control, parent === stage ? stage.children.length - 1 : parent.children.length);
+  return control;
+}
+/** A plain object with `accessible = true`, and the list of events it gets. */
+function plain(name: string, parent?: Container) {
+  const control = add(new Container(), name, parent);
+  control.accessible = true;
+  const events: string[] = [];
+  for (const type of [...HOVER, 'pointerout', 'mouseout', ...PRESS, 'pointerupoutside']) {
+    control.on(type as 'click', () => events.push(type));
+  }
+  return { control, events };
+}
+const focusable = (name: string, parent?: Container) => add(new FocusableContainer(), name, parent);
+
+beforeEach(() => start());
+afterEach(() => {
+  plugin.destroy();
+  document.body.innerHTML = '';
+});
+
+describe('names and state', () => {
+  it('reads the title, or else the text in the control, and keeps up with changes', () => {
+    const { control } = plain('');
+    const label = control.addChild(Object.assign(new Container(), { text: 'Sound:\n on' }));
+    plain('Inner', control).control.addChild(Object.assign(new Container(), { text: 'not part of it' }));
+    frame();
+    expect(names()).toEqual(['Sound: on', 'Inner']);
+    label.text = 'Sound: off';
+    control.accessibleHint = 'Turns the music off too';
+    frame();
+    // A hint that Pixi would read instead of the name is the description here.
+    expect(button('Turns the music off too')).toBeTruthy();
+    control.accessibleTitle = 'Sound';
+    frame();
+    expect(button('Sound').title).toBe('Turns the music off too');
+  });
+
+  it('warns once about a control without a name', () => {
+    const warn = vi.spyOn(Logger, 'warn').mockImplementation(() => {});
+    const { control } = plain('');
+    frame();
+    frame();
+    expect(warn).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('accessibleTitle'), control);
+    warn.mockRestore();
+  });
+
+  it('marks a disabled control and ignores presses on it', () => {
+    const { control, events } = plain('Continue');
+    Object.assign(control, { enabled: false });
+    frame();
+    expect(button('Continue').getAttribute('aria-disabled')).toBe('true');
+    expect(button('Continue').tabIndex).toBe(-1);
+    button('Continue').click();
+    press(button('Continue'));
+    expect(events).toEqual([]);
+  });
+
+  it('never catches the mouse, and lets the Tab key stop at controls only', () => {
+    plain('Play').control.accessiblePointerEvents = 'auto';
+    const text = new Container({ accessible: true, accessibleType: 'p', accessibleTitle: 'Three lives left' });
+    stage.addChild(text);
+    frame();
+    expect(button('Play').style.pointerEvents).toBe('none');
+    expect(button('Play').getAttribute('tabindex')).toBe('0');
+    const paragraph = document.querySelector('p')!;
+    expect([paragraph.textContent, paragraph.hasAttribute('tabindex')]).toEqual(['Three lives left', false]);
+  });
+
+  it('puts a round hit area where it is', () => {
+    const { control } = plain('Coin');
+    control.hitArea = new Circle(0, 0, 20);
+    control.position.set(100, 50);
+    frame();
+    const { left, top, width, height } = button('Coin').style;
+    expect([left, top, width, height]).toEqual(['80px', '30px', '40px', '40px']);
+  });
+});
+
+describe('a press', () => {
+  it('sends what a mouse would send, once, for a screen reader and for a key', () => {
+    const { events } = plain('Play');
+    frame();
+    button('Play').click();
+    expect(events).toEqual([...HOVER, ...PRESS]);
+    for (const name of ['Enter', ' ']) {
+      events.length = 0;
+      press(button('Play'), name);
+      expect(events).toEqual(PRESS);
+    }
+  });
+
+  it('stays down while the key is held, and is hidden from the shortcuts of the game', () => {
+    const shortcut = vi.fn();
+    document.addEventListener('keydown', shortcut);
+    document.addEventListener('keyup', shortcut);
+    const { events } = plain('Play');
+    frame();
+    button('Play').focus();
+    events.length = 0;
+    key(button('Play'), 'keydown', 'Enter');
+    key(button('Play'), 'keydown', 'Enter', { repeat: true });
+    expect(events).toEqual(['pointerdown', 'mousedown']);
+    key(button('Play'), 'keyup', 'Enter');
+    expect(events).toEqual(PRESS);
+    expect(shortcut).not.toHaveBeenCalled();
+    key(button('Play'), 'keydown', 'ArrowDown');
+    expect(shortcut).toHaveBeenCalledOnce();
+    document.removeEventListener('keydown', shortcut);
+    document.removeEventListener('keyup', shortcut);
+  });
+
+  it('is cancelled when the focus moves before the key is up', () => {
+    const play = plain('Play');
+    const quit = plain('Quit');
+    frame();
+    button('Play').focus();
+    key(button('Play'), 'keydown', 'Enter');
+    button('Quit').focus();
+    key(button('Quit'), 'keyup', 'Enter');
+    expect(play.events).not.toContain('click');
+    expect(play.events).toContain('pointerupoutside');
+    expect(quit.events).toEqual(HOVER);
+    press(button('Quit'));
+    expect(quit.events).toEqual([...HOVER, ...PRESS]);
+  });
+
+  it('stops when the control is destroyed by it', () => {
+    const { control } = plain('Play');
+    frame();
+    control.on('pointerdown', () => control.destroy());
+    expect(() => button('Play').click()).not.toThrow();
+  });
+});
+
+describe('the focus manager', () => {
+  it('follows the focus of the page, and leaves with it', () => {
+    const play = focusable('Play');
+    const click = vi.spyOn(play, 'click');
+    plugin.addFocusLayer('menu', true, play);
+    frame();
+    button('Play').focus();
+    expect([play.isFocused, plugin.active]).toEqual([true, true]);
+    press(button('Play'));
+    expect(click).toHaveBeenCalledOnce();
+    button('Play').blur();
+    expect(play.isFocused).toBe(false);
+  });
+
+  it('moves the focus of the page when the game moves the focus', () => {
+    const [play, quit] = [focusable('Play'), focusable('Quit')];
+    plugin.addFocusLayer('menu', true, [play, quit]);
+    frame();
+    plugin.setFocus(quit);
+    expect(document.activeElement).toBe(document.body);
+    button('Play').focus();
+    plugin.setFocus(quit);
+    expect(document.activeElement).toBe(button('Quit'));
+    // A control that is not in the page yet gets the focus as soon as it is.
+    const late = focusable('Late');
+    plugin.addFocusable(late);
+    plugin.setFocus(late);
+    frame();
+    expect(document.activeElement).toBe(button('Late'));
+  });
+
+  it('starts at the control the game chose, from a page where nothing has the focus', () => {
+    const [play, quit] = [focusable('Play'), focusable('Quit')];
+    plugin.addFocusLayer('menu', true, [play, quit]);
+    plugin.setFocus(quit);
+    frame();
+    expect(key(document.body, 'keydown', 'Tab')).toBe(false);
+    expect(document.activeElement).toBe(button('Quit'));
+    // From here on the Tab key is the browser's.
+    expect(key(button('Quit'), 'keydown', 'Tab')).toBe(true);
+  });
+
+  it('puts the controls in the order of the layer, between the others', () => {
+    plain('Help');
+    const [a, b, c] = [focusable('A'), focusable('B'), focusable('C')];
+    plain('Credits');
+    plugin.addFocusLayer('menu', true, [c, a]);
+    plugin.addFocusable(b, 'menu', true);
+    frame();
+    expect(names()).toEqual(['Help', 'B', 'C', 'A', 'Credits']);
+  });
+
+  it('does not move the button that has the focus', () => {
+    plain('B');
+    const last = plain('C').control;
+    frame();
+    button('B').focus();
+    const before = vi.spyOn(button('B'), 'before');
+    const first = plain('A').control;
+    stage.addChildAt(first, 0);
+    stage.addChildAt(last, 1);
+    frame();
+    expect(names()).toEqual(['A', 'C', 'B']);
+    expect(document.activeElement).toBe(button('B'));
+    expect(before).toHaveBeenCalled();
+  });
+
+  it('takes the controls of a removed layer out of the page, unless another layer has them', () => {
+    const [shared, own] = [focusable('Shared'), focusable('Own')];
+    plugin.addFocusLayer('menu', true, shared);
+    plugin.addFocusLayer('dialog', true, [own, shared]);
+    frame();
+    expect(names().sort()).toEqual(['Own', 'Shared']);
+    plugin.removeFocusLayer('dialog');
+    frame();
+    expect(names()).toEqual(['Shared']);
+    plugin.removeAllFocusLayers();
+    frame();
+    expect(names()).toEqual([]);
+  });
+
+  it('keeps the focus of the page while the mouse moves, and drops it on a click', () => {
+    const play = focusable('Play');
+    plugin.addFocusLayer('menu', true, play);
+    frame();
+    button('Play').focus();
+    document.dispatchEvent(Object.assign(new MouseEvent('mousemove'), { movementX: 5 }));
+    expect([plugin.active, document.activeElement === button('Play')]).toEqual([false, true]);
+    press(button('Play'));
+    expect(plugin.active).toBe(true);
+    document.dispatchEvent(new PointerEvent('pointerdown'));
+    expect([plugin.active, document.activeElement === document.body]).toEqual([false, true]);
+  });
+});
+
+describe('a popup', () => {
+  /** Opens a popup the way PopupManagerPlugin does: in its view first, and current when its entrance is over. */
+  const open = () => {
+    const popup = app.popups.view.addChild(new Container());
+    const close = plain('Close', popup);
+    frame();
+    app.popups.current = popup;
+    frame();
+    return { popup, close };
+  };
+  const shut = (popup: Container) => {
+    app.popups.view.removeChild(popup);
+    app.popups.current = undefined;
+    frame();
+  };
+
+  it('hides the controls behind it, takes the focus and gives it back', () => {
+    plain('Play');
+    plain('Shop');
+    frame();
+    button('Shop').focus();
+    const { popup } = open();
+    expect(names()).toEqual(['Close']);
+    expect(document.activeElement).toBe(button('Close'));
+    shut(popup);
+    expect(names()).toEqual(['Play', 'Shop']);
+    expect(document.activeElement).toBe(button('Shop'));
+  });
+
+  it('leaves the focus alone for a player with a mouse', () => {
+    plain('Play');
+    frame();
+    const { popup } = open();
+    expect(document.activeElement).toBe(document.body);
+    shut(popup);
+    expect(document.activeElement).toBe(document.body);
+  });
+});
+
+describe('accessibility: false', () => {
+  it('makes no page buttons, and the focus manager follows the Tab key itself', () => {
+    plugin.destroy();
+    start({ accessibility: false });
+    const [play, quit] = [focusable('Play'), focusable('Quit')];
+    plugin.addFocusLayer('menu');
+    plugin.addFocusable([play, quit], 'menu', true);
+    frame();
+    expect(buttons()).toEqual([]);
+    expect(key(window, 'keydown', 'Tab')).toBe(false);
+    expect(play.isFocused).toBe(true);
+    key(window, 'keydown', 'Tab');
+    expect(quit.isFocused).toBe(true);
+  });
+});

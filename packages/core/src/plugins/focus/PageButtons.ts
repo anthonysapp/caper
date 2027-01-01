@@ -1,0 +1,424 @@
+import type { Container, EventBoundary } from 'pixi.js';
+import { Circle, Ellipse, FederatedPointerEvent, HTMLText, Matrix, Polygon, Rectangle } from 'pixi.js';
+import type { IApplication } from '../../core';
+import { isDev, Logger } from '../../utils';
+
+/** A game object that Pixi made a page button for. */
+type Control = Container & {
+  _accessibleDiv?: HTMLElement | null;
+  /** False on a control that does nothing now, such as a disabled `Button`. */
+  enabled?: boolean;
+  focusEnabled?: boolean;
+  /** The real text field that an `Input` opens while the player types. */
+  domElement?: HTMLElement | null;
+};
+
+/** The parts of Pixi's accessibility system that it does not make public. */
+type PixiAccessibility = {
+  _children: Control[];
+  _div: HTMLElement;
+  _canvasObserver: { updateTranslation: () => void };
+  _deactivateOnMouseMove: boolean;
+  _destroyTouchHook(): void;
+  setAccessibilityEnabled(enabled: boolean): void;
+};
+
+export type PageButtonsHost = {
+  /** The controls of the current focus layer, in order. */
+  focusables(): readonly Container[];
+  /** True while the player uses the keyboard or a screen reader. */
+  byKeys(): boolean;
+  /** The player moved to this control. Returns true when it is in the current focus layer. */
+  enter(control: Container): boolean;
+  /** The player moved out of the game's controls. */
+  leave(): void;
+};
+
+/**
+ * Keeps Pixi's page buttons truthful.
+ *
+ * Pixi puts an invisible, real button in the page for every object with `accessible = true`. Browsers and screen
+ * readers understand those. This class gives them the right name, state, order and place, hides the ones behind a
+ * popup, ties them to the focus manager, and turns a key or screen reader press into one normal press in the game.
+ * They never catch the mouse or a finger.
+ */
+export class PageButtons {
+  private readonly _pixi: PixiAccessibility;
+  private readonly _layer: HTMLElement;
+  /** The control whose page button has the focus. An `Input` keeps it while its text field is open. */
+  private _current?: Control;
+  /** The control that gets the focus as soon as its page button is there. */
+  private _wanted?: Control;
+  /** The control outside the focus layer that was told the pointer is over it. */
+  private _hovered?: Control;
+  private _held?: { control: Control; key: string; cancelled: boolean };
+  /** Every control in page order, and what that order was made from. */
+  private _sorted: Control[] = [];
+  private _sortedFrom: Container[][] = [[], []];
+  /** Each open popup, where the focus was before it, and whether the focus went in. */
+  private _popups = new Map<Container, { from?: Control; entered: boolean }>();
+  private _unnamed = new WeakSet<Container>();
+  private _place = { x: 0, y: 0, transform: '' };
+
+  constructor(private readonly _app: IApplication, private readonly _host: PageButtonsHost) {
+    this._pixi = _app.renderer.accessibility as unknown as PixiAccessibility;
+    // On phones Pixi adds a red button to the page that has to be found first.
+    this._pixi._destroyTouchHook();
+    // Off first: Pixi does not follow the game when it was switched on before the canvas was in the page.
+    this._pixi.setAccessibilityEnabled(false);
+    this._pixi._deactivateOnMouseMove = false;
+    this._pixi.setAccessibilityEnabled(true);
+    this._layer = this._pixi._div;
+    this._layer.id = 'pixi-accessibility';
+    this._layer.style.transformOrigin = '0 0';
+    this._pixi._canvasObserver.updateTranslation = () => this.prerender();
+    _app.renderer.runners.prerender.add(this);
+    _app.renderer.runners.postrender.add(this);
+
+    // All in the capture phase, so that Pixi's own listeners on the buttons do not run as well.
+    this._layer.addEventListener('focus', this._onFocus, true);
+    this._layer.addEventListener('focusout', this._onFocusOut, true);
+    this._layer.addEventListener('keydown', this._onKeyDown, true);
+    this._layer.addEventListener('click', this._onClick, true);
+    this._layer.parentNode?.addEventListener('keydown', this._onFieldKeyDown, true);
+    this._layer.parentNode?.addEventListener('blur', this._onFieldBlur, true);
+  }
+
+  destroy(): void {
+    this._app.renderer.runners.prerender.remove(this);
+    this._app.renderer.runners.postrender.remove(this);
+    this._layer.removeEventListener('focus', this._onFocus, true);
+    this._layer.removeEventListener('focusout', this._onFocusOut, true);
+    this._layer.removeEventListener('keydown', this._onKeyDown, true);
+    this._layer.removeEventListener('click', this._onClick, true);
+    this._layer.parentNode?.removeEventListener('keydown', this._onFieldKeyDown, true);
+    this._layer.parentNode?.removeEventListener('blur', this._onFieldBlur, true);
+    window.removeEventListener('keyup', this._onKeyUp, true);
+    this._pixi.setAccessibilityEnabled(false);
+  }
+
+  /** Moves the focus of the page to this control, now or as soon as it has a page button. */
+  focus(control: Container): void {
+    this._wanted = control as Control;
+    this._moveFocus();
+  }
+
+  /** Takes the focus of the page away from the game's controls. */
+  blur(): void {
+    this._wanted = undefined;
+    this._current?._accessibleDiv?.blur();
+    this._left();
+  }
+
+  /** Runs before each frame, when reading positions costs the browser no extra layout. */
+  prerender(): void {
+    const canvas = this._app.renderer.canvas as HTMLCanvasElement;
+    if (!this._layer.isConnected) return;
+    const parent = canvas.parentElement;
+    // The page can scale the game's element. The layer is inside it, so it gets that scale for free.
+    const pageScale = (parent && parent.getBoundingClientRect().width / parent.offsetWidth) || 1;
+    const target = canvas.getBoundingClientRect();
+    const layer = this._layer.getBoundingClientRect();
+    const [dx, dy] = [target.left - layer.left, target.top - layer.top];
+    if (Math.abs(dx) > 0.01) this._place.x += dx / pageScale;
+    if (Math.abs(dy) > 0.01) this._place.y += dy / pageScale;
+    const { width, height } = this._app.renderer.screen;
+    const transform = `translate(${this._place.x}px, ${this._place.y}px) `
+      + `scale(${target.width / pageScale / width}, ${target.height / pageScale / height})`;
+    if (transform !== this._place.transform) {
+      this._place.transform = this._layer.style.transform = transform;
+    }
+  }
+
+  /** Runs after each frame, right after Pixi added, moved and removed its page buttons. */
+  postrender(): void {
+    if (!this._app.renderer.renderingToScreen) return;
+    const popup = this._topPopup();
+    const layered = this._host.focusables();
+    for (const control of this._pixi._children) {
+      const div = control._accessibleDiv;
+      if (!div) continue;
+      this._describe(control, div);
+      fitHitArea(control, div);
+      const hidden = popup !== undefined && !isInside(control, popup);
+      if (hidden && control === this._current) this.blur();
+      setStyle(div, 'display', hidden ? 'none' : '');
+      // Caper draws the outline for the focus layer. The browser draws it for the others.
+      setStyle(div, 'outline', layered.includes(control) ? 'none' : '');
+    }
+    this._sort(layered);
+    if (this._current && !this._current._accessibleDiv) this._left();
+    this._enterPopup(popup);
+    this._moveFocus();
+  }
+
+  private _describe(control: Control, div: HTMLElement): void {
+    const name = control.accessibleTitle || control.accessibleText || control.accessibleHint || visibleText(control);
+    if (!name && isDev && !this._unnamed.has(control)) {
+      this._unnamed.add(control);
+      Logger.warn('This control has no name for a screen reader to say. Set its accessibleTitle.', control);
+    }
+    if (div.tagName === 'BUTTON') {
+      setAttribute(div, 'aria-label', name);
+    } else if (div.textContent !== name) {
+      div.textContent = name;
+    }
+    const hint = control.accessibleHint;
+    setAttribute(div, 'title', hint && hint !== name ? hint : null);
+    setAttribute(div, 'aria-live', null);
+    setAttribute(div, 'aria-disabled', control.enabled === false ? 'true' : null);
+    // Text to read, such as a <p>, is not a stop for the Tab key. Safari skips a button that has no tabindex at all.
+    const isStop = div.tagName === 'BUTTON' || control.isInteractive();
+    setAttribute(div, 'tabindex', !isStop ? null : control.enabled === false || control.focusEnabled === false ? '-1' : '0');
+    setStyle(div, 'pointerEvents', 'none');
+  }
+
+  /** Puts the page buttons in the order of the scene, and the ones of the focus layer in the order of the layer. */
+  private _sort(layered: readonly Container[]): void {
+    const controls = this._pixi._children;
+    if (isSame(this._sortedFrom[0], controls) && isSame(this._sortedFrom[1], layered)) return;
+    this._sortedFrom = [[...controls], [...layered]];
+
+    const known = new Set<Container>(controls);
+    const scene: Control[] = [];
+    const walk = (container: Control) => {
+      if (!container.visible || !container.accessibleChildren) return;
+      if (known.has(container)) scene.push(container);
+      container.children.forEach((child) => walk(child as Control));
+    };
+    if (this._app.renderer.lastObjectRendered) walk(this._app.renderer.lastObjectRendered);
+
+    const found = new Set<Container>(scene);
+    const inLayer = layered.filter((control) => found.has(control)) as Control[];
+    const layerSet = new Set<Container>(inLayer);
+    let next = 0;
+    this._sorted = scene.map((control) => (layerSet.has(control) ? inLayer[next++] : control));
+
+    // A page button that is moved loses the focus. So the one that has it stays, and the others go around it.
+    const divs = this._sorted.map((control) => control._accessibleDiv!);
+    const fixed = Math.max(0, this._current ? this._sorted.indexOf(this._current) : 0);
+    for (let i = fixed - 1; i >= 0; i--) {
+      if (divs[i].nextSibling !== divs[i + 1]) divs[i + 1].before(divs[i]);
+    }
+    for (let i = fixed + 1; i < divs.length; i++) {
+      if (divs[i].previousSibling !== divs[i - 1]) divs[i - 1].after(divs[i]);
+    }
+  }
+
+  /** The popup in front, from the start of its entrance to the end of its exit. */
+  private _topPopup(): Container | undefined {
+    const view = this._app.popups?.view;
+    for (const [popup, { from }] of this._popups) {
+      if (popup.parent === view && !popup.destroyed) continue;
+      this._popups.delete(popup);
+      if (from && !from.destroyed) this._wanted = from;
+    }
+    const top = view?.children[view.children.length - 1] as Container | undefined;
+    if (top && !this._popups.has(top)) this._popups.set(top, { from: this._current, entered: false });
+    return top;
+  }
+
+  /** Moves the focus into a popup that just opened, unless the focus manager already did. */
+  private _enterPopup(popup: Container | undefined): void {
+    const state = popup && this._popups.get(popup);
+    if (!state || state.entered || (this._app.popups.current as unknown) !== popup) return;
+    if (!this._host.byKeys() || (this._current && isInside(this._current, popup))) {
+      state.entered = true;
+    } else if (!this._wanted) {
+      this._wanted = this._sorted.find((control) => isInside(control, popup) && control._accessibleDiv?.tabIndex === 0);
+    }
+  }
+
+  private _moveFocus(): void {
+    const control = this._wanted;
+    if (!control) return;
+    if (control.destroyed || !this._host.byKeys()) {
+      this._wanted = undefined;
+      return;
+    }
+    const div = control._accessibleDiv;
+    if (!div || div.style.display === 'none') return;
+    this._wanted = undefined;
+    if ((this._layer.getRootNode() as Document | ShadowRoot).activeElement === div) return;
+    div.focus({ preventScroll: true });
+    // The browser sends no focus event while its window is in the background.
+    this._enter(control);
+  }
+
+  private _enter(control: Control): void {
+    this._wanted = undefined;
+    this._current = control;
+    this._hover(this._host.enter(control) ? undefined : control);
+  }
+
+  private _left(): void {
+    if (!this._current) return;
+    this._cancelPress();
+    this._current = undefined;
+    this._hover(undefined);
+    this._host.leave();
+  }
+
+  /** Lets a control outside the focus layer show its hover look while it has the focus. */
+  private _hover(control: Control | undefined): void {
+    const before = this._hovered;
+    if (before === control) return;
+    this._hovered = control;
+    if (before) this._send(before, 'pointerout', 'mouseout');
+    if (control) this._send(control, 'pointerover', 'mouseover');
+  }
+
+  private _onFocus = (event: FocusEvent): void => {
+    event.stopPropagation();
+    const control = controlOf(event);
+    if (control) this._enter(control);
+  };
+
+  private _onFocusOut = (event: FocusEvent): void => {
+    event.stopPropagation();
+    const to = event.relatedTarget as HTMLElement | null;
+    this._cancelPress();
+    // To another control, which gets its own event, or to the text field of this one.
+    if (to && (this._layer.contains(to) || to === this._current?.domElement)) return;
+    this._left();
+  };
+
+  private _onKeyDown = (event: KeyboardEvent): void => {
+    const control = controlOf(event);
+    if (!control || (event.key !== 'Enter' && event.key !== ' ')) return;
+    // One press does one thing: the page button takes it, and the game's own shortcuts do not see it.
+    event.preventDefault();
+    event.stopPropagation();
+    if (event.repeat || control.enabled === false || (this._held && !this._held.cancelled)) return;
+    this._enter(control);
+    this._held = { control, key: event.key, cancelled: false };
+    window.addEventListener('keyup', this._onKeyUp, true);
+    this._send(control, 'pointerdown', 'mousedown');
+  };
+
+  private _onKeyUp = (event: KeyboardEvent): void => {
+    if (event.key !== this._held?.key) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const { control, cancelled } = this._held;
+    this._held = undefined;
+    window.removeEventListener('keyup', this._onKeyUp, true);
+    if (!cancelled) this._release(control);
+  };
+
+  /** A screen reader presses a button with a click. Nothing else can: the buttons ignore the mouse and touch. */
+  private _onClick = (event: MouseEvent): void => {
+    event.preventDefault();
+    event.stopPropagation();
+    const control = controlOf(event);
+    if (!control || control.enabled === false) return;
+    control._accessibleDiv?.focus({ preventScroll: true });
+    this._enter(control);
+    this._send(control, 'pointerdown', 'mousedown');
+    this._release(control);
+  };
+
+  /** Tab in an open text field goes on from the page button of its control. */
+  private _onFieldKeyDown = (event: Event): void => {
+    if ((event as KeyboardEvent).key === 'Tab' && this._isField(event.target)) {
+      this._current!._accessibleDiv?.focus({ preventScroll: true });
+    }
+  };
+
+  /** A text field that closes gives the focus back to the page button of its control. */
+  private _onFieldBlur = (event: Event): void => {
+    if (this._isField(event.target) && !(event as FocusEvent).relatedTarget) this._wanted = this._current;
+  };
+
+  private _isField(target: EventTarget | null): boolean {
+    return !!target && target === this._current?.domElement;
+  }
+
+  private _cancelPress(): void {
+    if (!this._held || this._held.cancelled) return;
+    this._held.cancelled = true;
+    this._send(this._held.control, 'pointerupoutside', 'mouseupoutside');
+  }
+
+  private _release(control: Control): void {
+    this._send(control, 'pointerup', 'mouseup');
+    // Pixi sends both of these with the type 'click'.
+    this._send(control, 'click', 'pointertap');
+  }
+
+  /** Sends one event under both names, the way Pixi does for a mouse, from the middle of the control. */
+  private _send(control: Control, type: string, alias: string): void {
+    if (control.destroyed) return;
+    const { events, lastObjectRendered } = this._app.renderer;
+    const boundary = (events as unknown as { rootBoundary: EventBoundary }).rootBoundary;
+    boundary.rootTarget = lastObjectRendered!;
+    const { x, y, width, height } = control.getBounds();
+    const event = new FederatedPointerEvent(boundary);
+    event.type = type;
+    event.target = control;
+    // No real pointer has this id.
+    event.pointerId = -1;
+    event.pointerType = 'mouse';
+    event.isPrimary = true;
+    event.button = 0;
+    event.buttons = type === 'pointerdown' ? 1 : 0;
+    event.detail = type === 'click' ? 1 : 0;
+    event.timeStamp = performance.now();
+    event.global.set(x + width / 2, y + height / 2);
+    event.screen.copyFrom(event.global);
+    event.client.copyFrom(event.global);
+    boundary.dispatchEvent(event, type);
+    // On a focusable control, a 'mouseover' asks the focus manager for the focus. It already has it.
+    if (!control.destroyed && !(alias === 'mouseover' && 'focusIn' in control)) boundary.dispatchEvent(event, alias);
+  }
+}
+
+function controlOf(event: Event): Control | undefined {
+  return (event.target as { container?: Control } | null)?.container;
+}
+
+function isInside(control: Container, ancestor: Container): boolean {
+  for (let at: Container | null = control; at; at = at.parent) if (at === ancestor) return true;
+  return false;
+}
+
+function isSame(a: readonly unknown[], b: readonly unknown[]): boolean {
+  return a.length === b.length && a.every((item, index) => item === b[index]);
+}
+
+function setAttribute(div: HTMLElement, name: string, value: string | null): void {
+  if (value === null || (value === '' && name === 'aria-label')) {
+    if (div.hasAttribute(name)) div.removeAttribute(name);
+  } else if (div.getAttribute(name) !== value) {
+    div.setAttribute(name, value);
+  }
+}
+
+function setStyle(div: HTMLElement, name: 'display' | 'outline' | 'pointerEvents', value: string): void {
+  if (div.style[name] !== value) div.style[name] = value;
+}
+
+/** The text a player sees in a control, without the controls inside it. */
+function visibleText(control: Container): string {
+  const words: string[] = [];
+  const walk = (container: Container) => {
+    if (!container.visible) return;
+    const { text } = container as { text?: unknown };
+    if (typeof text === 'string') words.push(container instanceof HTMLText ? text.replace(/<[^>]*>/g, ' ') : text);
+    for (const child of container.children) if (!child.accessible) walk(child);
+  };
+  walk(control);
+  return words.join(' ').replace(/\s+/g, ' ').trim();
+}
+
+/** Pixi reads every hit area as a rectangle from its top left. This is where the round ones really are. */
+function fitHitArea(control: Container, div: HTMLElement): void {
+  const area = control.hitArea;
+  if (!(area instanceof Circle || area instanceof Ellipse || area instanceof Polygon)) return;
+  const { x, y, width, height } = area.getBounds(new Rectangle());
+  const { a, d, tx, ty } = control.getGlobalTransform(new Matrix(), false);
+  div.style.left = `${tx + x * a}px`;
+  div.style.top = `${ty + y * d}px`;
+  div.style.width = `${width * a}px`;
+  div.style.height = `${height * d}px`;
+}

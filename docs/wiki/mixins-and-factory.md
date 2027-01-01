@@ -295,7 +295,7 @@ explanation in-repo.
   not gated.
 - **`Focusable` and `Interactive` both unconditionally set
   `this.eventMode = 'static'`** in their constructors
-  (`focus.ts:40`, `interaction.ts:32`). Stacking both mixins on one class is
+  (`focus.ts:42`, `interaction.ts:32`). Stacking both mixins on one class is
   fine (idempotent), but a class that needs a different `eventMode` after
   construction must set it *after* `super()`, not rely on a prop passed
   in.
