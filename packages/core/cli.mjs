@@ -36,13 +36,26 @@ const hr = () => {
   return console.log(bold(green('-'.repeat(80))));
 };
 
-if (!(!args[0] || args[0] === 'version' || ['check', 'verify'].includes(args[0])
-  || args[0] === 'hook' || (args[0] === 'agent' && args[1] === 'probe' && args.includes('--json')))) {
+// --json and hook output is parsed by tools, so the banner must not land on stdout before it.
+if (!(!args[0] || ['version', 'check', 'verify', 'hook'].includes(args[0]) || args.includes('--json'))) {
   console.log(bold(green(`Caper ${version}`)));
 }
 
 if (args.length === 0) {
-  console.log(bold(green('Caper - Please provide a subcommand.')));
+  console.log('Usage: caper <command>\n');
+  console.log('  create <path>   Start a new game');
+  console.log('  add <thing>     Add a scene, entity, popup or plugin');
+  console.log('  types           Regenerate the app type files');
+  console.log('  check           Check types, config and common Caper mistakes');
+  console.log('  verify          Run check, doctor and a quick run of the app');
+  console.log('  doctor          Check the install and setup for problems');
+  console.log('  agent           Set up or drive coding agents');
+  console.log('  native          Set up desktop and phone builds');
+  console.log('  install         Install the peer dependencies');
+  console.log('  update          Update Caper to the latest version');
+  console.log('  audio           Compress audio, build captions');
+  console.log('  vo              Voiceover tools');
+  console.log('  version         Print the Caper version');
   process.exit(1);
 }
 
@@ -53,6 +66,7 @@ switch (args[0]) {
     await installPeerDeps();
     break;
   case 'version':
+    console.log(version);
     break;
   // `dev` / `build` / `preview` / `start` were removed in 0.2.0: a project runs
   // vite directly now, with `caper()` in its own vite.config. Named here so the
