@@ -68,9 +68,8 @@ describe('caper hook edit', () => {
     ['cursor', (answer) => answer.additional_context],
     ['antigravity', (answer) => answer.overwriteResult],
   ])('tells %s about a type error, and says nothing about a good file', async (agent, text) => {
-    const [wrong, right] = await Promise.all([hook('edit', agent, edited[agent]('src/bad.ts')), hook('edit', agent, edited[agent]('src/good.ts'))]);
-    expect(text(wrong.answer)).toMatch(found);
-    expect(right).toEqual({ code: 0, stderr: '', answer: undefined });
+    expect(text((await hook('edit', agent, edited[agent]('src/bad.ts'))).answer)).toMatch(found);
+    expect(await hook('edit', agent, edited[agent]('src/good.ts'))).toEqual({ code: 0, stderr: '', answer: undefined });
   }, 60_000);
 
   it.concurrent('works from a folder inside the game', async () => {
