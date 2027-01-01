@@ -1,5 +1,5 @@
 import { AnimatedSprite as PIXIAnimatedSprite, Texture, Ticker } from 'pixi.js';
-import type { AnimatedSpriteProps } from '../mixins/factory/props';
+import type { AnimatedSpriteAnimationProps, AnimatedSpriteProps } from '../mixins/factory/props';
 import { resolveTexture } from '../mixins/factory/utils';
 import { Signal } from '../signals';
 import {
@@ -88,7 +88,7 @@ export class AnimatedSprite extends PIXIAnimatedSprite {
 
   static generateTexturesFromProps(
     animationName: string,
-    props?: Partial<AnimatedSpriteProps>,
+    props?: Partial<AnimatedSpriteAnimationProps>,
     defaultTexturePrefix = '',
     defaultSheet: SpritesheetAsset | undefined = undefined,
     defaultZeroPad?: number,
@@ -97,9 +97,9 @@ export class AnimatedSprite extends PIXIAnimatedSprite {
     const textures: Texture[] = [];
     let asset = '';
     const sheet = props?.sheet ?? defaultSheet;
-    if (props?.numFrames > 1) {
+    if (props?.numFrames !== undefined && props.numFrames > 1) {
       const idx = props?.startIndex ?? defaultStartIndex ?? 0;
-      for (let i = idx; i < idx + props?.numFrames; i++) {
+      for (let i = idx; i < idx + props.numFrames; i++) {
         asset = `${defaultTexturePrefix}${props?.texturePrefix ?? animationName}${getZeroPaddedNumber(i, props?.zeroPad ?? defaultZeroPad)}`;
         textures.push(
           resolveTexture({

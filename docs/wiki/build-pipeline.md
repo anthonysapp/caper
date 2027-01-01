@@ -468,10 +468,6 @@ container (kitchen-sink's UI shell) still works normally.
 - **All build-time validation is warnings.** `runBuildTimeValidation`
   (`internal/validate.mjs:13`) never fails a build; it `console.warn`s in yellow ANSI
   and posts only the *first* warning to the browser overlay.
-- **`vite-plugin-static-copy` runs with `silent: true`** (`index.mjs:65`). Without
-  it the plugin *throws* when its glob matches nothing, so any install layout that
-  does not put Caper's source at exactly that path fails the build over an optional
-  captions font.
 - **Discovery matches `.ts` and `.tsx`** — the regex at `discovery.mjs:40` is
   `/\.tsx?$/`, in line with `optimizeDeps.entries`'s glob, so a `.tsx` scene is
   discovered like any other.

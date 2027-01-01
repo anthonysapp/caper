@@ -125,7 +125,6 @@ export class Container extends WithLifecycle(Animated(WithSignals(Factory()))) i
       anchor: opts.anchor,
       tint: opts.color,
       alpha: opts.alpha,
-      resolution: 2,
     });
 
     this.setChildIndex(this.__background, 0);

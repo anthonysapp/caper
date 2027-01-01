@@ -723,7 +723,7 @@ Definition in [src/mixins/factory/const.ts](../src/mixins/factory/const.ts)
 | `animatedSprite(props?)` | `{ sheet, animations, animation, autoPlay, autoUpdate, animationSpeed, ... }`. |
 | `graphics(props?)` | Empty Graphics; draw on it afterwards. |
 | `svg({ ctx, ... })` | Pixi Graphics from SVG context. `ctx` required. |
-| `text(props?)` | `{ text, style: { fontFamily, fontSize, fill, ... }, anchor, roundPixels, layout, ... }`. Text style is **flattened** at the top level (no nested `{ style: {} }` required). |
+| `text(props?)` | `{ text, style: { fontFamily, fontSize, fill, ... }, anchor, roundPixels, layout, ... }`. Font settings go inside `style`. |
 | `htmlText(props?)` | Same shape as `text`, uses Pixi `HTMLText`. Note: only sees fonts loaded via `loadWebFont` — not CSS @font-face. |
 | `bitmapText(props?)` | Same as `text`; no `resolution`. |
 | `button(props)` | See §7.2. `textures.default` required. |
@@ -751,6 +751,8 @@ Most methods auto-resolve these from a single props object:
   layout: { ... },                    // LayoutProps — @pixi/layout keys
 }
 ```
+
+Only names on the method's `*Props` type compile; typos fail `tsc`, and custom fields belong on the instance after `add`/`make`.
 
 ### 6.3 Canonical snippet
 
@@ -848,7 +850,6 @@ this.add.button({
   sounds: { click: 'click', hover: 'hover' },
   text: 'Play',              // shorthand for textLabel.text when not already set
   action: 'start_game',      // shorthand for actions.click; object or callback also OK
-  anchor: 0.5,
 });
 ```
 

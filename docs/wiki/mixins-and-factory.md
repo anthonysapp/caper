@@ -75,14 +75,15 @@ specifically because they aren't classes at all:
   `props` is passed.
 
 Callers never construct `Factory()` themselves in app code — it's already
-baked into `Container`. What callers *do* need to know: prop objects passed
-to `add`/`make` accept the type's own config plus common cross-cutting keys
-(`position`/`x`/`y`, `scale`/`scaleX`/`scaleY`, `pivot`, `anchor` where
-applicable) applied uniformly after construction, and any other keys are
-set directly on the instance via `resolveUnknownKeys`
-(`packages/core/src/mixins/factory/utils.ts:9`) — i.e. unknown props are a
-passthrough to instance properties (`alpha`, `visible`, `label`,
-`eventMode`, etc.), not silently dropped.
+baked into `Container`. What callers *do* need to know: prop objects passed to `add`/`make` are
+typed. Each method's `*Props` interface lists that type's own config plus
+common cross-cutting keys (`position`/`x`/`y`, `scale`/`scaleX`/`scaleY`,
+`pivot`, `anchor` where applicable) and real Pixi/Caper settable fields
+(`alpha`, `visible`, `label`, `eventMode`, etc.). The factory resolves common
+transforms and assigns other typed fields via `resolveUnknownKeys`
+(`packages/core/src/mixins/factory/utils.ts`). A typo or custom field name
+in the props literal is a TypeScript error; set custom fields on the
+instance after creation.
 
 ## Module map
 

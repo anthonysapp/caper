@@ -15,7 +15,7 @@ export interface ParticleContainerConfig extends ParticleContainerOptions {
   priority: number;
 }
 
-export const ParticleContainerConfigKeys: (keyof ParticleContainerConfig)[] = ['autoResize', 'autoUpdate', 'priority'];
+export const ParticleContainerConfigKeys = ['autoResize', 'autoUpdate', 'priority'] as const satisfies readonly (keyof ParticleContainerConfig)[];
 
 const defaultConfig: ParticleContainerConfig = { autoResize: true, autoUpdate: true, priority: 0 };
 
