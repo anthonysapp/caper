@@ -34,6 +34,9 @@ to `flexGrow:0, flexShrink:0, autoLayoutChildren:true`), `debug` (draws a
 region/padding overlay). Callers never call `addChild`/`addChildAt`
 directly (both throw — see Invariants); instead:
 
+- `add.*` does not compile: each method is typed `UseAddElementInstead`, so the
+  error names the way out (`addElement(child, { align })`). `make.*` works as
+  usual, to build a node before `addElement`.
 - `addElement(child, { align, padding })` — parents `child` into one of
   nine named regions (`UICanvasEdge`: `'top left'`, `'top center'`,
   `'center'`, `'bottom right'`, etc., `UICanvas.ts:22-39`) and joins the
@@ -75,8 +78,14 @@ layout keys into one deferred update. Emits `onLayoutComplete` (`Signal<()
 `textures.default`; optional `hover`/`active`/`disabled` textures,
 `sounds` (`hover`/`out`/`down`/`click`, played via `app.audio.play`),
 `actions` (per-event `{id, data}` dispatched through `app.action(id,
-data)`, or a plain callback), `textLabel` (adds a `Text`/`HTMLText`/
-`BitmapText` centered on the sprite via `addLabel`), `cursor`/
+data)`, or a plain callback). Shorthand: `text: 'Play'` fills `textLabel`
+only when `textLabel.text` is missing (`''` adds no label); `action: 'play'`
+is shorthand for `actions: { click: { id: 'play' } }`, and `action` may also
+be an action object or callback. Explicit `actions.click` wins. Pixi
+`label` stays the debug name. Same resolution in `add.button`, `make.button`,
+`new Button`, and Solid view pass-through. Optional `textLabel` (adds a
+`Text`/`HTMLText`/`BitmapText` centered on the sprite via `addLabel`),
+`cursor`/
 `disabledCursor`, `enabled` (default `true`). Signals: `onDown`, `onUp`,
 `onUpOutside`, `onOver`, `onOut`, `onClick`, `onEnabled`, `onDisabled`,
 `onKeyboardEvent`, `onDestroy` (`Button.ts:100-110`, `IButton.ts:30-49`).
@@ -280,14 +289,8 @@ already declared its own layout.
   by design, guiding callers to `addElement`/`removeElement`/`bindElement`
   (`UICanvas.ts:483-530`). The one exception is internal debug-graphics
   bookkeeping, which flips `_disableAddChildError` around a `super.addChild` call.
-- **`Button._doAction` assumes `action.data` exists even though the type
-  says it's optional** (`Button.ts:444-453` vs `ButtonAction` at
-  `Button.ts:24`, `data?: any`). `if (!action.data.button) { action.data.button
-  = this; }` throws `Cannot read properties of undefined` if a caller
-  configures `actions: { click: { id: 'foo' } }` without a `data` field —
-  a perfectly valid value per `ButtonActionOrCallback`'s own type.
-  Work around it by always passing `data: {}` alongside `id` in button
-  action configs until this is fixed upstream.
+- **Button action data is optional.** `_doAction` creates an empty data object
+  before adding the button, so `{ id: 'foo' }` works without `data`.
 - **Popup lifecycle hooks are driven by `PopupManagerPlugin`, not by the
   constructor.** Constructing a `Popup` subclass directly (bypassing
   `app.popups.show`) skips `beforeShow`/`afterShow`/focus-layer wiring —

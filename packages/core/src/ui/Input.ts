@@ -1151,8 +1151,8 @@ export class Input extends Focusable(Interactive(WithSignals(Container))) {
 
   private _showCloneOverlay() {
     this.cloneOverlay.pivot.y = -20;
-    this.addAnimation(gsap.to(this.cloneOverlay, { duration: 0.5, alpha: 0.8, ease: 'sine.out', delay: 0.1 }));
-    this.addAnimation(gsap.to(this.cloneOverlay.pivot, { duration: 0.5, y: 0, ease: 'sine.out', delay: 0.1 }));
+    this.cloneOverlay.addAnimation(gsap.to(this.cloneOverlay, { duration: 0.5, alpha: 0.8, ease: 'sine.out', delay: 0.1 }));
+    this.cloneOverlay.addAnimation(gsap.to(this.cloneOverlay.pivot, { duration: 0.5, y: 0, ease: 'sine.out', delay: 0.1 }));
   }
 
   private _positionCloneOverlay() {

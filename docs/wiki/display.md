@@ -28,7 +28,7 @@ comments); nothing enforces that a subclass overrides them.
 | `childAdded(child)` / `childRemoved(child)` | Pixi's native `'childAdded'` / `'childRemoved'` events — **this** container gained/lost a direct child (`Container.mjs:356,405`) | Also forwarded to the static, app-wide `Container.onGlobalChildAdded` / `onGlobalChildRemoved` signals (Container.ts:81-90) — a tree-observation seam, see below. |
 | `resize(size?)` | `app.onResize` signal, only if `ContainerConfig.autoResize` (default `true`) | Connected/disconnected in `_added`/`_removed` at the instance's configured `SignalOrder` priority. |
 | `update(ticker?)` | `app.ticker`, only if `ContainerConfig.autoUpdate` (default **`false`** on `Container`) | Connected with priority `-999999` in `_added`. |
-| `destroy(options?)` | Caller-initiated | Kills all gsap animations tagged with `this.animationContext` (`app.animation.killAll`), removes the ticker callback if `autoUpdate`, emits `onDestroy`, then `super.destroy()` — which cascades through the `WithSignals` mixin (disconnects all `signalConnections`) into Pixi's own destroy. |
+| `destroy(options?)` | Caller-initiated | Kills the gsap animations this object registered (`app.animation.killAll(this.animationContext)`) and its own `animate`/`shake`/`pulse`/`bob` tweens, removes the ticker callback if `autoUpdate`, emits `onDestroy`, then `super.destroy()` — which cascades through the `WithSignals` mixin (disconnects all `signalConnections`) into Pixi's own destroy. |
 
 ### What subclassing each base gives you
 
@@ -157,6 +157,7 @@ subclass instance's child add/remove across the whole app — a way for framewor
   for gsap animation scoping: tag a tween with a context id (or rely on the container's
   own default) and `destroy()` kills every animation in that context via
   `app.animation.killAll(this.animationContext)` — no manual tween bookkeeping needed.
+  An object without a context gets one of its own (`object-<uid>`) the first time it calls `addAnimation`.
 - **`Factory()`'s `extensions` parameter** (packages/core/src/mixins/factory/Factory.ts:15-16)
   is the seam for adding custom `this.add.*` / `this.make.*` methods per class. Extensions
   are merged into a **copy** of the shared default table (`Object.assign({}, getDefaultFactoryMethods(), extensions)`)

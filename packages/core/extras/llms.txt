@@ -717,7 +717,7 @@ Definition in [src/mixins/factory/const.ts](../src/mixins/factory/const.ts)
 | --- | --- |
 | `existing(entity, props?)` | Wrap an already-instantiated object with position/scale/pivot/anchor resolution. Use for 3rd-party or hand-constructed instances. |
 | `container(props?)` | `ContainerProps`. A `@caperjs/core` Container (Animated + WithSignals + Factory). |
-| `particleContainer(props?)` | `ParticleContainerProps`. |
+| `particleContainer(props?)` | `ParticleContainerProps`. See `dynamicProperties` on `ParticleContainer` (§10). |
 | `sprite(props?)` | `{ asset, sheet, anchor, x, y, scale, alpha, label, layout, ... }`. `asset` is a string ID from the asset manifest — **not** a raw Texture. |
 | `tilingSprite(props?)` | Same as sprite + tiling. |
 | `animatedSprite(props?)` | `{ sheet, animations, animation, autoPlay, autoUpdate, animationSpeed, ... }`. |
@@ -846,11 +846,15 @@ this.add.button({
     disabled: 'button/disabled',
   },
   sounds: { click: 'click', hover: 'hover' },
-  action: { id: 'start_game', data: { level: 1 } },  // dispatches via app.actions
-  label: { text: 'Play', style: { fontSize: 24 } },  // optional child text
+  text: 'Play',              // shorthand for textLabel.text when not already set
+  action: 'start_game',      // shorthand for actions.click; object or callback also OK
   anchor: 0.5,
 });
 ```
+
+Explicit `textLabel` / `actions.click` win over `text` / `action`. Pixi `label`
+is the debug name, not button copy. Same shorthands work on `make.button`, `new Button`,
+and Solid view pass-through.
 
 Signals on the button: `onDown`, `onUp`, `onOver`, `onOut`, `onClick`,
 `onEnabled`, `onDisabled`, `onKeyboardEvent`, `onDestroy`.
@@ -891,7 +895,9 @@ then push toasts to it with `toaster.show({ message, duration })`. Duration is i
 
 ### 7.5 `UICanvas` — HUD root layer
 
-A FlexContainer preset for app-size-bound HUDs. Use as the root of in-game UI.
+Screen-frame HUD: nine regions, safe-area padding, `addElement` / `bindElement`.
+It is still a Pixi `Container`, but **`hud.add.*` is a TypeScript error**. Use
+`hud.addElement(child, { align })` or `hud.make.*` then `addElement`.
 
 It pads by the device safe-area insets (notch, camera hole, gesture bar) by
 default. `useSafeArea: false` turns that off; `{ top: false }` turns off one
@@ -900,6 +906,7 @@ edge, e.g. to let corner buttons sit in a punch-hole phone's camera strip:
 ```ts
 import { isAndroid, isTauri } from '@caperjs/core';
 const hud = this.add.uiCanvas({ useAppSize: true, useSafeArea: isTauri && isAndroid ? { top: false } : true });
+hud.addElement(hud.make.text({ text: 'Score: 0' }), { align: 'top left' });
 ```
 
 ### 7.6 `Joystick` — virtual stick
@@ -944,9 +951,26 @@ Registered by default — **do not** list them in `plugins: [...]`. Source:
 | `audio` | `app.audio` | `play(id, channel, opts?)`, `stop`, `pause`, channels (`music`, `sfx`, `voiceover`). |
 | `i18n` | `app.i18n` | `t(key, params?)`, `setLocale(id)`, `locale`. Keys typed via `AppLocaleKeys`. |
 | `timers` | `app.timers` | `createTimer({ duration, autoStart: true, onComplete })`; set `loop: true` to repeat. |
+| `motion` | `app.motion` | `reduced`, `onChange`. Optional motion.reduced in defineConfig (boolean or system). |
 
 Access any plugin by ID: `app.getPlugin('firebase')`. Typed via
 `AppTypeOverrides['Plugins']` — typos fail at compile time.
+
+### 8.1 Decorative motion (`app.motion`)
+
+Built-in `MotionPlugin` (`app.motion`). Omit `motion` in config to keep full
+decorative motion (`reduced: false`). Set `motion: { reduced: 'system' }` to follow
+the device, or use a boolean. Nothing is persisted.
+
+```ts
+app.motion.reduced = 'system';
+app.motion.onChange.connect((reduced) => { /* UI refresh */ });
+```
+
+When `app.motion.reduced` is `true`, `Animated` `shake` / `pulse` / `bob` resolve
+immediately unless `{ always: true }`; active utility tweens are killed and transforms
+restored if reduced turns on mid-tween. `animate` / scene transitions are unchanged.
+`@caperjs/plugin-klipp` `CameraRig.shake` uses the same rules.
 
 **Source references:** [src/plugins/defaults.ts](../src/plugins/defaults.ts)
 for the full list, individual plugin sources under [src/plugins/](../src/plugins/).
@@ -1118,7 +1142,7 @@ Under [src/display/](../src/display/).
 | `SceneTransition` | Full-screen entry/exit animation container. |
 | `AnimatedSprite` | Caper wrapper over PixiJS AnimatedSprite — accepts `{ sheet, animations, animation, autoPlay, autoUpdate, animationSpeed }`. |
 | `SpineAnimation<Names>` | Typed Spine wrapper. Animation-name union via generic. |
-| `ParticleContainer` | Pixi ParticleContainer with Caper factory/resolve semantics. |
+| `ParticleContainer` | Pixi ParticleContainer + Caper lifecycle. Ticker `update` leaves static buffers alone; Pixi uploads only `dynamicProperties` each frame (position default). Call `update()` with no argument after static property changes. Per-frame rotation, scale, alpha, tint, or texture: `dynamicProperties: { rotation: true, vertex: true, color: true, uvs: true }`. |
 | `Svg` | Graphics from SVG context. |
 | `Camera` | Camera controller for following/constraining entities. |
 
@@ -1748,7 +1772,7 @@ const topBar = this.make.flexContainer({
 hud.addElement(topBar, { align: 'top' });
 
 topBar.add.text({ text: `Score: ${score}`, style: { fontSize: 20 } });
-topBar.add.button({ textures: { default: 'button/pause' }, actions: { click: { id: 'toggle_pause', data: {} } } });
+topBar.add.button({ textures: { default: 'button/pause' }, action: 'toggle_pause' });
 ```
 
 Details: §7.1, §7.5.

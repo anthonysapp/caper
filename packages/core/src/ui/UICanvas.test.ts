@@ -27,6 +27,14 @@ import { computeEffectivePadding, resolveSafeArea, UICanvas } from './UICanvas';
 
 const zero = { top: 0, right: 0, bottom: 0, left: 0 };
 
+function canvasFactoryTypes(canvas: UICanvas, acceptPixi: (child: PIXIContainer) => void): void {
+  acceptPixi(canvas);
+  canvas.make.sprite({ asset: '' });
+  // @ts-expect-error UICanvas children need addElement(child, { align }).
+  canvas.add.sprite({ asset: '' });
+}
+void canvasFactoryTypes;
+
 describe('computeEffectivePadding', () => {
   it('adds the safe area to the configured padding', () => {
     expect(

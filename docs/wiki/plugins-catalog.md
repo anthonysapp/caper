@@ -146,6 +146,27 @@ so tests can drive and stub them.
 
 ---
 
+## MotionPlugin (`motion`)
+
+`packages/core/src/plugins/MotionPlugin.ts` provides an application-wide preference for
+decorative motion. Registered in `defaultPlugins`; omit `motion` in
+`defineConfig` to leave reduction off (`reduced: false`). Reached as
+`app.motion`. Nothing is persisted.
+
+**Interface.** Getter `reduced` is the effective boolean. Setter `reduced` accepts
+`false`, `true`, or `'system'` (follows `prefers-reduced-motion`). Signal
+`onChange` fires only when that effective boolean changes:
+`app.motion.onChange.connect((reduced) => {})`.
+
+**Config.** `motion: { reduced: false | true | 'system' }` in `caper.config.ts`
+(`IApplicationOptions.motion`).
+
+**Gotchas.** Drives `Animated` mixin `shake` / `pulse` / `bob` and klipp
+`CameraRig.shake` (with per-call `always: true` to opt out). Other animation
+APIs and scene transitions are unchanged.
+
+---
+
 ## AssetsPlugin (`assets`)
 
 `packages/core/src/plugins/AssetsPlugin.ts:106` — wraps Pixi's `Assets` with

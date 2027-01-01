@@ -9,6 +9,7 @@ import type {
   Ii18nPlugin,
   IInputPlugin,
   IKeyboardPlugin,
+  IMotionPlugin,
   IPlugin,
   IPopupManagerPlugin,
   IResizerPlugin,
@@ -245,6 +246,8 @@ export interface IApplication extends PIXIPApplication {
    * @readonly
    */
   readonly resizer: IResizerPlugin;
+  /** Preference for decorative motion. */
+  readonly motion: IMotionPlugin;
 
   /**
    * The BreakpointPlugin instance for named responsive state derived from the

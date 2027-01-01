@@ -1,5 +1,5 @@
 import { gsap } from 'gsap';
-import { Signal } from '../signals';
+import { Signal, type SignalConnection } from '../signals';
 import type { Constructor } from '../utils';
 
 /**
@@ -12,7 +12,21 @@ export interface GSAPAnimationConfigExtended extends gsap.TweenVars {}
  */
 type GSAPEntity = gsap.core.Tween | gsap.core.Timeline;
 
+/** Stops an animation where it is, and lets code that waits for it go on. GSAP leaves that code hanging. */
+function release(animation: GSAPEntity): void {
+  animation.kill();
+  const { _prom } = animation as { _prom?: (() => void) | 0 };
+  if (_prom) _prom();
+}
+
+/**
+ * The part of `app.motion` used here. Importing the plugin's own type would close a circle,
+ * and a game with typed entities would then see `Container` as `any`.
+ */
+type Motion = { reduced: boolean; onChange: Signal<(reduced: boolean) => void> };
+
 interface ShakeConfig {
+  always?: boolean;
   duration: number;
   intensity: number;
   times: number;
@@ -61,9 +75,9 @@ export interface IAnimated {
   //utility
   shake(config?: Partial<ShakeConfig>, instance?: any): gsap.core.Tween;
 
-  pulse(config?: { duration?: number; intensity?: number; times?: number }, instance?: any): gsap.core.Tween;
+  pulse(config?: { duration?: number; intensity?: number; times?: number; always?: boolean }, instance?: any): gsap.core.Tween;
 
-  bob(config?: { duration?: number; intensity?: number }, instance?: any): gsap.core.Tween;
+  bob(config?: { duration?: number; intensity?: number; always?: boolean }, instance?: any): gsap.core.Tween;
 }
 
 /**
@@ -159,10 +173,13 @@ export function Animated<TBase extends Constructor>(Base: TBase): TBase & Constr
      * Clear animations method.
      */
     public destroyAnimations() {
-      this._activeTweens.forEach((tween) => tween.kill());
+      const tweens = this._activeTweens;
+      const timeline = this._activeTimeline?.clear();
       this._activeTweens = [];
-      this._activeTimeline?.clear();
       this._activeTimeline = undefined;
+      this._stopFollowingMotion();
+      tweens.forEach(release);
+      if (timeline) release(timeline);
     }
 
     /**
@@ -234,20 +251,70 @@ export function Animated<TBase extends Constructor>(Base: TBase): TBase & Constr
     }
 
     // utility animations
+    /** Shakes, pulses and bobs that stop when reduced motion turns on, oldest first. */
+    private _decorative: { tween: gsap.core.Tween; instance: any; restore: () => void }[] = [];
+    private _motionConnection?: SignalConnection;
+
+    private _utilityTween(
+      instance: any,
+      vars: gsap.TweenVars,
+      restore: () => void,
+      always = false,
+      target = instance,
+    ): gsap.core.Tween {
+      const motion = (this as { app?: { motion?: Motion } }).app?.motion;
+      if (motion?.reduced && !always) return gsap.to({}, { duration: 0 });
+      const forget = () => {
+        this._activeTweens = this._activeTweens.filter((item) => item !== tween);
+        this._decorative = this._decorative.filter((item) => item.tween !== tween);
+        if (this._decorative.length === 0) this._stopFollowingMotion();
+      };
+      const tween = gsap.to(target, { ...vars, onComplete: forget, onInterrupt: forget, onReverseComplete: forget });
+      this._activeTweens.push(tween);
+      if (motion && !always) {
+        // A game can replace the callbacks above, so also let go of whatever is over by now.
+        this._decorative = this._decorative.filter((item) => item.tween.parent);
+        this._decorative.push({ tween, instance, restore });
+        this._motionConnection ??= motion.onChange.connect((reduced) => {
+          if (reduced) this._settleDecorative();
+        });
+      }
+      return tween;
+    }
+
+    private _settleDecorative(): void {
+      // GSAP lets go of a tween that finished or was killed. Its object may have moved on since.
+      // Newest first: a shake that began during another one started from a place that was already off.
+      const running = this._decorative.filter(({ tween }) => tween.parent).reverse();
+      this._stopFollowingMotion();
+      for (const { tween, instance, restore } of running) {
+        tween.kill();
+        if (!instance.destroyed) restore();
+      }
+      // A game may be waiting for the end. A killed tween moves nothing when it is finished. A bob has no end.
+      for (const { tween } of running) if (tween.repeat() !== -1) tween.totalProgress(1);
+    }
+
+    private _stopFollowingMotion(): void {
+      this._decorative = [];
+      this._motionConnection?.disconnect();
+      this._motionConnection = undefined;
+    }
+
     /**
      * Shake animation.
      * @param config - Configuration object.
      * @param instance
      * @returns GSAP Tween instance.
      */
-    public shake(config: Partial<ShakeConfig>, instance: any = this): gsap.core.Tween {
+    public shake(config: Partial<ShakeConfig> = {}, instance: any = this): gsap.core.Tween {
       const resolvedConfig = { ...defaultShakeConfig, ...config };
       const obj = { x: instance.x, y: instance.y };
       const origX = obj.x;
       const origY = obj.y;
       const repeat = resolvedConfig.times % 2 === 0 ? resolvedConfig.times + 1 : resolvedConfig.times;
 
-      const tween = gsap.to(instance, {
+      return this._utilityTween(instance, {
         x: resolvedConfig.x
           ? origX + gsap.utils.random(-Math.max(resolvedConfig.intensity, 2), Math.max(resolvedConfig.intensity, 2))
           : origX,
@@ -257,9 +324,7 @@ export function Animated<TBase extends Constructor>(Base: TBase): TBase & Constr
         repeat,
         yoyo: true,
         duration: resolvedConfig.duration,
-      });
-      this._activeTweens.push(tween);
-      return tween;
+      }, () => { instance.x = origX; instance.y = origY; }, resolvedConfig.always);
     }
 
     /**
@@ -273,20 +338,21 @@ export function Animated<TBase extends Constructor>(Base: TBase): TBase & Constr
         duration?: number;
         intensity?: number;
         times?: number;
+        always?: boolean;
       } = {},
       instance: any = this,
     ): gsap.core.Tween {
       const { duration = 0.5, intensity = 1.2, times = 1 } = config;
       const repeat = times * 2 - 1;
-      const tween = gsap.to(instance?.scale, {
+      const x = instance?.scale.x;
+      const y = instance?.scale.y;
+      return this._utilityTween(instance, {
         x: intensity,
         y: intensity,
         repeat,
         yoyo: true,
         duration: duration,
-      });
-      this._activeTweens.push(tween);
-      return tween;
+      }, () => { instance.scale.x = x; instance.scale.y = y; }, config.always, instance?.scale);
     }
 
     /**
@@ -299,18 +365,18 @@ export function Animated<TBase extends Constructor>(Base: TBase): TBase & Constr
       config: {
         duration?: number;
         intensity?: number;
+        always?: boolean;
       } = {},
       instance: any = this,
     ): gsap.core.Tween {
       const { duration = 0.5, intensity = 10 } = config;
-      const tween = gsap.to(instance, {
+      const y = instance.y;
+      return this._utilityTween(instance, {
         y: `-=${intensity}`,
         repeat: -1,
         yoyo: true,
         duration: duration,
-      });
-      this._activeTweens.push(tween);
-      return tween;
+      }, () => { instance.y = y; }, config.always);
     }
 
     /**

@@ -76,6 +76,13 @@ export interface IApplicationOptions extends ApplicationOptions {
    */
   resizer: Partial<ResizerPluginOptions>;
   /**
+   * Turns off decorative shake, pulse and bob, always or when the player's device asks for less motion.
+   * A game can change it at any time with app.motion.reduced.
+   * @default { reduced: false }
+   * @example motion: { reduced: 'system' }
+   */
+  motion?: { reduced?: boolean | 'system' };
+  /**
    * Resizes the renderer to the element passed to create().
    * @default true
    * @example resizeToContainer: false

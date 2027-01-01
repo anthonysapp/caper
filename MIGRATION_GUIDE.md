@@ -28,6 +28,32 @@ id, or a wrong plugin option shows up in the dev server and stops `vite build`. 
 longer restarts sound and timers. `app.audio.paused` now says only whether the game paused the sound. It is no
 longer `true` just because the tab is hidden.
 
+**Particles only send what you say will move.** Caper used to send every particle's color, size, rotation and
+texture to the graphics card on each frame. Now only the position goes out every frame, which makes a big
+`ParticleContainer` 3 to 4 times cheaper.
+
+- If your particles change color, size, rotation or texture while they fly, name it when you create the container:
+  `dynamicProperties: { color: true, vertex: true, rotation: true, uvs: true }` (`color` is tint and alpha, `vertex`
+  is size, `uvs` is texture; list only the ones you use).
+- For a one-off change, call `particles.update()` afterwards, with no argument.
+
+**`hud.add.*` on a `UICanvas` no longer compiles.** It always threw at runtime. Use `hud.addElement(child, { align })`,
+with `hud.make.*` to build the child.
+
+**Destroying an object stops its own animations, and only those.**
+
+- Anything started with `animate`, `shake`, `pulse` or `bob` on it is stopped. Before, GSAP kept moving the destroyed
+  object and threw an error on every frame. Code that waits for such a tween goes on, and its `onComplete` is not called.
+- Before, destroying any plain object also stopped every animation in the game that was registered with `addAnimation`.
+  If you started some again to work around that, remove it.
+
+**New, all optional:**
+
+- Buttons take `text: 'Play'` and `action: 'play'`, short for `textLabel` and `actions.click`. (`label` is still the debug name.)
+- `app.motion.reduced` turns off the shake, pulse and bob effects, and the shake of klipp's camera. It is off by default.
+  Set it from your settings screen, or use `motion: { reduced: 'system' }` in the config to follow the player's device.
+  `{ always: true }` on a call keeps that one.
+
 ## 0.8.0
 
 **`pixi.js` peer dependency is now `8.23.0`** (was `8.22.0`). Caper pins Pixi exactly.
