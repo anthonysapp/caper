@@ -2,11 +2,13 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { afterEach, describe, expect, it } from 'vitest';
-import { checkConfig, formatConfigErrors } from './configCheck.mjs';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { checkConfig, checkProject, formatConfigErrors } from './configCheck.mjs';
 
 const coreSrc = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../src');
 let root;
+// Each check reads all of Caper's types. That takes seconds on a small CI machine.
+vi.setConfig({ testTimeout: 30_000 });
 
 function game(source) {
   root = fs.mkdtempSync(path.join(os.tmpdir(), 'caper-config-check-'));
@@ -47,9 +49,54 @@ declare module '@caperjs/core' {
 
 afterEach(() => { if (root) fs.rmSync(root, { recursive: true, force: true }); root = undefined; });
 
+/** Checks the game against a stand-in for Caper: several times faster, for tests that are not about Caper's own types. */
+function withoutCoreTypes() {
+  fs.writeFileSync(path.join(root, 'core.d.ts'), 'export declare function defineConfig(config: { id: string }): unknown;\n');
+  fs.rmSync(path.join(root, 'src/types'), { recursive: true });
+  const config = JSON.parse(fs.readFileSync(path.join(root, 'tsconfig.json'), 'utf8'));
+  config.compilerOptions.paths['@caperjs/core'] = ['./core.d.ts'];
+  fs.writeFileSync(path.join(root, 'tsconfig.json'), JSON.stringify(config));
+}
+
 const imports = "import { defineConfig } from '@caperjs/core';\n";
 
 describe('checkConfig', () => {
+  it('checks the project, or only requested files and their imports', () => {
+    game(imports + "export default defineConfig({ id: 'x' });\n");
+    withoutCoreTypes();
+    fs.writeFileSync(path.join(root, 'src/Good.ts'), "import './Imported';\nexport const good = 1;\n");
+    fs.writeFileSync(path.join(root, 'src/Imported.ts'), 'export const value: number = "wrong";\n');
+    fs.writeFileSync(path.join(root, 'src/Other.ts'), 'export const other: number = "wrong";\n');
+    const config = JSON.parse(fs.readFileSync(path.join(root, 'tsconfig.json'), 'utf8'));
+    config.include.push('src/**/*.ts');
+    fs.writeFileSync(path.join(root, 'tsconfig.json'), JSON.stringify(config));
+
+    const all = checkProject(root);
+    expect(all.some((error) => error.file === 'src/Imported.ts')).toBe(true);
+    expect(all.some((error) => error.file === 'src/Other.ts')).toBe(true);
+    const selected = checkProject(root, ['src/Good.ts']);
+    expect(selected.some((error) => error.file === 'src/Other.ts')).toBe(false);
+    expect(selected.some((error) => error.file === 'src/Imported.ts')).toBe(false);
+  });
+  it('checks every tsconfig that tsconfig.json points at', () => {
+    game(imports + "export default defineConfig({ id: 'x' });\n");
+    withoutCoreTypes();
+    const { compilerOptions } = JSON.parse(fs.readFileSync(path.join(root, 'tsconfig.json'), 'utf8'));
+    const write = (name, value) => fs.writeFileSync(path.join(root, name), JSON.stringify(value));
+    write('tsconfig.json', { files: [], references: [{ path: './tsconfig.node.json' }, { path: './tsconfig.app.json' }] });
+    write('tsconfig.node.json', { compilerOptions, include: ['caper.config.ts'] });
+    write('tsconfig.app.json', { compilerOptions: { ...compilerOptions, noUnusedLocals: true }, include: ['src'] });
+    fs.writeFileSync(path.join(root, 'src/Unused.ts'), 'const unused = 1;\nexport {};\n');
+    const unused = expect.objectContaining({ file: 'src/Unused.ts', message: expect.stringContaining("'unused' is declared") });
+    expect(checkProject(root)).toContainEqual(unused);
+    expect(checkProject(root, ['src/Unused.ts'])).toContainEqual(unused);
+
+    write('tsconfig.app.json', { compilerOptions: { ...compilerOptions, module: 'nope' }, include: ['src'] });
+    expect(checkProject(root)).toContainEqual(expect.objectContaining({ file: 'tsconfig.app.json', message: expect.stringContaining('--module') }));
+    expect(() => checkConfig(root)).not.toThrow();
+    fs.writeFileSync(path.join(root, 'tsconfig.app.json'), '{ "include": [');
+    expect(checkProject(root)).toEqual([expect.objectContaining({ file: 'tsconfig.app.json' })]);
+  });
   it('reports twelve config mistakes from one TypeScript program', () => {
     const mistakes = [
       ["defualtScene: 'start'", 'defualtScene', true],

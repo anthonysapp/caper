@@ -9,7 +9,9 @@ import { agent } from './cli/agent.mjs';
 import { generateCaptions } from './cli/audio/cc.mjs';
 import { compress } from './cli/audio/index.mjs';
 import { create } from './cli/create.mjs';
+import { check, verify } from './cli/check.mjs';
 import { doctor } from './cli/doctor.mjs';
+import { hook } from './cli/hook.mjs';
 import { installPeerDeps } from './cli/install-peerdeps.mjs';
 import { native } from './cli/native.mjs';
 import { types } from './cli/types.mjs';
@@ -34,7 +36,8 @@ const hr = () => {
   return console.log(bold(green('-'.repeat(80))));
 };
 
-if (!(!args[0] || args[0] === 'version')) {
+if (!(!args[0] || args[0] === 'version' || ['check', 'verify'].includes(args[0])
+  || args[0] === 'hook' || (args[0] === 'agent' && args[1] === 'probe' && args.includes('--json')))) {
   console.log(bold(green(`Caper ${version}`)));
 }
 
@@ -73,6 +76,15 @@ switch (args[0]) {
     break;
   case 'types':
     await types(args.slice(1));
+    break;
+  case 'check':
+    await check(args.slice(1));
+    break;
+  case 'verify':
+    await verify(args.slice(1));
+    break;
+  case 'hook':
+    await hook(args.slice(1));
     break;
   case 'doctor':
     await doctor(args.slice(1));

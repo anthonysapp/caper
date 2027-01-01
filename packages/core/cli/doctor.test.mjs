@@ -36,6 +36,16 @@ function find(checks, id) {
 }
 
 describe('runChecks', () => {
+  it('reads tsconfig paths with wildcard strings for the solid check', async () => {
+    const cwd = makeTempDir();
+    fs.writeFileSync(path.join(cwd, 'package.json'), JSON.stringify({ dependencies: { '@caperjs/solid': '1.0.0' } }));
+    fs.writeFileSync(path.join(cwd, 'tsconfig.json'), JSON.stringify({ compilerOptions: {
+      jsx: 'preserve', jsxFactory: 'CaperJSX.h', types: ['@caperjs/solid/jsx'],
+      paths: { '@/*': ['src/*'], '@caperjs/core/*': ['../../packages/core/src/*'] },
+    } }));
+    const checks = await runChecks(cwd, { online: false });
+    expect(find(checks, 'solid-tsconfig').status).toBe('ok');
+  });
   it('reports failures/warnings for an empty app directory', async () => {
     const cwd = makeTempDir();
 

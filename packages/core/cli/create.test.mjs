@@ -78,6 +78,10 @@ describe('create --yes', () => {
     expect(pkg.name).toBe('mygame');
     expect(Object.keys(pkg.dependencies).filter((dep) => dep.startsWith('@caperjs/plugin-'))).toEqual([]);
     expect(fs.existsSync(path.join(cwd, 'caper.config.ts'))).toBe(true);
+    // With pnpm a game only sees the packages it lists itself, not the ones that came with Caper.
+    const { types } = JSON.parse(fs.readFileSync('config/tsconfig.base.json', 'utf-8')).compilerOptions;
+    const listed = Object.keys({ ...pkg.dependencies, ...pkg.devDependencies });
+    expect(types.filter((name) => !listed.some((dep) => name.startsWith(`${dep}/`)))).toEqual([]);
     expect(fs.readFileSync(path.join(cwd, 'caper.config.ts'), 'utf-8')).toContain('MyGame');
   });
 

@@ -75,6 +75,12 @@ with `hud.make.*` to build the child.
   Set it from your settings screen, or use `motion: { reduced: 'system' }` in the config to follow the player's device.
   `{ always: true }` on a call keeps that one.
 
+**A new game made with pnpm passes its type check.** The shared tsconfig named `vite-plugin-pwa`, which pnpm hides from
+the game. Its types now come with `@caperjs/core/client`.
+
+**New commands, nothing to change.** `npx caper check` after an edit and `npx caper verify` before you call work done.
+`npx caper agent init --hooks` makes Claude Code, Codex, Cursor and Antigravity run them on their own.
+
 ## 0.8.0
 
 **`pixi.js` peer dependency is now `8.23.0`** (was `8.22.0`). Caper pins Pixi exactly.

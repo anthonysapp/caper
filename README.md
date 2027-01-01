@@ -132,6 +132,8 @@ pnpm packages:build             # build all @caperjs/plugin-*
 pnpm --filter @caperjs/core test # run framework tests (23 currently)
 pnpm plugin:create              # scaffold a new plugin package
 caper add scene MenuScene       # scaffold a new scene/plugin/entity/popup in a Caper app
+npx caper check                 # after edits: types, tsc, config validation
+npx caper verify                # before done: check + doctor (+ optional --url probe)
 ```
 
 ## License
