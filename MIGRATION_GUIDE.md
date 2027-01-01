@@ -5,7 +5,8 @@ Breaking changes between Caper versions, newest first. Each entry says what chan
 ## Next release
 
 **A misspelled option in `add.*` and `make.*` is a type error.** `this.add.sprite({ assset: 'hero' })` compiled and did
-nothing. Now TypeScript stops it and suggests the right name. Only types changed, so a running game is not affected.
+nothing. Now TypeScript stops it and suggests the right name. This check does not change a running game. The options that
+work now, listed below, can.
 
 - Your own field on an object: set it after you create the object.
 - `cacheAsTexture` and `setMask` are methods: call them on the object.
