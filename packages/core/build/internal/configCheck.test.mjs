@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
-import { checkConfig, formatConfigErrors } from './configCheck.mjs';
+import { checkConfig, checkProject, formatConfigErrors } from './configCheck.mjs';
 
 const coreSrc = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../src');
 let root;
@@ -50,6 +50,22 @@ afterEach(() => { if (root) fs.rmSync(root, { recursive: true, force: true }); r
 const imports = "import { defineConfig } from '@caperjs/core';\n";
 
 describe('checkConfig', () => {
+  it('checks the project, or only requested files and their imports', () => {
+    game(imports + "export default defineConfig({ id: 'x' });\n");
+    fs.writeFileSync(path.join(root, 'src/Good.ts'), "import './Imported';\nexport const good = 1;\n");
+    fs.writeFileSync(path.join(root, 'src/Imported.ts'), 'export const value: number = "wrong";\n');
+    fs.writeFileSync(path.join(root, 'src/Other.ts'), 'export const other: number = "wrong";\n');
+    const config = JSON.parse(fs.readFileSync(path.join(root, 'tsconfig.json'), 'utf8'));
+    config.include.push('src/**/*.ts');
+    fs.writeFileSync(path.join(root, 'tsconfig.json'), JSON.stringify(config));
+
+    const all = checkProject(root);
+    expect(all.some((error) => error.file === 'src/Imported.ts')).toBe(true);
+    expect(all.some((error) => error.file === 'src/Other.ts')).toBe(true);
+    const selected = checkProject(root, ['src/Good.ts']);
+    expect(selected.some((error) => error.file === 'src/Other.ts')).toBe(false);
+    expect(selected.some((error) => error.file === 'src/Imported.ts')).toBe(false);
+  }, 20_000);
   it('reports twelve config mistakes from one TypeScript program', () => {
     const mistakes = [
       ["defualtScene: 'start'", 'defualtScene', true],

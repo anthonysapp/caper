@@ -62,7 +62,7 @@ few dozen lines of `fs`/`child_process` glue, not a framework of their own.
 
 **`cli.mjs`** (`packages/core/cli.mjs`) is the single dispatcher registered
 as the `caper` bin. It gates on Node ≥ 18 (`cli.mjs:19-27`), prints a version
-banner unless the subcommand is `version`/absent, then switches on `args[0]`:
+banner for interactive commands, then switches on `args[0]`:
 
 | subcommand | handler | notes |
 |---|---|---|
@@ -70,13 +70,16 @@ banner unless the subcommand is `version`/absent, then switches on `args[0]`:
 | `version` | (banner only) | no-op past the version print |
 | `dev`/`start`/`build`/`preview` | rejected, exit 1 (`cli.mjs:57-67`) | removed in 0.2.0; kept as named cases purely to print "run vite directly" instead of "unknown subcommand" |
 | `add` | `add(args.slice(1))` (`cli/add.mjs`) | scaffold scene/plugin/entity/popup (`entity` accepts `--3d`), or `add 3d` / `add klipp` to opt into plugins (`cli/add3d.mjs`, `cli/addKlipp.mjs`) |
-| `agent init [--dir <skillsDir>]` | `agent(args.slice(1))` (`cli/agent.mjs`) | copies the shipped `caper` agent skill into the app (default `.claude/skills/`) and upserts a marker-delimited pointer block into `AGENTS.md`/`CLAUDE.md`; when the app depends on `@caperjs/plugin-3d`, prints the `pixijs-3d` skill install command (`npx skills add … --skill pixijs-3d`) without running it |
+| `check [files...] [--json]` | `check(args)` (`cli/check.mjs`) | regenerates types (`caper types` seams), type-checks the app, and runs build-time config validation; optional file list limits TS to those paths plus `caper.config.ts`; exit 1 on any failure; `--json` for machine output |
+| `verify [--url URL] [--json]` | `verify(args)` (`cli/check.mjs`) | runs `check`, then `doctor` (exit 1 on any `fail`); when `--url` is set, probes an already-running dev server via the automation bridge (same constraints as `agent probe`) but never starts a server; `--json` for machine output |
+| `hook <edit\|stop> --as <claude\|codex\|cursor\|antigravity>` | `hook(args)` (`cli/hook.mjs`) | reads agent input on stdin and runs `check` after edits or `verify` before the agent stops |
+| `agent init [--dir <skillsDir>] [--hooks [claude,codex,cursor,antigravity]]` | `agent(args.slice(1))` (`cli/agent.mjs`) | copies the shipped `caper` agent skill into the app (default `.claude/skills/`) and upserts a marker-delimited pointer block into `AGENTS.md`/`CLAUDE.md`; `--hooks` with no list installs hooks for every supported harness, or pass a comma list to limit; when the app depends on `@caperjs/plugin-3d`, prints the `pixijs-3d` skill install command (`npx skills add … --skill pixijs-3d`) without running it |
 | `native init [--title <name>] [--identifier <id>] [--port <n>] [--icon <png>]` | `native(args.slice(1))` (`cli/native.mjs`) | one-shot Tauri v2 scaffolding — see [Native (Tauri)](#native-tauri) below |
 | `native plugin` | `native(args.slice(1))` (`cli/native.mjs`) | wires an already-`native init`'d app up for `@caperjs/plugin-tauri` — see [Native (Tauri)](#native-tauri) below |
 | `native android` | `native(args.slice(1))` (`cli/native.mjs`) | sets an already-`native init`'d app up for Android builds; `native android dev|build [...tauri args]` runs `tauri android dev|build` with the resolved Android env; see [Native (Tauri)](#native-tauri) below |
 | `native ios [--team <ID>]` | `native(args.slice(1))` (`cli/native.mjs`) | sets an already-`native init`'d app up for iOS builds (macOS only); `native ios dev|build [...tauri args]` runs `tauri ios dev|build` with the resolved iOS env; see [Native (Tauri)](#native-tauri) below |
 | `agent probe <url> [opts]` | `probe(args)` (`cli/probe.mjs`, via `cli/agent.mjs`) | launches the app's own `playwright` Chromium, waits for `Caper.__readyApps`, sends `--action`s, optional `--until` predicate via `Caper.automation[id].waitFor`, returns context/state/log/errors (+ `--screenshot`); exit 1 on boot/until timeout or page errors, 2 if playwright is missing |
-| `types [--no-assets]` | `types(args)` (`cli/types.mjs`) | `vite.resolveConfig` on the app's own `vite.config`, then calls the `api` seams: `vite-plugin-assetpack.api.runOnce()` → `vite-plugin-caper-config.api.generateTypes()` → `vite-plugin-asset-types.api.generateTypes()`; same output as a dev-server start, no server |
+| `types [--no-assets]` | `types(args)` (`cli/types.mjs`) | `vite.resolveConfig` on the app's own `vite.config`, then calls the `api` seams: `vite-plugin-assetpack.api.runOnce()` → `vite-plugin-caper-config.api.generateTypes()` → `vite-plugin-asset-types.api.generateTypes()`; same output as a dev-server start, no server; prefer `caper check` when you also need a typecheck or config validation |
 | `doctor [--offline] [--json]` | `doctor(args)` (`cli/doctor.mjs`) | installed vs npm latest, registry vs linked engine (+ stale `lib/` vs `src/` mtimes), `caper-app.d.ts` present/fresh vs `caper.config.ts` + `src/{scenes,plugins,popups,entities,ui,locales}`, asset dts + manifest, agent pointer block + skill file + version, peer deps, solid tsconfig (`jsx`/`jsxFactory`/`types` — only when the app depends on `@caperjs/solid`), caches, native (Tauri) toolchain — only when `src-tauri/` exists, plus a `native-plugin` row when the app also depends on `@caperjs/plugin-tauri`, six `native-android-*` rows once `src-tauri/gen/android/` exists, and six `native-ios-*` rows on macOS once `src-tauri/gen/apple/` exists, see [Native (Tauri)](#native-tauri); when the app depends on `@caperjs/plugin-3d` or lists `'3d'` in `plugins`, also `3d-plugin`, `3d-engine`, `3d-pixi`, and `3d-config` (fail if `autoLoad: false`; warn when installed but not listed); when the app depends on `@caperjs/plugin-klipp` or lists `'klipp'`, also `klipp-plugin`, `klipp-engine`, and `klipp-config` (`'klipp'` must load after `'3d'`); exit 1 on any `fail` |
 | `create` | `create(projectPath, packageManager)` (`cli/create.mjs`) | parses `--use-yarn`/`--use-pnpm` and a positional path before delegating |
 | `update` | `update()` (`cli/update.mjs`) | installs `@caperjs/core@latest` |
@@ -359,6 +362,27 @@ into. It:
    entries).
 4. Deletes `.meta.json`/`package.template.json`, writes a
    `shamefully-hoist=true` `.npmrc`, and runs `<packageManager> install`.
+
+**`caper check [files...] [--json]`** (`cli/check.mjs`) is the agent-facing
+gate after edits. It runs the same type regeneration as `caper types`, then
+type-checks the project (or only the listed files plus `caper.config.ts` when
+paths are given), then exercises the Vite preset's build-time validation. Exit 1 on any problem; `--json` prints a
+structured report.
+
+**`caper verify [--url URL] [--json]`** (`cli/check.mjs`) is the gate before
+calling work done. It runs `caper check`, then `caper doctor` (exit 1 on any
+`fail` row). With `--url`, it also runs an automation-bridge probe against an
+already-running server (no dev server start). `--json` prints a structured
+report.
+
+**`caper hook <edit|stop> --as <claude|codex|cursor|antigravity>`**
+(`cli/hook.mjs`) reads the agent's JSON on stdin and reports check or verify
+problems through that agent's hook response format.
+
+**`caper agent init [--hooks [claude,codex,cursor,antigravity]]`** extends the
+skill copy with optional hook installation: omit the list after `--hooks` to
+install all supported harnesses, or pass `claude`, `codex`, `cursor`, and/or
+`antigravity` comma-separated.
 
 **`caper update`** (`cli/update.mjs`) runs
 `<package_manager> install @caperjs/core@latest`.

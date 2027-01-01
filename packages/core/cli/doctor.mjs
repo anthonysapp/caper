@@ -8,6 +8,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { compareVersions as compareReleases, isPlainVersion, listedPluginIds, readInstalledPackage, readPluginConfig } from './addPlugin.mjs';
+import { installedHookAgents } from './agentHooks.mjs';
 
 import {
   ANDROID_MANIFEST,
@@ -97,12 +98,9 @@ const readJson = (file) => {
 const readJsonc = (file) => {
   if (!fs.existsSync(file)) return null;
   try {
-    const raw = fs
-      .readFileSync(file, 'utf-8')
-      .replace(/\/\*[\s\S]*?\*\//g, '')
-      .replace(/(^|[^:"'\\])\/\/.*$/gm, '$1')
-      .replace(/,(\s*[}\]])/g, '$1');
-    return JSON.parse(raw);
+    const ts = createRequire(import.meta.url)('typescript');
+    const parsed = ts.parseConfigFileTextToJson(file, fs.readFileSync(file, 'utf-8'));
+    return parsed.error ? null : parsed.config;
   } catch {
     return null;
   }
@@ -771,6 +769,8 @@ export async function runChecks(
   }
 
   const caches = ['.assetpack', '.cache', 'dist'].filter((name) => fs.existsSync(path.join(cwd, name)));
+  const hooks = installedHookAgents(cwd);
+  push(checks, 'hooks', 'ok', `agent hooks: ${hooks.length ? hooks.join(', ') : 'none'}`);
   push(checks, 'caches', 'ok', `caches${caches.length ? `: ${caches.join(', ')}` : ' clean'}`, caches.length ? 'rm -rf them on weird asset/name mismatches' : undefined);
 
   return checks;

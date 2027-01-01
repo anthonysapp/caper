@@ -33,7 +33,57 @@ function removedOptionMessage(ts, file, diagnostic) {
 function readTsconfig(ts, tsconfigPath) {
   const { config, error } = ts.readConfigFile(tsconfigPath, ts.sys.readFile);
   if (error) throw new Error(ts.flattenDiagnosticMessageText(error.messageText, '\n'));
-  return ts.parseJsonConfigFileContent(config, ts.sys, path.dirname(tsconfigPath));
+  const project = ts.parseJsonConfigFileContent(config, ts.sys, path.dirname(tsconfigPath));
+  if (project.errors.length) throw new Error(project.errors.map((diagnostic) =>
+    ts.flattenDiagnosticMessageText(diagnostic.messageText, '\n')).join('\n'));
+  return project;
+}
+
+/** Check the game's tsconfig, or just edited files and caper.config.ts. */
+export function checkProject(root, files = []) {
+  const tsconfigPath = path.join(root, 'tsconfig.json');
+  if (!fs.existsSync(tsconfigPath)) throw new Error('tsconfig.json is missing');
+  const ts = loadTypeScript(root);
+  const configPath = path.resolve(root, 'caper.config.ts');
+  const generated = [DTS_FILE_NAME, ASSET_DTS_FILE_NAME].map((name) => path.resolve(root, 'src/types', name));
+  const project = findProject(ts, root, configPath, generated[0]);
+  const declarations = project.fileNames.filter((file) => file.endsWith('.d.ts'));
+  const selected = files.length
+    ? [...files.map((file) => path.resolve(root, file)), configPath, ...declarations, ...generated]
+    : [...project.fileNames, configPath, ...generated];
+  const roots = [...new Set(selected.filter((file) => fs.existsSync(file)))];
+  const program = ts.createProgram({
+    rootNames: roots,
+    options: { ...project.options, noEmit: true, incremental: false, composite: false },
+    projectReferences: project.projectReferences,
+  });
+  const wanted = new Set([...files.map((file) => path.resolve(root, file)), configPath]);
+  const problems = ts.getPreEmitDiagnostics(program)
+    .filter((diagnostic) => diagnostic.category === ts.DiagnosticCategory.Error
+      && (!files.length || !diagnostic.file || wanted.has(path.resolve(diagnostic.file.fileName))))
+    .map((diagnostic) => {
+      const file = diagnostic.file;
+      const position = file?.getLineAndCharacterOfPosition(diagnostic.start ?? 0);
+      return {
+        file: file ? path.relative(root, file.fileName).replace(/\\/g, '/') : 'tsconfig.json',
+        line: (position?.line ?? 0) + 1,
+        column: (position?.character ?? 0) + 1,
+        message: file === program.getSourceFile(configPath)
+          ? removedOptionMessage(ts, file, diagnostic) ?? ts.flattenDiagnosticMessageText(diagnostic.messageText, ' ')
+          : ts.flattenDiagnosticMessageText(diagnostic.messageText, ' '),
+        source: 'types',
+      };
+    });
+  const configFile = program.getSourceFile(configPath);
+  const bare = configFile?.statements.find((node) => ts.isExportAssignment(node) && ts.isObjectLiteralExpression(node.expression));
+  if (bare) {
+    const { line, character } = configFile.getLineAndCharacterOfPosition(bare.expression.getStart(configFile));
+    problems.unshift({ file: 'caper.config.ts', line: line + 1, column: character + 1,
+      message: 'Wrap this object in defineConfig({ ... }). Caper cannot read or check it otherwise.', source: 'types' });
+  }
+  // The game's own files first: in a linked setup the list can hold errors from Caper's source too.
+  const outside = (problem) => Number(problem.file.startsWith('../'));
+  return problems.sort((a, b) => outside(a) - outside(b));
 }
 
 /**

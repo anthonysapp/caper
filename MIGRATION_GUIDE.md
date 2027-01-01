@@ -4,6 +4,8 @@ Breaking changes between Caper versions, newest first. Each entry says what chan
 
 ## Next release
 
+**New CLI: `caper check`, `caper verify`, `caper hook`, and `caper agent init --hooks`.** Use `npx caper check` after edits and `npx caper verify` before calling agent work done; hooks are optional via `caper agent init --hooks`.
+
 **A misspelled option in `add.*` and `make.*` is a type error.** `this.add.sprite({ assset: 'hero' })` compiled and did
 nothing. Now TypeScript stops it and suggests the right name. This check does not change a running game. The options that
 work now, listed below, can.

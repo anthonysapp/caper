@@ -1,0 +1,122 @@
+import { execFile } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import process from 'node:process';
+import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
+
+const execFileAsync = promisify(execFile);
+const cli = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../cli.mjs');
+const agents = new Set(['claude', 'codex', 'cursor', 'antigravity']);
+
+/** The game the agent works in: the nearest folder with a `caper.config.ts`, from any folder it may be in. */
+function rootFor(input, agent) {
+  // Claude's folder can move during a session. An agent that Claude starts inherits the variable too.
+  const project = agent === 'claude' ? process.env.CLAUDE_PROJECT_DIR : undefined;
+  const starts = [project, input.cwd, input.workspace_roots?.[0], input.workspacePaths?.[0], process.cwd()];
+  for (const start of starts.filter(Boolean)) {
+    for (let dir = path.resolve(start); ; dir = path.dirname(dir)) {
+      if (fs.existsSync(path.join(dir, 'caper.config.ts'))) return dir;
+      if (dir === path.dirname(dir)) break;
+    }
+  }
+  throw new Error('caper.config.ts not found');
+}
+
+/** The edited files that `caper check` can say something about, relative to the game. */
+export function editedFiles(input, agent, root) {
+  let paths;
+  if (agent === 'codex') {
+    const patch = input.tool_input?.command || '';
+    paths = [...patch.matchAll(/^\*\*\* (?:(?:Add|Update) File|Move to): (.+)$/gm)].map((match) => match[1].trim());
+  } else if (agent === 'antigravity') {
+    paths = [input.toolCall?.args?.Path || input.toolCall?.args?.path];
+  } else {
+    paths = [input.file_path || input.tool_input?.file_path];
+  }
+  const from = input.cwd || root;
+  const files = paths.filter(Boolean).map((file) => path.resolve(from, file)).filter((file) => fs.existsSync(file));
+  return [...new Set(files.map((file) => path.relative(root, file).replace(/\\/g, '/')))]
+    .filter((file) => file === 'caper.config.ts' || /^src\/.*\.tsx?$/.test(file));
+}
+
+function alreadyContinued(input, agent) {
+  if (agent === 'cursor') return Number(input.loop_count || 0) > 0;
+  if (agent === 'antigravity') return input.continuationActive === true || Number(input.executionNum || 1) > 1;
+  return input.stop_hook_active === true;
+}
+
+function fingerprint(root) {
+  const files = ['caper.config.ts', 'package.json', 'tsconfig.json'];
+  const scan = (dir) => {
+    if (!fs.existsSync(dir)) return;
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const file = path.join(dir, entry.name);
+      if (entry.isDirectory()) scan(file);
+      else if (entry.isFile()) files.push(path.relative(root, file));
+    }
+  };
+  scan(path.join(root, 'src'));
+  return files.sort().map((file) => {
+    try {
+      const stat = fs.statSync(path.join(root, file));
+      return `${file}:${stat.size}:${stat.mtimeMs}`;
+    } catch { return `${file}:missing`; }
+  }).join('\n');
+}
+
+async function command(root, args) {
+  const { stdout } = await execFileAsync(process.execPath, [cli, ...args, '--json'],
+    { cwd: root, timeout: 55_000, maxBuffer: 10 * 1024 * 1024 }).catch((error) => {
+      if (error.code === 1) return { stdout: error.stdout };
+      throw error;
+    });
+  const result = JSON.parse(stdout);
+  if (result.error) throw new Error(result.error);
+  return result;
+}
+
+function message(event, problems) {
+  const count = `${problems.length} problem${problems.length === 1 ? '' : 's'}`;
+  const lines = problems.slice(0, 20).map((item) => `${item.file}:${item.line}:${item.column}  ${item.message}`);
+  if (problems.length > 20) lines.push(`and ${problems.length - 20} more. Run \`npx caper check\``);
+  return [event === 'edit'
+    ? `The edit was saved, but \`caper check\` found ${count} in it:`
+    : `\`caper verify\` found ${count}. Fix what your changes caused. Say which ones were there before:`, ...lines].join('\n');
+}
+
+function reply(agent, event, reason) {
+  if (agent === 'cursor') return event === 'stop' ? { followup_message: reason } : { additional_context: reason };
+  // Antigravity has no field to add a message after an edit, only one that replaces the tool's own answer.
+  if (agent === 'antigravity') return event === 'stop' ? { decision: 'continue', reason } : { overwriteResult: reason };
+  return { decision: 'block', reason };
+}
+
+export async function hook(args) {
+  const [event, option, agent] = args;
+  try {
+    if (!['edit', 'stop'].includes(event) || option !== '--as' || !agents.has(agent)) throw new Error('invalid hook arguments');
+    let raw = '';
+    for await (const chunk of process.stdin) raw += chunk;
+    const input = JSON.parse(raw);
+    if (agent === 'claude' && (input.workspace_roots || input.cursor_version)) return;
+    const root = rootFor(input, agent);
+    if (event === 'stop' && alreadyContinued(input, agent)) return;
+    let result;
+    if (event === 'edit') {
+      const files = editedFiles(input, agent, root);
+      if (!files.length) return;
+      result = await command(root, ['check', ...files]);
+    } else {
+      // Say each thing once: an agent that only talked, or left old problems alone, may stop.
+      const stamp = path.join(root, 'node_modules/.cache/caper/last-stop');
+      if (fs.existsSync(stamp) && fs.readFileSync(stamp, 'utf8') === fingerprint(root)) return;
+      result = await command(root, ['verify']);
+      fs.mkdirSync(path.dirname(stamp), { recursive: true });
+      fs.writeFileSync(stamp, fingerprint(root));
+    }
+    if (result.problems.length) console.log(JSON.stringify(reply(agent, event, message(event, result.problems))));
+  } catch (error) {
+    console.error(`caper hook: ${error.message}`.replace(/\s+/g, ' '));
+  }
+}
