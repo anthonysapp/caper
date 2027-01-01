@@ -82,9 +82,14 @@ function checkTypes(ts, root, project, files, configPath, wanted) {
     options: { ...project.options, noEmit: true, incremental: false, composite: false },
     projectReferences: project.projectReferences,
   });
-  const problems = ts.getPreEmitDiagnostics(program)
-    .filter((diagnostic) => diagnostic.category === ts.DiagnosticCategory.Error
-      && (!wanted || !diagnostic.file || wanted.has(path.resolve(diagnostic.file.fileName))))
+  const sources = wanted && [...wanted].map((file) => program.getSourceFile(file)).filter(Boolean);
+  // Checking a few files one by one is much faster than checking the whole program and dropping the rest.
+  const diagnostics = sources ? [
+    ...program.getConfigFileParsingDiagnostics(), ...program.getOptionsDiagnostics(), ...program.getGlobalDiagnostics(),
+    ...sources.flatMap((file) => [...program.getSyntacticDiagnostics(file), ...program.getSemanticDiagnostics(file)]),
+  ] : ts.getPreEmitDiagnostics(program);
+  const problems = diagnostics
+    .filter((diagnostic) => diagnostic.category === ts.DiagnosticCategory.Error)
     .map((diagnostic) => {
       const file = diagnostic.file;
       const position = file?.getLineAndCharacterOfPosition(diagnostic.start ?? 0);
