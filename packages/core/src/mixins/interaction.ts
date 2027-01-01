@@ -25,10 +25,10 @@ export interface IInteractive {
 export function Interactive<TBase extends Constructor<Container>>(Base: TBase): TBase & Constructor<IInteractive> {
   return class extends Base implements IInteractive {
     private _signals: Map<InteractionEventName, InteractionSignal> = new Map();
+    private _signalHandlers: Map<InteractionEventName, (event: FederatedEvent) => void> = new Map();
 
     constructor(...args: any[]) {
       super(...args);
-      this._emitSignal = this._emitSignal.bind(this);
       this.eventMode = 'static';
     }
 
@@ -42,33 +42,33 @@ export function Interactive<TBase extends Constructor<Container>>(Base: TBase): 
       if (!this._signals.has(eventName)) {
         const signal = new Signal<(event: FederatedEvent) => void>();
         this._signals.set(eventName, signal);
-        this.on(eventName, this._emitSignal);
+        const handler = (event: FederatedEvent) => this._emitSignal(eventName, event);
+        this._signalHandlers.set(eventName, handler);
+        this.on(eventName, handler);
       }
       return this._signals.get(eventName) as InteractionSignal;
     }
 
     public destroy(options: DestroyOptions): void {
-      for (const eventName of this._signals.keys()) {
-        this.off(eventName, this._emitSignal);
+      for (const [eventName, handler] of this._signalHandlers) {
+        this.off(eventName, handler);
       }
+      this._signalHandlers.clear();
       this._signals.clear();
       super.destroy(options);
     }
 
     /**
-     * Emits a signal with the given event.
+     * Emits the signal for the event's own type, which is not always the name listened for: Pixi
+     * sends a touch as 'tap' and 'pointertap' with the type 'click'.
      *
-     * @param {FederatedEvent} event - The event to emit.
-     *
-     * @return {void}
+     * Pixi's accessibility layer sends a press as 'click', 'pointertap' and 'tap' with no type at
+     * all. Only its 'click' counts, so a press gives one signal however many names are listened for.
      */
-    private _emitSignal(event: FederatedEvent) {
-      const signalName = event.type as InteractionEventName;
-      const signal = this._signals.get(signalName);
+    private _emitSignal(eventName: InteractionEventName, event: FederatedEvent) {
+      if (!event.type && eventName !== 'click') return;
 
-      if (signal) {
-        signal.emit(event);
-      }
+      this._signals.get((event.type || eventName) as InteractionEventName)?.emit(event);
     }
   } as unknown as TBase & Constructor<IInteractive>;
 }

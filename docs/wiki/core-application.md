@@ -25,7 +25,7 @@
 
 ### Config shape
 
-`IApplicationOptions` (`core/interfaces/IApplicationOptions.ts:29`) extends Pixi's `ApplicationOptions` and adds framework fields: `id`, `application` (constructor override), `container`, `resizeToContainer`, `plugins`, `scenes` / `defaultScene` / `sceneTransition` / `defaultSceneLoadMethod`, `assets`, `actions`, `input`, `focus`, `splash`, `i18n`, `resizer`, `breakpoints`, `captions`, `data`, `gsap`, `orientation`, and feature switches `useStore` / `useSpine` / `useLayout` / `useVoiceover` / `useHash` / `useWasm` / `showStats` / `showSceneDebugMenu` / `automation`.
+`IApplicationOptions` (`core/interfaces/IApplicationOptions.ts:29`) extends Pixi's `ApplicationOptions` and adds framework fields: `id`, `application` (constructor override), `container`, `resizeToContainer`, `plugins`, `scenes` / `defaultScene` / `sceneTransition` / `defaultSceneLoadMethod`, `assets`, `actions`, `input`, `focus`, `splash`, `i18n`, `resizer`, `breakpoints`, `captions`, `data`, `gsap`, `orientation`, and feature switches `useStore` / `useSpine` / `useVoiceover` / `useHash` / `useWasm` / `showStats` / `showSceneDebugMenu` / `automation`.
 
 Defaults live in one place: `defaultApplicationOptions` at `core/Application.ts:80`. User config is folded in with `deepMerge(defaults, config)` at `core/Application.ts:693`.
 
@@ -78,10 +78,10 @@ From `import("caper-runtime")` (injected into `index.html` by `build/plugins/run
 
 1. **Runtime module evaluates.** It installs `globalThis.Caper`, calls `installCaperGlobal()` (`build/plugins/runtime.mjs:65`) so drivers can `await Caper.ready()` before boot, then stamps `sceneList` / `pluginsList` / `popupList` / `entityList` / `uiList`, `APP_NAME`, `APP_VERSION`, `Caper.get()`, `Caper.__dev`, and `Caper.__runtimeManaged = true`.
 2. **`bootstrap()` imports `virtual:caper-config`** and calls `create(config)` (`build/plugins/runtime.mjs:95`).
-3. **`create()` prepares the environment** (`core/create.ts:150`): `documentReady()` → `checkWebGL()` → `sayHello()` → dev error handlers → resolve/creating the container element → `config.resizeTo = el` when `resizeToContainer` → layout defaults when `useLayout` → `config.container = el`.
+3. **`create()` prepares the environment** (`core/create.ts:150`): `documentReady()` → `checkWebGL()` → `sayHello()` → dev error handlers → resolve/creating the container element → `config.resizeTo = el` when `resizeToContainer` → `LAYOUT_OPTIONS` → `config.container = el`.
 4. **Instantiate.** `new (config.application || Application)()`; the constructor calls `bindAllMethods(this)` so every method is safe to pass as a callback.
 5. **`initialize(config, el)`** (`core/Application.ts:687`): claim the singleton, `deepMerge` defaults, publish `onResize` into the signal registry, init `Logger`, clamp `resolution`.
-6. **`boot()` → `preInitialize()`** (`core/Application.ts:929`): loads the always-early plugins in fixed order — `DevToolsPlugin` (dev only), `LayoutPlugin` (if `useLayout`), `GSAPPlugin`, `SpinePlugin` (if `useSpine`) — then, if `useStore`, constructs the `Store` and loads the built-in `data` (`DataAdapter`) plugin.
+6. **`boot()` → `preInitialize()`** (`core/Application.ts:929`): loads the always-early plugins in fixed order — `DevToolsPlugin` (dev only), `LayoutPlugin`, `GSAPPlugin`, `SpinePlugin` (if `useSpine`) — then, if `useStore`, constructs the `Store` and loads the built-in `data` (`DataAdapter`) plugin.
 6a. **Pre-renderer plugins.** `generatePluginList(config.plugins)` (`core/config.ts:15`) looks each configured id up in `Caper.get('pluginsList')` and carries `requires`, `phase`, `options`, `autoLoad` forward. `registerPreRendererPlugins()` then validates (`getPreRendererPlugins`: no `autoLoad: false`, not scene-scoped, no `requires` on a normal-phase plugin — each throws) and loads the `phase: 'pre-renderer'` entries, sorted by `requires`. No renderer or stage exists yet.
 7. **`initAssets()`** (`core/Application.ts:1067`): awaits the manifest if it is a promise, defaults `basePath` to `./assets`, `Assets.init(opts)`, caches the resolved manifest.
 8. **`super.init(config)`** — the real Pixi renderer/canvas creation. Stage is labelled `Stage`; `TextStyle.defaultTextStyle` / `defaultDropShadow` are applied; the canvas is appended to `el`.
@@ -92,7 +92,7 @@ From `import("caper-runtime")` (injected into `index.html` by `build/plugins/run
 13. **`registerPlugins()`** (`core/Application.ts:1025`): `sortPluginsByRequires` topologically orders the normal-phase entries (stable by config order for independent plugins; pre-renderer ones are skipped and count as registered), then loads each `autoLoad !== false` entry sequentially. `registerPlugin` calls `registerCoreFunctions()` + `registerCoreSignals()` **before** `initialize()`, so the registries are populated even if init later throws.
 14. **`setup()`** — the overridable app hook (plugins registered, store live).
 15. **`loadDefaultScene()`** → `scenes.loadDefaultScene()`. Canvas is focused; the container gets the `loaded` CSS class; `_isBooting = false`; `initialize()` resolves.
-16. **`_postInitialize()`** (`core/Application.ts:776`): every plugin's `postInitialize` in registry insertion order (errors are caught and surfaced), then `_connectPwaSignals()`, then visibility wiring (`audio.suspend/restore`, `timers.pause/resumeAllTimers`), then the user's `postInitialize()`.
+16. **`_postInitialize()`** (`core/Application.ts:776`): every plugin's `postInitialize` in registry insertion order (errors are caught and surfaced), then `_connectPwaSignals()`, then visibility wiring (`audio.suspend/restore`, `timers.pause/resumeAllTimers`; what `app.pause()` paused stays paused when the tab comes back), then the user's `postInitialize()`.
 17. **Registration & readiness.** `create()` calls `registerCaperApp(instance)` (`core/create.ts:205`) and — only when `Caper.__runtimeManaged` is falsy — `signalCaperReady`. Under the Vite runtime, readiness is signalled instead *after* `src/main.ts`'s default export has run (`build/plugins/runtime.mjs:106`).
 
 ## Seams & extension points

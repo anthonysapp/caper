@@ -34,6 +34,7 @@ export function Focusable<TBase extends Constructor<Container>>(Base: TBase): TB
     onBlur = new Signal<(focusable: IFocusable) => void>();
 
     private _eventsDisabled: boolean = false;
+    private _lastUntypedClick: FederatedEvent | undefined;
 
     constructor(...args: any[]) {
       super(...args);
@@ -102,7 +103,15 @@ export function Focusable<TBase extends Constructor<Container>>(Base: TBase): TB
     }
 
     protected _handleClick(e: FederatedEvent) {
-      this._maybeEmit('click', e);
+      if (!e.type) {
+        // Pixi's accessibility layer sends one untyped event as both 'click' and 'tap'.
+        if (e === this._lastUntypedClick) return;
+        this._lastUntypedClick = e;
+        // Events can be recycled, so the next press may be this same object.
+        queueMicrotask(() => {
+          this._lastUntypedClick = undefined;
+        });
+      }
       this.click();
     }
 

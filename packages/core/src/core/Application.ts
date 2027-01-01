@@ -123,7 +123,6 @@ const defaultApplicationOptions: Partial<IApplicationOptions> = {
   showStats: isDev,
   useStore: true,
   useSpine: false,
-  useLayout: false,
   useVoiceover: false,
   plugins: [],
   scenes: [],
@@ -814,7 +813,9 @@ export class Application extends PIXIPApplication implements IApplication {
     this.webEvents.onVisibilityChanged.connect((visible) => {
       if (visible) {
         this.audio.restore();
-        this.timers.resumeAllTimers();
+        if (!(this._paused && this._pauseConfig.pauseTimers)) {
+          this.timers.resumeAllTimers();
+        }
       } else {
         this.audio.suspend();
         this.timers.pauseAllTimers();
@@ -960,13 +961,11 @@ export class Application extends PIXIPApplication implements IApplication {
       });
     }
 
-    if (config.useLayout) {
-      await this.loadPlugin({
-        id: 'LayoutPlugin',
-        module: () => import('../plugins/LayoutPlugin'),
-        namedExport: 'LayoutPlugin',
-      });
-    }
+    await this.loadPlugin({
+      id: 'LayoutPlugin',
+      module: () => import('../plugins/LayoutPlugin'),
+      namedExport: 'LayoutPlugin',
+    });
     await this.loadPlugin({
       id: 'GSAPPlugin',
       module: () => import('../plugins/GSAPPlugin'),

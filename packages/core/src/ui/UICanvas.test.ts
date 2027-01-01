@@ -6,11 +6,11 @@ import { Container as PIXIContainer } from 'pixi.js';
 // below constructs real UICanvas instances, which internally build FlexContainer
 // and Container children; those classes read `Application.getInstance()` for
 // their own `app` getter (independent of UICanvas's own `app` override), so the
-// stub needs a minimal shape (`config.useLayout`) satisfying their constructors too.
+// stub needs a minimal shape satisfying their constructors too.
 vi.mock('../core/Application', async () => {
   const { Signal } = await import('../signals');
   const fakeApp = {
-    config: { useLayout: true },
+    config: {},
     renderer: { layout: undefined },
     ticker: { addOnce: () => {} },
     onResize: new Signal(),
@@ -79,7 +79,7 @@ describe('UICanvas element reordering', () => {
 
   beforeEach(() => {
     app = {
-      config: { useLayout: true },
+      config: {},
       size: { width: 800, height: 600 },
       safeArea: { top: 0, right: 0, bottom: 34, left: 0 },
       onResize: new Signal<() => void>(),

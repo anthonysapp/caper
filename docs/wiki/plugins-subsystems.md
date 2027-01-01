@@ -6,7 +6,7 @@ Eight plugins under `packages/core/src/plugins/` live in their own directory rat
 
 Two seams matter for all of them:
 
-- **Core registries.** `getCoreFunctions()` / `getCoreSignals()` copy a plugin's methods and signals into `coreFunctionRegistry` / `coreSignalRegistry` (`packages/core/src/plugins/Plugin.ts:171`), which is what makes `app.signal.onGestureChange` and `app.setFocusLayer(...)` work without a `getPlugin` call. The registry keys are declared in `packages/core/src/core/interfaces/ICoreSignals.ts` and `ICoreFunctions.ts`.
+- **Core registries.** `getCoreFunctions()` / `getCoreSignals()` copy a plugin's methods and signals into `coreFunctionRegistry` / `coreSignalRegistry` (`packages/core/src/plugins/Plugin.ts:171`), which is what makes `app.signal.onGestureChange` and `app.func.setFocusLayer(...)` work without a `getPlugin` call. The registry keys are declared in `packages/core/src/core/interfaces/ICoreSignals.ts` and `ICoreFunctions.ts`.
 - **Registration.** `actions`, `input`, `gesture`, `focus`, `breakpoints`, `audio` are in `defaultPlugins` (`packages/core/src/plugins/defaults.ts:20`) and always load. `voiceover` + `captions` load only when `config.useVoiceover` is true, and `spine` only when `config.useSpine` is true (`packages/core/src/core/Application.ts:952`, `:1006`).
 
 ---
@@ -79,7 +79,7 @@ Volume is composed, never stored twice: `AudioInstance._effectiveVolume = volume
 | `audioContext` | the real `AudioContext`; **must** be used to build `PlayOptions.filters` |
 | signals | `onSoundStarted`, `onSoundEnded`, `onMuted`, `onMasterVolumeChanged`, `onChannelVolumeChanged`, `onChannelMuted` — all core signals |
 
-`VoiceOverPlugin` (`id: 'voiceover'`, `app.vo` / `app.voiceover`) is a priority queue of VO keys and numeric delays. `playVO(key | keys, mode | callback | options)` supports `mode: 'append' | 'override' | 'new'`, a numeric `priority`, a `didPlay` callback, and `localized` (suffixes `_${app.i18n.locale}`). It auto-connects to the `pause`/`unpause` actions and stops on scene change (`VoiceOverPlugin.ts:90`).
+`VoiceOverPlugin` (`id: 'voiceover'`, `app.voiceover`) is a priority queue of VO keys and numeric delays. `playVO(key | keys, mode | callback | options)` supports `mode: 'append' | 'override' | 'new'`, a numeric `priority`, a `didPlay` callback, and `localized` (suffixes `_${app.i18n.locale}`). It auto-connects to the `pause`/`unpause` actions and stops on scene change (`VoiceOverPlugin.ts:90`).
 
 ### Internal structure
 
@@ -191,7 +191,7 @@ Keyboard/gamepad focus management for the Pixi scene graph: a stack of focus lay
 
 `IFocusLayer` is a ring of focusables with `next()`/`prev()` (skipping `focusEnabled: false`), a `defaultFocusable`, and `sortFocusables()` / `sortFocusablesByPosition()`.
 
-Plugin surface — the first ten are exposed as core functions, so they are callable as `app.addFocusLayer(...)`:
+Plugin surface — the first ten are exposed as core functions, so they are callable as `app.func.addFocusLayer(...)`:
 
 | Member | Notes |
 | --- | --- |

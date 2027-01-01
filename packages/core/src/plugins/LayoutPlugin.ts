@@ -1,7 +1,7 @@
 import '@pixi/layout';
 import { Layout } from '@pixi/layout';
-import '@pixi/layout/devtools';
 
+import { isDev } from '../utils/env';
 import { Plugin, type IPlugin } from './Plugin';
 
 /**
@@ -102,6 +102,9 @@ export class LayoutPlugin extends Plugin implements ILayoutPlugin {
    * ```
    */
   async initialize() {
+    if (isDev) {
+      await import('@pixi/layout/devtools');
+    }
     Layout.defaultStyle = {
       container: {
         width: 'auto',

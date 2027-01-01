@@ -91,7 +91,7 @@ export interface PopupConfigInput {
 }
 
 export interface EntityConfigInput {
-  /** Unique entity ID used in `app.entities.create(id)`. */
+  /** Unique entity ID used in `this.add.entity(id)`. */
   id: string;
   active?: boolean;
   dynamic?: boolean;

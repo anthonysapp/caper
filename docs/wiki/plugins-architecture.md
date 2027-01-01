@@ -62,8 +62,8 @@ Bootstrap runs in `Application.initialize` (`packages/core/src/core/Application.
 Ordered phases:
 
 1. `boot()` → `preInitialize()` (`Application.ts:927`) loads the built-in early
-   plugins, in this fixed order: `DevToolsPlugin` (dev only), `LayoutPlugin` (if
-   `config.useLayout`), `GSAPPlugin` (always), `SpinePlugin` (if `config.useSpine`).
+   plugins, in this fixed order: `DevToolsPlugin` (dev only), `LayoutPlugin`
+   (always), `GSAPPlugin` (always), `SpinePlugin` (if `config.useSpine`).
    These run *before* the Pixi renderer exists.
    Then `generatePluginList(config.plugins)` (`packages/core/src/core/config.ts:15`) resolves
    the app's declared plugin ids against the Vite-discovered `pluginsList`, then
@@ -218,7 +218,7 @@ sequential and awaited, so this array **is** the initialization order:
 Registered outside that array:
 
 - `DevToolsPlugin` — `preInitialize`, dev builds only (`Application.ts:931`).
-- `LayoutPlugin` — `preInitialize`, when `config.useLayout` (`Application.ts:941`).
+- `LayoutPlugin` — `preInitialize`, always (`Application.ts`).
 - `GSAPPlugin` — `preInitialize`, unconditional (`Application.ts:948`).
 - `SpinePlugin` — `preInitialize`, when `config.useSpine`.
 - `data` — `preInitialize`, when `config.useStore` (`Application.ts:964`).
@@ -395,7 +395,7 @@ There is no "unregister" API. The available levers, weakest to strongest:
 
 - **Configure it.** Pass options under the plugin's id in `caper.config.ts`
   (`resizer: { letterbox: true }`).
-- **Feature-flag it off.** Only some are flagged: `useLayout`, `useSpine`,
+- **Feature-flag it off.** Only some are flagged: `useSpine`,
   `useVoiceover`, `useStore`, `showStats`, `showSceneDebugMenu`. The 16 entries in
   `defaults.ts` have no off switch.
 - **Replace the instance.** Register your own class under the *same id* before the

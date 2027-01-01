@@ -51,7 +51,7 @@ export default class MenuScene extends Scene {
 }
 ```
 
-The Vite plugin discovers this file on next reload. The id `'menu'` flows into the generated `AppScenes` union, so `app.scenes.load('menu')` is fully typed.
+The Vite plugin discovers this file on next reload. The id `'menu'` flows into the generated `AppScenes` union, so `app.scenes.loadScene('menu')` is fully typed.
 
 ## Documentation
 

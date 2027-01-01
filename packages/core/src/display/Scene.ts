@@ -125,7 +125,7 @@ export class Scene<Props = void> extends Container implements IScene {
   public autoUnloadAssets: boolean = false;
 
   /**
-   * Runtime props passed via `app.scenes.load(id, props)`. Populated by
+   * Runtime props passed via `app.scenes.loadScene(id, props)`. Populated by
    * `SceneManagerPlugin._createCurrentScene` after construction and before
    * `initialize()` runs, so scene authors can read them safely from any
    * lifecycle hook.
@@ -142,7 +142,7 @@ export class Scene<Props = void> extends Container implements IScene {
    * ```
    *
    * For scenes that don't need props, use the default `Scene<void>` (no
-   * generic parameter) — `app.scenes.load('menu')` takes no second arg.
+   * generic parameter) — `app.scenes.loadScene('menu')` takes no second arg.
    */
   public props!: Props;
 

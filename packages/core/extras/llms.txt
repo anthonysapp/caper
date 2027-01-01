@@ -473,7 +473,6 @@ Every allowed key in `caper.config.ts`. Defer shape details to
 | `defaultSceneLoadMethod?: LoadSceneMethod` | `'immediate' \| 'exitEnter' \| 'enterExit' \| 'enterBehind' \| 'transitionExitEnter' \| 'exitTransitionEnter'` |
 | `sceneGroupOrder?: string[]` | Order for the debug scene picker. |
 | `useSpine?: boolean` | Enable Spine 2D integration. |
-| `useLayout?: boolean` | Enable `@pixi/layout` (Yoga flexbox). Required for FlexContainer. |
 | `useVoiceover?: boolean` | Enable VO + captions subsystem. |
 | `useStore?: boolean` | Enable reactive store. |
 | `useHash?: boolean` | Use URL hash for scene nav (deep links). |
@@ -631,12 +630,12 @@ class LevelScene extends Scene<{ levelId: number; difficulty: 'easy' | 'hard' }>
 Load it typed:
 
 ```ts
-app.scenes.load('level', { levelId: 3, difficulty: 'easy' });
+app.scenes.loadScene('level', { levelId: 3, difficulty: 'easy' });
 ```
 
 ### 5.6 Switching scenes
 
-`app.scenes.load(id, props?)` from `SceneManagerPlugin`. Transition shape
+`app.scenes.loadScene(id, props?)` from `SceneManagerPlugin`. Transition shape
 controlled by the config's `defaultSceneLoadMethod` (one of: `immediate`,
 `exitEnter`, `enterExit`, `enterBehind`, `transitionExitEnter`,
 `exitTransitionEnter`) or by providing an explicit method argument.
@@ -787,7 +786,7 @@ factory resolution.
 
 ### 7.1 `FlexContainer` — Yoga flexbox
 
-Backed by `@pixi/layout`. Requires `useLayout: true` in config. Signature at
+Backed by `@pixi/layout`, which loads for every app. Signature at
 [src/ui/FlexContainer.ts](../src/ui/FlexContainer.ts).
 
 ```ts
@@ -869,7 +868,7 @@ app.popups.hidePopup('confirm');
 ### 7.4 `Toast` / `Toaster`
 
 Programmatic toast notifications. Build a `Toaster` via `this.add.toaster()`
-then push toasts to it. Also available as `app.popups.toast(...)`.
+then push toasts to it with `toaster.show({ message, duration })`. Duration is in milliseconds.
 
 ### 7.5 `UICanvas` — HUD root layer
 
@@ -912,20 +911,20 @@ Registered by default — **do not** list them in `plugins: [...]`. Source:
 
 | ID | `app.X` | Primary methods |
 | --- | --- | --- |
-| `lookup` | `app.lookup` | `add(id, obj)`, `get(id)`, `remove(id)` — id-based game-object registry. |
-| `webEvents` | `app.webEvents` | `onResize`, `onVisibilityChange`, `onBlur`, `onFocus` signals. |
-| `fullscreen` | `app.fullscreen` | `toggle()`, `enter()`, `exit()`, `isActive`. |
-| `resizer` | `app.resizer` | `onResize` signal + `size`, driven by `config.resizer`. |
+| `lookup` | `app.lookup` | `getChildAtPath(path)`, `getPathForChild(container)`, `getChildrenAtPaths(...paths)` for container paths. |
+| `webEvents` | `app.webEvents` | `onResize`, `onVisibilityChanged`, `onOrientationChanged` signals. |
+| `fullscreen` | `app.fullScreen` | `toggleFullScreen()`, `setFullScreen(value)`, `isFullScreen`, `onFullScreenChange`. |
+| `resizer` | `app.resizer` | `size`, driven by `config.resizer`. |
 | `assets` | `app.assets` | `loadAssets(list)`, `loadBundles(ids)`, `loadSceneAssets(scene)`, `unloadSceneAssets(scene)`. Signals: `onLoadStart`, `onLoadProgress`, `onLoadComplete`, required / background variants. |
-| `scenes` | `app.scenes` | `load(id, props)`, `onSceneChangeStart`, `onSceneChangeComplete`, `current`. |
+| `scenes` | `app.scenes` | `loadScene(id, props)`, `onSceneChangeStart`, `onSceneChangeComplete`, `currentScene`. |
 | `actions` | `app.actions(id)` | Returns the action's signal. `.connect(cb, order?)`. |
 | `input` | `app.input` | Pointer / gamepad / touch state. |
 | `keyboard` | `app.keyboard` | Raw keyboard listener. Normally use `actions` instead. |
 | `focus` | `app.focus` | `add(entity, layerId, active)`, `addFocusLayer(id)`, `removeFocusLayer(id)`, `setFocusLayer(id)`. Outliner provided via `config.focus.outliner`. |
-| `popups` | `app.popups` | `showPopup(id, config?)`, `hidePopup(id)`, `toast(config)`. |
-| `audio` | `app.audio` | `play(id, opts)`, `stop`, `pause`, groups (`music`, `sfx`, `vo`). |
-| `i18n` | `app.i18n` | `t(key, params?)`, `setLocale(id)`, `currentLocale`. Keys typed via `AppLocaleKeys`. |
-| `timers` | `app.timers` | `delay(ms)`, `every(ms, cb)`, scene-scoped via `WithSignals`. |
+| `popups` | `app.popups` | `showPopup(id, config?)`, `hidePopup(id)`. Use `this.add.toaster()` for toasts. |
+| `audio` | `app.audio` | `play(id, channel, opts?)`, `stop`, `pause`, channels (`music`, `sfx`, `voiceover`). |
+| `i18n` | `app.i18n` | `t(key, params?)`, `setLocale(id)`, `locale`. Keys typed via `AppLocaleKeys`. |
+| `timers` | `app.timers` | `createTimer({ duration, autoStart: true, onComplete })`; set `loop: true` to repeat. |
 
 Access any plugin by ID: `app.getPlugin('firebase')`. Typed via
 `AppTypeOverrides['Plugins']` — typos fail at compile time.
@@ -1275,7 +1274,7 @@ all connections on `destroy()`. Use `addSignalConnection(conn)` to register a
 connection for auto-cleanup.
 
 Common framework signals:
-- `app.onResize`, `app.webEvents.onVisibilityChange`
+- `app.onResize`, `app.webEvents.onVisibilityChanged`
 - `app.scenes.onSceneChangeStart`, `onSceneChangeComplete`
 - `app.assets.onLoadStart`, `onLoadProgress`, `onLoadComplete`
 - `scene.onDestroy`, `button.onClick`, `popup.onHide`
@@ -1524,7 +1523,7 @@ Augments `AppTypeOverrides` with unions derived from disk:
 These narrow runtime APIs:
 
 ```ts
-app.scenes.load('unknown-scene');  // ← compile error
+app.scenes.loadScene('unknown-scene');  // ← compile error
 app.getPlugin('typo');             // ← compile error
 app.popups.showPopup('confirm');   // ← typed
 app.i18n.t('home.title');          // ← typed
@@ -1593,11 +1592,11 @@ export default class LevelScene extends Scene<{ id: number }> {
 }
 ```
 
-Load it: `app.scenes.load('level', { id: 1 })`. Details: §5.
+Load it: `app.scenes.loadScene('level', { id: 1 })`. Details: §5.
 
 ### 15.2 Switch scene with typed props
 
-Declare `Scene<Props>` generic, then `app.scenes.load(id, props)` is fully typed.
+Declare `Scene<Props>` generic, then `app.scenes.loadScene(id, props)` is fully typed.
 Details: §5.5.
 
 ### 15.3 Add a popup
@@ -1664,10 +1663,11 @@ Details: §4.3.
 ### 15.9 Show a toast
 
 ```ts
-app.popups.toast({ message: 'Saved', duration: 2 });
+const toaster = this.add.toaster({ position: 'top right' });
+toaster.show({ message: 'Saved', duration: 2000 });
 ```
 
-Or attach a scene-local `Toaster` via `this.add.toaster({...})`.
+Duration is in milliseconds.
 
 ### 15.10 Persist data
 
@@ -1680,7 +1680,7 @@ app.data.set('score', 100);
 const s = app.data.get('score');   // typed: number
 
 // persist to firebase
-await app.store.save('firebase', 'playerData', app.data.toJSON());
+await app.store.save('firebase', 'playerData', app.data.get());
 ```
 
 Details: §4.4, §12.2.
@@ -1720,15 +1720,16 @@ Details: §6.1 (`spine`), §10.
 ```ts
 const hud = this.add.uiCanvas({ /* app-sized */ });
 
-const topBar = hud.add.flexContainer({
+const topBar = this.make.flexContainer({
   layout: {
     width: 'intrinsic', height: 60,
     flexDirection: 'row', justifyContent: 'space-between', padding: 12,
   },
 });
+hud.addElement(topBar, { align: 'top' });
 
 topBar.add.text({ text: `Score: ${score}`, style: { fontSize: 20 } });
-topBar.add.button({ textures: { default: 'button/pause' }, action: { id: 'toggle_pause' } });
+topBar.add.button({ textures: { default: 'button/pause' }, actions: { click: { id: 'toggle_pause', data: {} } } });
 ```
 
 Details: §7.1, §7.5.
@@ -2129,21 +2130,21 @@ Flat jump table. Name → section → one-line.
 | `app.actions(id)` | §8 | Returns the action's signal. |
 | `app.assets.loadBundles(ids)` | §8, §11.5 | Load named bundles. |
 | `app.assets.loadSceneAssets(scene)` | §8 | Load a scene's declared bundles. |
-| `app.audio.play(id, opts)` | §8 | Play a sound by manifest ID. |
+| `app.audio.play(id, channel, opts?)` | §8 | Play a sound by manifest ID. |
 | `app.data.get(key)` / `.set(key, v)` | §4.4, §15.10 | Typed store access. |
 | `app.focus.addFocusLayer(id)` | §8 | New focus layer. |
-| `app.fullscreen.toggle()` | §8 | Request fullscreen. |
+| `app.fullScreen.toggleFullScreen()` | §8 | Request fullscreen. |
 | `app.getPlugin<T>(id)` | §8 | Typed plugin lookup. |
 | `app.i18n.t(key, params?)` | §8 | Translate. |
 | `app.i18n.setLocale(id)` | §8 | Switch locale. |
-| `app.lookup.add/get/remove(id)` | §8 | Object ID registry. |
+| `app.lookup.getChildAtPath(path)` | §8 | Find a container by path. |
 | `app.popups.showPopup(id, config?)` | §7.3, §8 | Show a popup. |
-| `app.popups.toast(config)` | §7.4, §8 | Push a toast. |
+| `this.add.toaster({ position: 'top right' })` | §7.4, §15.9 | Create a toaster. |
 | `app.resizer.size` | §8 | Current viewport. |
-| `app.scenes.load(id, props?)` | §5.6, §8 | Switch scenes. |
+| `app.scenes.loadScene(id, props?)` | §5.6, §8 | Switch scenes. |
 | `app.store.save(adapter, key, data)` | §12.2 | Persist via storage adapter. |
 | `app.store.load(adapter, key)` | §12.2 | Read via storage adapter. |
-| `app.timers.delay(ms)` | §8 | Scene-scoped timer. |
+| `app.timers.createTimer({ duration, autoStart: true, onComplete })` | §8 | Create a timer. |
 | `Animated.animate(props)` | §12.3 | GSAP animation. |
 | `Animated.shake()` / `.pulse()` / `.bob()` | §12.3 | Preset animations. |
 | `this.add.*` / `this.make.*` | §6 | Factory methods on any Container subclass. |

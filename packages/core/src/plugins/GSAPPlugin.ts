@@ -288,7 +288,7 @@ export type AnimationContext = Set<gsap.core.Tween | gsap.core.Timeline>;
  * @example
  * ```typescript
  * // Basic setup and usage
- * const gsapPlugin = app.plugins.get<IGSAPPlugin>('GSAPPlugin');
+ * const gsapPlugin = app.animation;
  *
  * // Create optimized PIXI animations
  * const sprite = new PIXI.Sprite(texture);

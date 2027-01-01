@@ -61,9 +61,6 @@ export class FlexContainer extends _FlexContainer {
   constructor(config: Partial<FlexContainerConfig> = {}) {
     super();
 
-    if (!this.app.config.useLayout) {
-      throw new Error('You must set useLayout to true in your app config to use FlexContainer');
-    }
 
     bindAllMethods(this);
 

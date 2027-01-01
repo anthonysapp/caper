@@ -14,7 +14,7 @@ function stubApplication() {
   const ticker = { add: vi.fn(), remove: vi.fn(), addOnce: vi.fn() };
   const layout = { update: vi.fn(), _updateSize: vi.fn(), updateLayout: vi.fn() };
   (Application as any).instance = {
-    config: { useLayout: true },
+    config: {},
     ticker,
     renderer: { layout },
   };
