@@ -963,7 +963,7 @@ const list = this.add.scrollBox({
   direction: 'vertical',
   drag: true,
   wheel: true,
-  followFocus: true,
+  followFocus: true, // Tab and screen readers scroll to a control; a hover or a touch does not
 });
 
 const stack = list.content.add.flexContainer({

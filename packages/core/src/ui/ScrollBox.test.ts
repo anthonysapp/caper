@@ -20,7 +20,8 @@ import { ScrollBox } from './ScrollBox';
 function makeBox() {
   const box = Object.create(ScrollBox.prototype) as ScrollBox;
   const ticker = { add: vi.fn(), remove: vi.fn(), addOnce: vi.fn() };
-  Object.defineProperty(box, 'app', { value: { ticker }, configurable: true });
+  const focus = { keyboardActive: true };
+  Object.defineProperty(box, 'app', { value: { ticker, focus }, configurable: true });
   (box as any)._config = { direction: 'vertical', drag: true, dragThreshold: 8 };
   (box as any)._viewWidth = 100;
   (box as any)._viewHeight = 100;
@@ -35,7 +36,7 @@ function makeBox() {
   (box as any).content = { interactiveChildren: true, position: { x: 0, y: 0 } };
   (box as any).toLocal = (point: { x: number; y: number }) => point;
   box.onScroll = new Signal();
-  return { box, ticker };
+  return { box, ticker, focus };
 }
 
 describe('ScrollBox', () => {
@@ -122,5 +123,13 @@ describe('ScrollBox', () => {
     (box as any).handleFocusChange({ focusable: other });
     expect(reveal).toHaveBeenCalledOnce();
     expect(reveal).toHaveBeenCalledWith(child);
+  });
+
+  it('stays where it is when the mouse or a finger gives a child the focus', () => {
+    const { box, focus } = makeBox();
+    const reveal = vi.spyOn(box, 'scrollIntoView').mockImplementation(() => {});
+    focus.keyboardActive = false;
+    (box as any).handleFocusChange({ focusable: { parent: box.content } });
+    expect(reveal).not.toHaveBeenCalled();
   });
 });

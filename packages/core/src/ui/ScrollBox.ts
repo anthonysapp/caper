@@ -175,6 +175,8 @@ export class ScrollBox extends Container {
   }
 
   private handleFocusChange({ focusable }: { focusable: unknown }): void {
+    // A hover or a touch gives the focus too. Then the content must not move away under it.
+    if (!this.app.focus.keyboardActive) return;
     if (focusable && typeof focusable === 'object' && this.containsContentChild(focusable as PixiContainer)) {
       this.scrollIntoView(focusable as PixiContainer);
     }

@@ -80,13 +80,12 @@ layout keys into one deferred update. Emits `onLayoutComplete` (`Signal<()
 box's local units); optional `direction` (`'vertical'` | `'horizontal'`, default
 `'vertical'`), `clip` (default `true`, rectangular `Graphics` mask), `drag`
 (default `true`, touch and mouse with inertia), `wheel` (default `true`),
-`followFocus` (default `true`, scrolls focused descendants into view),
+`followFocus` (default `true`, scrolls a control into view when the keyboard or a screen reader moves to it),
 `dragThreshold` (default `8`, px before a press becomes a drag). Public
 surface: `content` (`Container`, where callers parent scrollable children),
 `scroll` get/set (clamped), `maxScroll`, `setSize(width, height)` (re-clamps),
 `refresh()` (re-measure after content size changes), `scrollTo(pos, animate?)`,
 `scrollIntoView(child, padding?)`, `onScroll` (`Signal<(scroll: number) => void>`).
-Does not require `useLayout: true` (unlike `UICanvas` / `FlexContainer`).
 
 **Button** — `packages/core/src/ui/Button.ts:99`. Construct via
 `this.add.button({...})` or `new Button(config)`. Required:
@@ -344,8 +343,8 @@ already declared its own layout.
 - **`ScrollBox` wheel input** uses Pixi's federated `wheel` event on the box,
   so scrolling only happens while the pointer is over the viewport.
 - **`followFocus`** listens to `app.focus.onFocusChange` and calls
-  `scrollIntoView` when the new target is inside `content`. That covers Tab
-  and arrow focus moves; core does not handle PageUp/PageDown (call
+  `scrollIntoView` when the new target is inside `content`. That covers Tab,
+  arrow focus moves and screen reader presses, and not a hover or a touch; core does not handle PageUp/PageDown (call
   `scrollTo` from app code if needed).
 - **Inertia** runs on `app.ticker` (stops with `app.pause()`), killed in
   `destroy()`. Animated `scrollTo` uses a direct GSAP tween on `scroll`,
