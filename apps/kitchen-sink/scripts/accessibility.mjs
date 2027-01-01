@@ -86,6 +86,8 @@ const tests = {
     };
     await tap(1);
     assert.equal(await catches(), "none");
+    // A click within a second of a real touch belongs to that touch.
+    await page.waitForTimeout(700);
     await press(page, "Play");
     await page.waitForTimeout(700);
     await press(page, "Play");
@@ -96,6 +98,37 @@ const tests = {
     // A touch on the button that has the focus of the keyboard.
     await button(page, "Play").focus();
     await tap(7);
+  },
+
+  "a press by the iPhone's screen reader counts once: it touches the game, and then clicks the button": async (page) => {
+    // The order of events in WebKit's AccessibilityObject::press().
+    const pressLikeIPhone = (name) =>
+      button(page, name).evaluate((element) => {
+        const { x, y, width, height } = element.getBoundingClientRect();
+        const at = { clientX: x + width / 2, clientY: y + height / 2, bubbles: true, cancelable: true, composed: true };
+        const under = document.elementFromPoint(at.clientX, at.clientY);
+        const touch = { ...at, pointerType: "touch", pointerId: 9, isPrimary: true, button: 0 };
+        under.dispatchEvent(new PointerEvent("pointerdown", { ...touch, buttons: 1 }));
+        under.dispatchEvent(new PointerEvent("pointerup", touch));
+        element.focus();
+        for (const type of ["mousedown", "mouseup", "click"]) element.dispatchEvent(new MouseEvent(type, at));
+      });
+    for (const play of [1, 2, 3]) {
+      await pressLikeIPhone("Play");
+      assert.equal((await state(page)).play, play);
+      await page.waitForTimeout(300);
+    }
+    await pressLikeIPhone("Sound: on");
+    await button(page, "Sound: off").waitFor({ state: "attached" });
+    await pressLikeIPhone("Your name");
+    await page.waitForFunction(() => document.activeElement?.tagName === "INPUT");
+    await page.keyboard.type("Ada");
+    await pressLikeIPhone("Open popup");
+    await until(page, "Confirm");
+    assert.deepEqual((await listed(page)).sort(), ["Cancel", "Close", "Confirm"]);
+    await pressLikeIPhone("Cancel");
+    await until(page, "Open popup");
+    assert.deepEqual(await state(page), { play: 3, plain: 0, popup: 1, volume: 50 });
   },
 
   "says that a disabled button is disabled, and ignores a press": async (page) => {

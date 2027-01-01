@@ -101,6 +101,18 @@ function makeButton() {
 }
 
 describe('Button press-state machine', () => {
+  it('reports a release inside when the focus was dropped just before the press', () => {
+    const button = makeButton();
+    const [onUp, onUpOutside] = [vi.fn(), vi.fn()];
+    button.onUp.connect(onUp);
+    button.onUpOutside.connect(onUpOutside);
+    (button as any).handlePointerDown({ pointerId: 1 });
+    (button as any).handlePointerUp({ pointerId: 1 });
+    window.dispatchEvent(Object.assign(new Event('pointerup'), { pointerId: 1 }));
+    expect(onUp).toHaveBeenCalledOnce();
+    expect(onUpOutside).not.toHaveBeenCalled();
+  });
+
   it('recovers from a press that is disabled mid-press', () => {
     const button = makeButton();
     const onDown = vi.fn();

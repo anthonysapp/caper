@@ -405,6 +405,8 @@ export class Button extends _Button implements IButton {
       window.addEventListener('pointerup', this.handlePointerUpOutside);
       this.on('pointerupoutside', this.handlePointerUpOutside);
 
+      // The focus manager drops the focus just before a touch or a click, and the hover state with it.
+      this.isOver = true;
       this.isDown = true;
       this.view.texture = this.make.texture({
         asset: this.config.textures.active || this.config.textures.hover || this.config.textures.default,

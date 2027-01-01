@@ -1,4 +1,4 @@
-import { AccessibilitySystem, Circle, Container, EventBoundary, Rectangle, SystemRunner } from 'pixi.js';
+import { AccessibilitySystem, Circle, Container, EventBoundary, Rectangle, SystemRunner, type Point } from 'pixi.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const app = vi.hoisted(() => ({}) as any);
@@ -37,7 +37,11 @@ function start(config = {}) {
     renderingToScreen: true,
     lastObjectRendered: stage,
     runners: { prerender: new SystemRunner('prerender'), postrender: new SystemRunner('postrender') },
-    events: { rootBoundary: new EventBoundary(stage) },
+    events: {
+      domElement: canvas,
+      rootBoundary: new EventBoundary(stage),
+      mapPositionToPoint: (point: Point, x: number, y: number) => point.set(x, y),
+    },
   };
   renderer.accessibility = new AccessibilitySystem(renderer);
   Object.assign(app, {
@@ -169,16 +173,27 @@ describe('names and state', () => {
     readerPress();
     expect(catches()).toBe('auto');
 
-    // A real tap after the screen reader was switched off: it still counts once, and the next one goes to the game.
+    // A real drag after the screen reader was switched off has no click. A tap soon after it still counts once, no
+    // matter how long it takes, and the next one goes to the game.
     vi.advanceTimersByTime(1000);
     events.length = 0;
     point('pointerdown', 'touch');
-    vi.advanceTimersByTime(80);
+    point('pointerup', 'touch');
+    vi.advanceTimersByTime(900);
+    point('pointerdown', 'touch');
+    vi.advanceTimersByTime(3000);
     expect(catches()).toBe('auto');
     point('pointerup', 'touch');
+    vi.advanceTimersByTime(300);
+    expect(catches()).toBe('auto');
     button('Play').click();
     expect(events.filter((type) => type === 'click')).toHaveLength(1);
-    vi.advanceTimersByTime(500);
+    expect(catches()).toBe('none');
+
+    readerPress();
+    point('pointerdown', 'touch');
+    point('pointercancel', 'touch');
+    vi.advanceTimersByTime(1100);
     expect(catches()).toBe('none');
 
     readerPress();
@@ -252,6 +267,29 @@ describe('a press', () => {
       press(button('Play'), name);
       expect(events).toEqual(PRESS);
     }
+  });
+
+  it('counts once on an iPhone, where the screen reader touches the game and then clicks the button', () => {
+    const [play, quit] = [plain('Play'), plain('Quit')];
+    play.control.hitArea = new Rectangle(0, 0, 40, 40);
+    quit.control.hitArea = new Rectangle(100, 0, 40, 40);
+    frame();
+    const touch = (x: number) => {
+      for (const type of ['pointerdown', 'pointerup']) {
+        const init = { pointerType: 'touch', bubbles: true, clientX: x, clientY: 20 };
+        app.canvas.dispatchEvent(new PointerEvent(type, init));
+      }
+    };
+    // The game got this touch itself, from Pixi.
+    touch(20);
+    button('Play').click();
+    expect(play.events).not.toContain('click');
+    // This one went to something else, for example because the control is covered.
+    touch(20);
+    button('Quit').click();
+    expect(quit.events.filter((type) => type === 'click')).toHaveLength(1);
+    button('Play').click();
+    expect(play.events.filter((type) => type === 'click')).toHaveLength(1);
   });
 
   it('stays down while the key is held, and is hidden from the shortcuts of the game', () => {
