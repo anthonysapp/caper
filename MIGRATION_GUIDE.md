@@ -4,8 +4,6 @@ Breaking changes between Caper versions, newest first. Each entry says what chan
 
 ## Next release
 
-**New CLI: `caper check`, `caper verify`, `caper hook`, and `caper agent init --hooks`.** Use `npx caper check` after edits and `npx caper verify` before calling agent work done; hooks are optional via `caper agent init --hooks`.
-
 **A misspelled option in `add.*` and `make.*` is a type error.** `this.add.sprite({ assset: 'hero' })` compiled and did
 nothing. Now TypeScript stops it and suggests the right name. This check does not change a running game. The options that
 work now, listed below, can.
@@ -76,6 +74,12 @@ with `hud.make.*` to build the child.
 - `app.motion.reduced` turns off the shake, pulse and bob effects, and the shake of klipp's camera. It is off by default.
   Set it from your settings screen, or use `motion: { reduced: 'system' }` in the config to follow the player's device.
   `{ always: true }` on a call keeps that one.
+
+**A new game made with pnpm passes its type check.** The shared tsconfig named `vite-plugin-pwa`, which pnpm hides from
+the game. Its types now come with `@caperjs/core/client`.
+
+**New commands, nothing to change.** `npx caper check` after an edit and `npx caper verify` before you call work done.
+`npx caper agent init --hooks` makes Claude Code, Codex, Cursor and Antigravity run them on their own.
 
 ## 0.8.0
 

@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { installHooks } from './agentHooks.mjs';
 
 const core = path.resolve('.');
 const fixture = path.join(core, 'test/fixtures/app');
@@ -22,23 +23,28 @@ beforeAll(() => {
   }));
   fs.writeFileSync(path.join(root, 'src/good.ts'), 'export const fine = 1;\n');
   fs.writeFileSync(path.join(root, 'src/bad.ts'), bad);
+  installHooks(root, ['cursor']);
 });
 afterAll(() => fs.rmSync(root, { recursive: true, force: true }));
 
-/** Runs the hook as an agent does: JSON on stdin, the answer on stdout. */
-function hook(event, agent, input, cwd = root) {
+/** Runs `caper` with the given text on stdin. */
+function caper(args, text = '', cwd = root) {
   return new Promise((resolve) => {
     const env = { ...process.env };
     delete env.CLAUDE_PROJECT_DIR;
-    const child = spawn(process.execPath, [path.join(core, 'cli.mjs'), 'hook', event, '--as', agent], { cwd, env });
+    const child = spawn(process.execPath, [path.join(core, 'cli.mjs'), ...args], { cwd, env });
     let stdout = '';
     let stderr = '';
     child.stdout.on('data', (chunk) => (stdout += chunk));
     child.stderr.on('data', (chunk) => (stderr += chunk));
     child.on('close', (code) => resolve({ code, stderr, answer: stdout ? JSON.parse(stdout) : undefined }));
-    child.stdin.end(typeof input === 'string' ? input : JSON.stringify(input));
+    child.stdin.end(text);
   });
 }
+
+/** Runs the hook as an agent does: JSON on stdin, the answer on stdout. */
+const hook = (event, agent, input, cwd) =>
+  caper(['hook', event, '--as', agent], typeof input === 'string' ? input : JSON.stringify(input), cwd);
 
 /** What each agent sends after it edited `file`. */
 const edited = {
@@ -91,3 +97,9 @@ it('asks once at the end, and again only after a change', async () => {
   fs.writeFileSync(path.join(root, 'src/bad.ts'), `${bad}// changed\n`);
   expect((await hook('stop', 'cursor', { workspace_roots: [root], loop_count: 0 })).answer.followup_message).toContain('src/bad.ts:1:14');
 }, 60_000);
+
+it('says at once when no app runs at the address for caper verify', async () => {
+  const { code, answer } = await caper(['verify', '--url', 'http://127.0.0.1:1', '--json']);
+  expect(code).toBe(2);
+  expect(answer.error).toBe('caper verify: nothing answers at http://127.0.0.1:1. Start the app first');
+});

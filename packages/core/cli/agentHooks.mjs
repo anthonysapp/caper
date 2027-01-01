@@ -105,6 +105,9 @@ export function installHooks(root, selected = names) {
   if (selected.includes('codex') && installedHookAgents(root).includes('codex')) {
     console.log('Codex needs each hook approved once through /hooks.');
   }
+  if (selected.includes('cursor') && !installedHookAgents(root).includes('claude')) {
+    console.log("Cursor's terminal app runs the hooks of Claude, not its own. To cover it, add claude to the list.");
+  }
 }
 
 export const hookAgents = names;

@@ -375,14 +375,22 @@ calling work done. It runs `caper check`, then `caper doctor` (exit 1 on any
 already-running server (no dev server start). `--json` prints a structured
 report.
 
-**`caper hook <edit|stop> --as <claude|codex|cursor|antigravity>`**
-(`cli/hook.mjs`) reads the agent's JSON on stdin and reports check or verify
-problems through that agent's hook response format.
+**`caper hook <edit|stop> --as <claude|codex|cursor|antigravity>`** (`cli/hook.mjs`) is what the agents start, never a
+person. It reads the agent's JSON on stdin, finds the game from it, and prints the problems in the shape that agent
+expects. It prints nothing when all is well, and always exits 0: a broken hook must not stop a session. `edit` checks only
+the edited files. `stop` runs `verify` and speaks once per state of the source: it keeps a fingerprint in
+`node_modules/.cache/caper/last-stop`, and is silent when the agent was already sent back.
 
-**`caper agent init [--hooks [claude,codex,cursor,antigravity]]`** extends the
-skill copy with optional hook installation: omit the list after `--hooks` to
-install all supported harnesses, or pass `claude`, `codex`, `cursor`, and/or
-`antigravity` comma-separated.
+**`caper agent init --hooks [names]`** (`cli/agentHooks.mjs`) writes those commands into each agent's own file and keeps
+what is there. What each one does with them, tried on 2026-12-31:
+
+| agent | file | note |
+|---|---|---|
+| Claude Code | `.claude/settings.json` | |
+| Codex | `.codex/hooks.json` | does nothing until the person approves each hook in `/hooks` |
+| Cursor editor | `.cursor/hooks.json` | also runs the Claude file, so the `claude` hook stays silent there when both exist |
+| Cursor terminal app | `.claude/settings.json` | skips its own `.cursor/hooks.json` unless a setting is on |
+| Antigravity | `.agents/hooks.json` | starts hooks in `.agents/`; its edit answer replaces the tool's own result |
 
 **`caper update`** (`cli/update.mjs`) runs
 `<package_manager> install @caperjs/core@latest`.

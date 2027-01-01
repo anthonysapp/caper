@@ -4,6 +4,7 @@ import path from 'node:path';
 import process from 'node:process';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
+import { installedHookAgents } from './agentHooks.mjs';
 
 const execFileAsync = promisify(execFile);
 const cli = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../cli.mjs');
@@ -42,7 +43,7 @@ export function editedFiles(input, agent, root) {
 
 function alreadyContinued(input, agent) {
   if (agent === 'cursor') return Number(input.loop_count || 0) > 0;
-  if (agent === 'antigravity') return input.continuationActive === true || Number(input.executionNum || 1) > 1;
+  if (agent === 'antigravity') return input.continuationActive === true;
   return input.stop_hook_active === true;
 }
 
@@ -99,8 +100,9 @@ export async function hook(args) {
     let raw = '';
     for await (const chunk of process.stdin) raw += chunk;
     const input = JSON.parse(raw);
-    if (agent === 'claude' && (input.workspace_roots || input.cursor_version)) return;
     const root = rootFor(input, agent);
+    // The Cursor editor also runs Claude's hooks. When it has its own, the agent would hear everything twice.
+    if (agent === 'claude' && input.cursor_version && installedHookAgents(root).includes('cursor')) return;
     if (event === 'stop' && alreadyContinued(input, agent)) return;
     let result;
     if (event === 'edit') {

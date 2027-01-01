@@ -56,14 +56,11 @@ not enough, open the one file the doc cites, not the whole tree.
 
 ## 3. Verify loop
 
-Verify: `npx caper check` after edits, `npx caper verify` before you say done.
-
 ```bash
-npx caper check       # types + tsc + caper.config validation; optional file list limits scope
-npx caper verify      # check + doctor; add --url when a dev server is already up
+npx caper check       # after every edit: fresh types, type check, config check. Name files to check only those
+npx caper verify      # before you say done: check + doctor. Add --url <address> when a dev server is running
 npx caper doctor      # 10 lines: which caper, types fresh?, pointers, peers. Fix ✗/⚠ first
 npx caper types       # regenerate caper-app.d.ts + caper-assets.d.ts, no dev server (fresh clone, renames)
-pnpm typecheck        # or the app's tsc script; first gate after any .ts change
 pnpm build            # vite build; catches asset and discovery errors
 ```
 
