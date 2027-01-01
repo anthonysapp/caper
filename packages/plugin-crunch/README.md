@@ -25,8 +25,9 @@ npm install @caperjs/physics-crunch
 ```typescript
 // in caper.config.ts
 defineConfig({
+  id: 'my-game',
   //... other config
-  plugins: ['crunch', { autoLoad: false }],
+  plugins: [['crunch', { autoLoad: false }]],
 });
 
 // in your scene file
@@ -83,7 +84,7 @@ Dynamic entities that can move and collide (players, enemies, projectiles).
 class Player extends Actor {
   update(dt: number) {
     // Custom movement logic
-    if (this.app.input.isKeyDown('ArrowRight')) {
+    if (this.app.keyboard.isKeyDown('ArrowRight')) {
       this.velocity.x = 200;
     }
   }

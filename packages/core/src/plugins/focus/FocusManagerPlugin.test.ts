@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mockApp = vi.hoisted(() => ({
-  config: { focus: {} },
+  config: { focus: {}, accessibility: false },
   renderer: {
     accessibility: {
       isActive: false,

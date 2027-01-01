@@ -102,7 +102,7 @@ export async function generateAssetTypes(manifest, assetsDir) {
                 }
               }
             } catch (error) {
-              logger.warn(`Failed to load TPS frames from ${jsonSrc}:`, error.message);
+              logger.warn(`Failed to load TPS frames from ${jsonSrc}: ${error.message}`);
             }
           }
         }
@@ -111,7 +111,7 @@ export async function generateAssetTypes(manifest, assetsDir) {
           assetsByType.json.add(alias);
           addToBundle('json', bundle.name, alias);
         });
-      } else if (['.png', '.webp', '.jpg', '.jpeg', '.svg'].includes(ext)) {
+      } else if (['.png', '.webp', '.avif', '.jpg', '.jpeg', '.svg'].includes(ext)) {
         aliases.forEach((alias) => {
           assetsByType.textures.add(alias);
           addToBundle('textures', bundle.name, alias);
@@ -394,7 +394,7 @@ async function writeAssetTypes(manifest, outputDir, assetsDir, root) {
     await fs.promises.writeFile(typesPath, types, 'utf8');
     logger.info(`Caper asset types plugin:: Generated types at ${typesPath}`);
   } catch (error) {
-    logger.error('Caper asset types plugin:: Error writing types file:', error);
+    logger.error(`Caper asset types plugin:: Error writing types file: ${error.message}`);
     // Fallback to original location if src folder doesn't exist
     const typesPath = path.join(outputDir, ASSET_DTS_FILE_NAME);
     await fs.promises.writeFile(typesPath, types, 'utf8');
@@ -427,7 +427,7 @@ export function assetTypesPlugin(manifestUrl = 'assets.json') {
         viteServer.ws.send({ type: 'full-reload' });
       }
     } catch (error) {
-      logger.error('Caper asset types plugin:: Error handling manifest change:', error);
+      logger.error(`Caper asset types plugin:: Error handling manifest change: ${error.message}`);
     }
   }
 
@@ -479,7 +479,7 @@ export function assetTypesPlugin(manifestUrl = 'assets.json') {
           await writeAssetTypes(manifest, path.dirname(manifestPath), path.join(publicDir, 'assets'), root);
         }
       } catch (error) {
-        logger.error('Caper asset types plugin:: Error generating types during build:', error);
+        logger.error(`Caper asset types plugin:: Error generating types during build: ${error.message}`);
       }
       await delay(500);
     },

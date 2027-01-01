@@ -18,7 +18,7 @@ import { Focusable } from '../mixins/focus';
 import { Interactive } from '../mixins/interaction';
 import { WithSignals } from '../mixins/signals';
 import { Signal } from '../signals';
-import { AudioAsset, bindAllMethods, type SpritesheetAsset, type TextureAsset } from '../utils';
+import { AudioAsset, bindAllMethods, type AppTypeOverrides, type SpritesheetAsset, type TextureAsset } from '../utils';
 
 export type ButtonCallback = (() => void) | (() => Promise<void>);
 export type ButtonAction = { id: string | number; data?: any };
@@ -49,6 +49,10 @@ export interface IButton {
 }
 
 export type ButtonConfig = {
+  /** Short text label. @example text: 'Play' */
+  text?: string;
+  /** Click action id, action object, or callback. @example action: 'play' */
+  action?: AppTypeOverrides['Actions'] | ButtonActionOrCallback;
   id: string;
   textures: {
     default: TextureAsset;
@@ -86,7 +90,22 @@ export const ButtonConfigKeys: (keyof ButtonConfig)[] = [
   'enabled',
   'layout',
   'textLabel',
+  'text',
+  'action',
 ];
+
+export function resolveButtonShortcuts(config: Partial<ButtonConfig>): Partial<ButtonConfig> {
+  const resolved = { ...config };
+  if (config.text && config.textLabel?.text === undefined) {
+    resolved.textLabel = { ...config.textLabel, text: config.text };
+  }
+  if (config.action !== undefined && config.actions?.click === undefined) {
+    const click = typeof config.action === 'function' || typeof config.action === 'object'
+      ? config.action : { id: config.action };
+    resolved.actions = { ...config.actions, click };
+  }
+  return resolved;
+}
 
 // Create a new class that extends Container and includes the Interactive and Focusable mixins.
 const _Button = Focusable(Interactive(WithSignals(Factory())));
@@ -121,7 +140,6 @@ export class Button extends _Button implements IButton {
   private _isDownListenerAdded: boolean = false;
   private _pointerId?: number;
   private _textLabel?: Text | HTMLText | BitmapText;
-  private _lastClickEvent?: FederatedEvent;
 
   /**
    * The text label of the button.
@@ -149,7 +167,7 @@ export class Button extends _Button implements IButton {
         cursor: 'default',
         disabledCursor: 'not-allowed',
       },
-      config,
+      resolveButtonShortcuts(config),
     ) as ButtonConfig;
 
     this.id = this.config.id;
@@ -387,6 +405,8 @@ export class Button extends _Button implements IButton {
       window.addEventListener('pointerup', this.handlePointerUpOutside);
       this.on('pointerupoutside', this.handlePointerUpOutside);
 
+      // The focus manager drops the focus just before a touch or a click, and the hover state with it.
+      this.isOver = true;
       this.isDown = true;
       this.view.texture = this.make.texture({
         asset: this.config.textures.active || this.config.textures.hover || this.config.textures.default,
@@ -426,18 +446,6 @@ export class Button extends _Button implements IButton {
       // a pointer press that was cancelled (e.g. disabled mid-press) must not click
       return;
     }
-    if (e !== undefined && e === this._lastClickEvent) {
-      // accessibility dispatches one event instance as both 'click' and 'tap'
-      return;
-    }
-    this._lastClickEvent = e;
-    // Only the same-task duplicate is a duplicate. Pixi pools its events
-    // (EventBoundary: clonePointerEvent -> dispatch -> freeEvent), so the NEXT real
-    // click arrives as this very object; remembering it any longer swallowed every
-    // click after the first and left isDown stuck true.
-    queueMicrotask(() => {
-      this._lastClickEvent = undefined;
-    });
     this.isDown = false;
     this.onClick.emit();
     if (this.config.sounds?.click) {

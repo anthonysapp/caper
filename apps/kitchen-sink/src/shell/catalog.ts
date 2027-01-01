@@ -2,7 +2,8 @@ import type { AssetTextures } from '@/types/caper-assets';
 import type { AppScenes } from '@caperjs/core';
 
 export type DemoGroup = '3D' | 'Physics' | 'Display' | 'UI' | 'Audio' | 'Framework' | 'Accessibility' | 'Store';
-export type DemoId = Exclude<AppScenes, 'start'>;
+/** `screen-reader` is a test scene, for `scripts/accessibility.mjs` and for trying a screen reader by hand. */
+export type DemoId = Exclude<AppScenes, 'start' | 'screen-reader'>;
 
 export interface CatalogEntry {
   id: DemoId;

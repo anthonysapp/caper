@@ -13,7 +13,6 @@
  * See `plan/vite-preset-rework.md` for why this replaced the old
  * `defaultConfig` + `caper build` arrangement.
  */
-import { viteStaticCopy } from 'vite-plugin-static-copy';
 import wasm from 'vite-plugin-wasm';
 import { assetpackPlugin } from './assetpack.mjs';
 import { caperDefaults } from './defaults.mjs';
@@ -69,19 +68,6 @@ function caperPluginList({ assets = {}, pwa } = {}) {
     ...(buildFlags.useWasm ? [wasm()] : []),
     createCaperRuntimePlugin({ pwa: effectivePwa }),
     createCaperViewportPlugin(),
-    viteStaticCopy({
-      // The captions plugin's bitmap font. `silent` matters: without it,
-      // vite-plugin-static-copy *throws* when the glob matches nothing, so any
-      // install layout that doesn't put caper's source at exactly this path
-      // fails the whole build over an optional font.
-      silent: true,
-      targets: [
-        {
-          src: './node_modules/@caperjs/core/src/plugins/captions/font/*.*',
-          dest: './assets/caper/font',
-        },
-      ],
-    }),
     pluginListPlugin(),
     sceneListPlugin(),
     popupListPlugin(),

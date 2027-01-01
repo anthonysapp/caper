@@ -1,7 +1,9 @@
+import { Container } from 'pixi.js';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mockApp = vi.hoisted(() => ({
   ticker: { addOnce: (cb: () => void) => cb() },
+  focus: { clearFocus: vi.fn(), setFocusLayer: vi.fn() },
 }));
 
 // PopupManagerPlugin transitively imports Application → Pixi display graph. Stub it.
@@ -50,4 +52,29 @@ describe('PopupManagerPlugin removeAllPopups', () => {
     expect(plugin.hasActivePopups).toBe(false);
     expect(plugin.currentPopupId).toBeUndefined();
   });
+});
+
+it('keeps the controls of a popup from screen readers and the Tab key while it comes in and goes out', async () => {
+  const seen: [string, boolean | undefined][] = [];
+  class Fake extends Container {
+    look = (when: string) => seen.push([when, this.accessibleChildren]);
+    initialize() {}
+    beforeShow() {}
+    show = async () => this.look('show');
+    afterShow = () => this.look('afterShow');
+    start() {}
+    beforeHide() {}
+    hide = async () => this.look('hide');
+    end() {}
+    restoreActionContext() {}
+  }
+  const plugin = new PopupManagerPlugin();
+  (plugin as any)._popups.set('fake', Fake);
+  await plugin.showPopup('fake' as never);
+  await plugin.hidePopup('fake');
+  expect(seen).toEqual([
+    ['show', false],
+    ['afterShow', true],
+    ['hide', false],
+  ]);
 });

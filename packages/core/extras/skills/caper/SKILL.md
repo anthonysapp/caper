@@ -57,9 +57,10 @@ not enough, open the one file the doc cites, not the whole tree.
 ## 3. Verify loop
 
 ```bash
+npx caper check       # after every edit: fresh types, type check, config check. Name files to check only those
+npx caper verify      # before you say done: check + doctor. Add --url <address> when a dev server is running
 npx caper doctor      # 10 lines: which caper, types fresh?, pointers, peers. Fix ✗/⚠ first
 npx caper types       # regenerate caper-app.d.ts + caper-assets.d.ts, no dev server (fresh clone, renames)
-pnpm typecheck        # or the app's tsc script; first gate after any .ts change
 pnpm build            # vite build; catches asset and discovery errors
 ```
 
@@ -72,6 +73,7 @@ Then check behaviour live, cheapest first:
   Headless for checks; headed (`headless: false`) only when a human will watch.
 
   ```ts
+  // no-check: playwright is not installed here
   import { chromium } from 'playwright';
   const browser = await chromium.launch();               // isolated, throwaway profile
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });

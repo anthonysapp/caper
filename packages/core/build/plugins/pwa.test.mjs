@@ -87,6 +87,19 @@ const workboxMatches = (urlPattern, href, origin = 'https://example.com') => {
   return true;
 };
 
+describe('avif assets', () => {
+  it('precaches avif next to webp in the required and splash bundles', () => {
+    const globs = defaultPwaOptions().workbox.globPatterns;
+    expect(globs).toContain('assets/required/**/*.{avif,webp,png,json,woff2,ttf}');
+    expect(globs).toContain('assets/splash/**/*.{avif,webp,png}');
+  });
+
+  it('runtime-caches avif like the other image formats', () => {
+    const rule = defaultPwaOptions().workbox.runtimeCaching.find((entry) => entry.handler === 'CacheFirst');
+    expect(workboxMatches(rule.urlPattern, 'https://example.com/assets/game/hero-9f2a.avif')).toBe(true);
+  });
+});
+
 describe('asset manifest freshness', () => {
   it('never precaches assets.json', () => {
     // A precached manifest points at hashed files an atomic deploy has deleted.

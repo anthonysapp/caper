@@ -142,14 +142,14 @@ Consumer games (e.g. bankshot-web) mirror this rule in their own `CLAUDE.md`.
 `@pixi/sound` and GSAP, both of which run **browser-only top-level side effects**
 (`document.createElement('audio')` format probe, `window` reads in the sound
 singleton, GSAP CSSPlugin's `'transform' in div.style` probe). Importing the entry
-in plain Node therefore throws `document is not defined`. This bites anything that
-evaluates an app's `caper.config.ts` server-side — notably `validateCaperConfig` in
-[packages/core/build/plugins/caperConfig.mjs](packages/core/build/plugins/caperConfig.mjs), which `ssrLoadModule`s
-the config on dev start and on HMR of the config graph. That function installs a
-minimal, scoped `document`/`window` stub around the load (removed in `finally`, never
-overwriting an existing DOM). If a future dep adds a new browser-only top-level side
-effect, extend that stub — smoke-test with a bare `node -e "import('.../lib/caper.mjs')"`
-under the stub rather than guessing.
+in plain Node therefore throws `document is not defined`.
+
+`caper.config.ts` is checked with TypeScript against real option types, not loaded
+through Vite SSR. In dev, the check runs after `caper-app.d.ts` is written on server
+start and on every watched regeneration; a worker reports errors to the Vite overlay.
+Production runs the same check in `buildEnd` after asset types refresh and fails the
+build on errors. `caper types` only regenerates `.d.ts` files and does not run the
+config check.
 
 ## Model delegation — plan at the frontier, implement downstream
 

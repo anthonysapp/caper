@@ -2,7 +2,7 @@ import type { DestroyOptions, Ticker } from 'pixi.js';
 
 import { Application } from '../core/Application';
 import { Signal } from '../signals';
-import type { SignalOrder } from '../signals/Signal';
+import type { SignalConnection, SignalOrder } from '../signals/Signal';
 import type { AppTypeOverrides, Constructor, Size } from '../utils';
 
 /**
@@ -82,6 +82,8 @@ export function WithLifecycle<TBase extends Constructor<any>>(Base: TBase): TBas
 
     private __lifecycleConfig: LifecycleConfig = { ...defaultLifecycleConfig };
 
+    private __resizeConnection?: SignalConnection;
+
     /**
      * Get the application instance.
      */
@@ -135,7 +137,8 @@ export function WithLifecycle<TBase extends Constructor<any>>(Base: TBase): TBas
      */
     private _added() {
       if (this.__lifecycleConfig.autoResize) {
-        this.addSignalConnection(this.app.onResize.connect(this.resize, this.__lifecycleConfig.resizePriority));
+        this.__resizeConnection = this.app.onResize.connect(this.resize, this.__lifecycleConfig.resizePriority);
+        this.addSignalConnection(this.__resizeConnection);
       }
 
       if (this.__lifecycleConfig.autoUpdate) {
@@ -147,7 +150,11 @@ export function WithLifecycle<TBase extends Constructor<any>>(Base: TBase): TBas
 
     private _removed() {
       if (this.__lifecycleConfig.autoResize) {
-        this.app.onResize.disconnect(this.resize);
+        // Through the connection, never `onResize.disconnect(this.resize)`: that
+        // leaves the connection live, and `destroy` unlinks it a second time,
+        // which drops every listener connected in between.
+        this.__resizeConnection?.disconnect();
+        this.__resizeConnection = undefined;
       }
 
       if (this.__lifecycleConfig.autoUpdate) {

@@ -3,6 +3,7 @@ import { AssetsPlugin } from './AssetsPlugin';
 import { FullScreenPlugin } from './FullScreenPlugin';
 import { KeyboardPlugin } from './KeyboardPlugin';
 import { LookupPlugin } from './LookupPlugin';
+import { MotionPlugin } from './MotionPlugin';
 import { OrientationPlugin } from './OrientationPlugin';
 import type { IPlugin } from './Plugin';
 import { PopupManagerPlugin } from './PopupManagerPlugin';
@@ -38,6 +39,11 @@ export const defaultPlugins: ImportList<IPlugin> = [
     id: 'resizer',
     module: ResizerPlugin,
     namedExport: 'ResizerPlugin',
+  },
+  {
+    id: 'motion',
+    module: MotionPlugin,
+    namedExport: 'MotionPlugin',
   },
   {
     id: 'breakpoints',

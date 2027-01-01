@@ -44,10 +44,9 @@ export class CaptionsRenderer extends Container implements ICaptionRenderer {
     this._bg.alpha = 0;
 
     this._text = this.add.bitmapText({
-      font: plugin.options.fontName,
-      resolution: 2,
       roundPixels: true,
       style: {
+        fontFamily: plugin.options.fontName,
         fill: this.plugin.options.textColor,
         fontSize: this.fontSize * this.getSizeMultiplier(),
         fontWeight: 'bold',

@@ -14,6 +14,7 @@ export interface IPopup<T = any> extends IContainer {
   view: Container; // The view of the popup
   backing?: PIXIContainer; // The backing of the popup
   isShowing: boolean; // Whether the popup is currently showing
+  accessibleChildren?: boolean; // False while it comes in and goes out: screen readers and the Tab key skip its controls then
   firstFocusableEntity?: IFocusable; // The first focusable entity in the popup
   data: T;
 

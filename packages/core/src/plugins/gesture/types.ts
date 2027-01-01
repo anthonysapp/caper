@@ -1,8 +1,8 @@
 /** The shape of the `gesture:` key in `caper.config.ts`, and the plugin's resolved options. */
 export interface GesturePluginOptions {
-  /** @default true */
+  /** Enables pan and pinch gestures. @default true */
   enabled?: boolean;
-  /** @default ['touch'] */
+  /** Pointer types allowed to start gestures. @default ['touch'] */
   pointerTypes?: string[];
   /** Pixels of spread change to cross before a pending gesture goes active. @default 8 */
   pinchThreshold?: number;

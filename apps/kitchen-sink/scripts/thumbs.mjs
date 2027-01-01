@@ -91,7 +91,7 @@ async function main() {
     });
 
     const ids = await page.evaluate(() => window.Caper.app.scenes.list.map((s) => s.id));
-    const sceneIds = ids.filter((id) => id !== "start");
+    const sceneIds = ids.filter((id) => id !== "start" && id !== "screen-reader");
 
     mkdirSync(outDir, { recursive: true });
 

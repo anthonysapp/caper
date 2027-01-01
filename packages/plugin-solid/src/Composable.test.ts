@@ -15,7 +15,7 @@ function stubApplication() {
   const layout = { update: vi.fn(), _updateSize: vi.fn(), updateLayout: vi.fn() };
   const onResize = { connect: vi.fn(() => ({ disconnect: vi.fn() })), disconnect: vi.fn() };
   (Application as any).instance = {
-    config: { useLayout: true },
+    config: {},
     ticker,
     onResize,
     animation: { killAll: vi.fn() },

@@ -58,7 +58,7 @@ The registries are flat module-level maps ([src/core/registries.ts](../../packag
 ## Design disciplines to preserve
 
 - **The import-cycle discipline.** The factory method table needs every display/UI class; those classes need the factory mixin. The cycle is defused by (a) display/UI files importing mixins from *concrete files*, never the `mixins` barrel, (b) a zero-import registration slot (`mixins/factory/defaults.ts`) that `Factory()` reads lazily at construction, and (c) six entry-order guard tests (`src/importOrder.*.test.ts`). Never add a barrel import inside `display/`, `ui/`, or `mixins/factory/`. Details: [Mixins & the Factory](mixins-and-factory.md).
-- **Parse, don't import, at build time.** The framework entry bundles `@pixi/sound` and GSAP, which throw in plain Node. Build plugins scan the AST; the one true evaluation (`validateCaperConfig`) wraps `ssrLoadModule` in a scoped, non-clobbering `document`/`window` stub. Details: [Build pipeline](build-pipeline.md).
+- **Parse, don't import, at build time.** The framework entry bundles `@pixi/sound` and GSAP, which throw in plain Node. Build plugins scan the AST for discovery and build flags; `caper.config.ts` is typechecked with TypeScript after generated types land, not executed under Node. Details: [Build pipeline](build-pipeline.md).
 - **App type augmentation.** Consumer apps get literal-typed scene/plugin/action ids by the build regenerating `caper-app.d.ts`, which augments `AppTypeOverrides`. New id-bearing concepts should plug into that same mechanism.
 - **Convention over registration.** New scenes/entities/popups/UI are picked up by discovery, not manual lists; new capability belongs in a plugin, not ad-hoc app code.
 

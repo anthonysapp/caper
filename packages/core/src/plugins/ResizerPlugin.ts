@@ -20,19 +20,19 @@ export interface IResizerPlugin extends IPlugin {
  * Configuration options for the Resizer plugin
  */
 export type ResizerPluginOptions = {
-  /** Whether to scroll the window to the top when resizing */
+  /** Scroll the browser window back to the top when the canvas resizes. @default false */
   autoScroll: boolean;
-  /** The minimum width at which the renderer will resize. Also controls aspect ratio in letterbox mode */
+  /** Minimum canvas width in CSS pixels; with `minHeight`, sets the letterbox aspect ratio. @default 0 */
   minWidth: number;
-  /** The minimum height of the canvas. Also controls aspect ratio in letterbox mode */
+  /** Minimum canvas height in CSS pixels; with `minWidth`, sets the letterbox aspect ratio. @default 0 */
   minHeight: number;
-  /** Whether to letterbox the canvas to maintain aspect ratio */
+  /** Letterbox the canvas so it keeps the min width/height aspect ratio on screen. @default false */
   letterbox: boolean;
-  /** Whether to center the canvas (particularly useful in letterbox mode) */
+  /** Center the canvas in the window (often used with letterboxing). @default false */
   center: boolean;
-  /** Whether to draw debug information for visualizing canvas bounds */
+  /** Draw debug overlays for canvas bounds and safe area. @default false */
   debug: boolean;
-  /** Whether to measure the device safe-area insets (notch / status bar / gesture bar) */
+  /** Read device safe-area insets (notch, status bar, home indicator) for layout. @default true */
   useSafeArea: boolean;
 };
 

@@ -201,6 +201,51 @@ describe('Application plugin phases', () => {
   });
 });
 
+describe('Application when the tab is hidden and shown', () => {
+  async function setup() {
+    const app = makeApp();
+    app._audioManager.suspend = vi.fn();
+    app._audioManager.restore = vi.fn();
+    app._connectPwaSignals = vi.fn();
+    app.postInitialize = vi.fn();
+    let onVisibility: (visible: boolean) => void = () => {};
+    app._webEventsManager = { onVisibilityChanged: { connect: (cb: typeof onVisibility) => (onVisibility = cb) } };
+    await app._postInitialize();
+    return { app, hideAndShow: () => (onVisibility(false), onVisibility(true)) };
+  }
+
+  it('keeps paused timers paused', async () => {
+    const { app, hideAndShow } = await setup();
+    app.pause();
+    hideAndShow();
+    expect(app._timerPlugin.resumeAllTimers).not.toHaveBeenCalled();
+  });
+
+  it('restarts timers that a partial pause left running', async () => {
+    const { app, hideAndShow } = await setup();
+    app.pause({ pauseAudio: true });
+    hideAndShow();
+    expect(app._timerPlugin.resumeAllTimers).toHaveBeenCalledTimes(1);
+  });
+
+  it('restarts timers when nothing is paused', async () => {
+    const { app, hideAndShow } = await setup();
+    hideAndShow();
+    expect(app._timerPlugin.resumeAllTimers).toHaveBeenCalledTimes(1);
+    expect(app._audioManager.restore).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('Application core plugins', () => {
+  it('loads layout for every app', async () => {
+    const app = makeApp();
+    app.config = {};
+    app.loadPlugin = vi.fn();
+    await app.preInitialize({ id: 'x' });
+    expect(app.loadPlugin.mock.calls.map(([p]: [{ id: string }]) => p.id)).toContain('LayoutPlugin');
+  });
+});
+
 describe('Application pre-renderer validation', () => {
   it('fails bootstrap when a discovered scene lists a pre-renderer plugin', async () => {
     const app = makeApp();

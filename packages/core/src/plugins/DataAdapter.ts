@@ -10,22 +10,15 @@ export type DataSchema = {
  * Interface for the options of the DataAdapter.
  */
 export interface IDataAdapterOptions {
+  /** Starting in-memory game data merged on top of an empty store. @default {} */
   initial: Partial<AppTypeOverrides['Data']>;
-  /**
-   * The namespace to use for the keys in local storage.
-   */
+  /** Prefix for localStorage keys when backing up data. @default app display name */
   namespace: string;
-  /**
-   * Whether to override the data with the data from local storage.
-   */
+  /** On load, replace in-memory values with saved localStorage data when present. @default true */
   overrideWithLocalStorage: boolean;
-  /**
-   * Whether to backup all data to local storage.
-   */
+  /** Persist every data key to localStorage on change. @default false */
   backupAll: boolean;
-  /**
-   * The keys to backup to local storage.
-   */
+  /** Specific data keys to persist to localStorage. @default [] */
   backupKeys: Array<keyof AppTypeOverrides['Data']>;
 }
 

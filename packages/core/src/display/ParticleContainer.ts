@@ -15,7 +15,7 @@ export interface ParticleContainerConfig extends ParticleContainerOptions {
   priority: number;
 }
 
-export const ParticleContainerConfigKeys: (keyof ParticleContainerConfig)[] = ['autoResize', 'autoUpdate', 'priority'];
+export const ParticleContainerConfigKeys = ['autoResize', 'autoUpdate', 'priority'] as const satisfies readonly (keyof ParticleContainerConfig)[];
 
 const defaultConfig: ParticleContainerConfig = { autoResize: true, autoUpdate: true, priority: 0 };
 
@@ -41,10 +41,11 @@ export interface IParticleContainer {
  * their auto-connections) and signal-connection tracking. It does not get the
  * Factory mixin — a particle container holds particles, not display children.
  *
- * Caper's lifecycle `update()` hook shadows PIXI's own `update()`, which flags
- * the particle buffers for re-upload, so the default implementation here calls
- * through to it. Subclasses that override `update()` must call
- * `super.update(ticker)`.
+ * Pixi sends the position of every particle each frame, and nothing else. To
+ * change more than that while particles fly, list it when you create the
+ * container: `dynamicProperties: { color: true, vertex: true, rotation: true,
+ * uvs: true }` (tint and alpha, size, rotation, texture). After a one-off
+ * change, call `update()` with no argument.
  */
 export class ParticleContainer extends WithLifecycle(WithSignals(PIXIParticleContainer)) implements IParticleContainer {
   /**
@@ -61,13 +62,11 @@ export class ParticleContainer extends WithLifecycle(WithSignals(PIXIParticleCon
   }
 
   /**
-   * Flag the particle buffers for re-upload. `super.update()` would resolve to
-   * the lifecycle mixin's no-op hook, so PIXI's implementation is called
-   * directly.
+   * With no ticker, flag static particle buffers for re-upload. Ticker calls
+   * leave them alone so Pixi only sends properties marked dynamic.
    * @param ticker
    */
   public update(ticker?: Ticker | number) {
-    void ticker;
-    PIXIParticleContainer.prototype.update.call(this);
+    if (ticker === undefined) PIXIParticleContainer.prototype.update.call(this);
   }
 }

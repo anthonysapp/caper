@@ -8,23 +8,21 @@
  */
 import { loadManifestBundleNames } from './manifest.mjs';
 import { AST_NODE_TYPES, extractConfigReferences } from './ast.mjs';
-import { logger } from './util.mjs';
 
 export function runBuildTimeValidation({
-  server,
   root,
   manifestUrl,
   publicDir,
-  configPath,
   configObject,
   scenes,
   plugins,
   popups,
   entities,
   breakpointsName,
+  checkBundles = true,
 }) {
   const warnings = [];
-  const bundleNames = loadManifestBundleNames(root, manifestUrl, publicDir);
+  const bundleNames = checkBundles ? loadManifestBundleNames(root, manifestUrl, publicDir) : undefined;
 
   // 1. Scene bundle references
   if (bundleNames && bundleNames.size > 0) {
@@ -123,30 +121,7 @@ export function runBuildTimeValidation({
     }
   }
 
-  if (warnings.length === 0) return;
-
-  for (const msg of warnings) {
-    // Vite's createLogger is suppressed inside the dts plugin chain during
-    // builds, so go straight to console.warn — yellow ANSI so it stands out
-    // amid Vite's own output.
-    console.warn(`\x1b[33m[caper] ${msg}\x1b[0m`);
-  }
-
-  if (server?.ws) {
-    // Surface the first warning in the browser overlay so a dev in the
-    // tab notices. Subsequent ones are in the terminal — don't spam the
-    // overlay with a stack of them.
-    server.ws.send({
-      type: 'error',
-      err: {
-        message:
-          `caper build-time validation (${warnings.length} warning${warnings.length === 1 ? '' : 's'}):\n` +
-          warnings.map((w) => '  • ' + w).join('\n'),
-        id: configPath,
-        plugin: 'vite-plugin-caper-config',
-      },
-    });
-  }
+  return warnings;
 }
 
 /**

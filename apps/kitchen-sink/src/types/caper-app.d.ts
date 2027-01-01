@@ -25,6 +25,7 @@ type AppScenes =
   | 'solid-jsx-prototype'
   | 'start'
   | 'focus'
+  | 'screen-reader'
   | 'voiceover'
   | 'audio'
   | 'music'
@@ -96,6 +97,7 @@ type AppSceneClasses = {
   "solid-jsx-prototype": typeof import('@/scenes/SolidJsxScene').default;
   "start": typeof import('@/scenes/Start').default;
   "focus": typeof import('@/scenes/accessibility/FocusScene').default;
+  "screen-reader": typeof import('@/scenes/accessibility/ScreenReaderScene').default;
   "voiceover": typeof import('@/scenes/accessibility/VoiceoverScene').default;
   "audio": typeof import('@/scenes/audio/AudioScene').default;
   "music": typeof import('@/scenes/audio/MusicScene').default;
@@ -118,6 +120,17 @@ type AppSceneClasses = {
   "ui-canvas": typeof import('@/scenes/ui/UICanvasScene').default;
   "ui-input": typeof import('@/scenes/ui/UIInputScene').default;
   "ui-toaster": typeof import('@/scenes/ui/UIToasterScene').default;
+};
+
+type AppPluginClasses = {
+  "3d": typeof import('@caperjs/plugin-3d').default;
+  "crunch": typeof import('@caperjs/plugin-crunch').default;
+  "firebase": typeof import('@caperjs/plugin-firebase').default;
+  "klipp": typeof import('@caperjs/plugin-klipp').default;
+  "google-analytics": typeof import('@caperjs/plugin-google-analytics').default;
+  "rive": typeof import('@caperjs/plugin-rive').default;
+  "tauri": typeof import('@caperjs/plugin-tauri').default;
+  "test": typeof import('@/plugins/test/TestPlugin').default;
 };
 
 type AppPopupClasses = {
@@ -175,6 +188,7 @@ declare module '@caperjs/core' {
     Popups: AppPopups;
     Entities: AppEntities;
     SceneClasses: AppSceneClasses;
+    PluginClasses: AppPluginClasses;
     PopupClasses: AppPopupClasses;
     EntityClasses: AppEntityClasses;
     UIs: AppUIs;

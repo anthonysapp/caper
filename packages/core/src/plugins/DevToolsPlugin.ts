@@ -15,7 +15,7 @@ export interface IDevToolsPlugin extends IPlugin {
    *
    * @example
    * ```typescript
-   * const devToolsPlugin = app.plugins.get<IDevToolsPlugin>('DevToolsPlugin');
+   * const devToolsPlugin = app.getPlugin<IDevToolsPlugin>('DevToolsPlugin');
    * if (devToolsPlugin && process.env.NODE_ENV === 'development') {
    *   devToolsPlugin.initializeDevTools(pixiApp);
    * }
@@ -42,7 +42,7 @@ export interface IDevToolsPlugin extends IPlugin {
  * ```typescript
  * // Plugin is typically initialized automatically in development builds
  * // Manual initialization example:
- * const devToolsPlugin = app.plugins.get<IDevToolsPlugin>('DevToolsPlugin');
+ * const devToolsPlugin = app.getPlugin<IDevToolsPlugin>('DevToolsPlugin');
  * if (devToolsPlugin && process.env.NODE_ENV === 'development') {
  *   devToolsPlugin.initializeDevTools(pixiApp);
  * }
@@ -83,7 +83,7 @@ export class DevToolsPlugin extends Plugin implements IDevToolsPlugin {
    * ```typescript
    * // Typically called conditionally based on environment
    * const pixiApp = new PIXI.Application();
-   * const devToolsPlugin = app.plugins.get<IDevToolsPlugin>('DevToolsPlugin');
+   * const devToolsPlugin = app.getPlugin<IDevToolsPlugin>('DevToolsPlugin');
    *
    * if (devToolsPlugin && process.env.NODE_ENV === 'development') {
    *   devToolsPlugin.initializeDevTools(pixiApp);

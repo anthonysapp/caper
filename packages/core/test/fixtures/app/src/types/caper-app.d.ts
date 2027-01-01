@@ -40,6 +40,10 @@ type AppSceneClasses = {
   "main": typeof import('@/scenes/Main').default;
 };
 
+type AppPluginClasses = {
+  [id: string]: never;
+};
+
 type AppPopupClasses = {
   "example": typeof import('@/popups/Example').default;
 };
@@ -71,6 +75,7 @@ declare module '@caperjs/core' {
     Popups: AppPopups;
     Entities: AppEntities;
     SceneClasses: AppSceneClasses;
+    PluginClasses: AppPluginClasses;
     PopupClasses: AppPopupClasses;
     EntityClasses: AppEntityClasses;
     UIs: AppUIs;

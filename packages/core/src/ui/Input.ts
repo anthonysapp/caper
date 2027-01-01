@@ -93,7 +93,7 @@ export type FocusOverlayOptions = {
   /** Backing configuration */
   backing: {
     active: boolean;
-    options: Partial<ColorOptions>;
+    options?: Partial<ColorOptions>;
   };
 };
 
@@ -123,12 +123,12 @@ type ExtraPlaceholderOptions = {
   /** Scale factor when typing */
   scaleOnType: PointLike;
   /** Animation configuration when typing */
-  animationOnType: {
+  animationOnType: Partial<{
     duration: number;
     ease: EaseString;
     tint: number;
     alpha: number;
-  };
+  }>;
 };
 
 /**
@@ -190,7 +190,7 @@ export interface InputOptions extends Partial<TextProps> {
     input?: {
       fill?: number;
     };
-    bg?: Partial<Omit<BgStyleOptions, 'stroke'>>;
+    bg?: Partial<BgStyleOptions>;
   };
   /** Focus overlay configuration */
   focusOverlay: Partial<FocusOverlayOptions>;
@@ -425,6 +425,11 @@ export class Input extends Focusable(Interactive(WithSignals(Container))) {
     this.addPlaceholder();
 
     this.placeholder.text = this.options.placeholder.text || `Enter ${this.options.type}`;
+    // A screen reader says what the field is for. What the player typed never becomes its name.
+    this.accessibleText = this.placeholder.text;
+    this._inputContainer.accessibleChildren = false;
+    // The enlarged copy that shows while the player types is the same field.
+    if (isClone) this.accessible = false;
 
     this.input.eventMode = this.placeholder.eventMode = 'none';
 
@@ -518,7 +523,7 @@ export class Input extends Focusable(Interactive(WithSignals(Container))) {
       this.domElement.dispatchEvent(event);
     } else {
       this._value = value;
-      this.input.text = value;
+      this.input.text = this._shownText();
     }
   }
 
@@ -613,7 +618,12 @@ export class Input extends Focusable(Interactive(WithSignals(Container))) {
    * Removes the DOM element and hides the cursor
    */
   focusOut() {
-    this.domElement?.blur();
+    if (this.domElement?.matches(':focus')) {
+      this.domElement.blur();
+    } else if (this.domElement) {
+      // It gets the focus a moment after it is made. Without it, no blur event would close it.
+      this._handleDomElementBlur();
+    }
   }
 
   update() {
@@ -887,7 +897,7 @@ export class Input extends Focusable(Interactive(WithSignals(Container))) {
     this.input = this._inputContainer.add.text({
       ...this.options,
       style: { ...(this.options?.style || {}), padding: 2 },
-      text: this.options.value ?? '',
+      text: this._shownText(),
       label: 'input',
       resolution: 2,
       roundPixels: true,
@@ -920,6 +930,7 @@ export class Input extends Focusable(Interactive(WithSignals(Container))) {
     }
     clearTimeout(this._focusTimer);
     clearTimeout(this._pointerDownTimer);
+    this.destroyDomElement();
 
     this.domElement = document.createElement('input');
     this.domElement.type = 'text';
@@ -964,6 +975,7 @@ export class Input extends Focusable(Interactive(WithSignals(Container))) {
     this.app.canvas.parentElement?.appendChild(this.domElement);
     this.domElement.value = this.value;
     this.domElement.setAttribute('placeholder', this.options?.placeholder?.text ?? '');
+    if (this.accessibleTitle) this.domElement.setAttribute('aria-label', this.accessibleTitle);
     if (this.options?.maxLength) {
       this.domElement.setAttribute('maxLength', this.options.maxLength.toString());
     }
@@ -1030,8 +1042,7 @@ export class Input extends Focusable(Interactive(WithSignals(Container))) {
       if (this.error && this.error !== hasError) {
         this.input.style.fill = this.options?.error?.input?.fill || 0x0;
       } else {
-        // The text style lives on `options.style`; `options.input` has no style.
-        this.input.style.fill = this.options.style?.fill ?? 0x0;
+        this.input.style.fill = this.options.style?.fill || 0x0;
       }
       this.drawBg();
     }
@@ -1140,7 +1151,7 @@ export class Input extends Focusable(Interactive(WithSignals(Container))) {
           this.cloneOverlay = new Input(opts, true, this);
           this.cloneOverlay.label = `${this.label} -- clone`;
           this.cloneOverlay.alpha = 0;
-          this.cloneOverlay.input.text = this.value;
+          this.cloneOverlay.input.text = this.input.text;
           this.cloneOverlay.validate();
           this.app.stage.addChild(this.cloneOverlay);
           this._positionCloneOverlay();
@@ -1152,8 +1163,8 @@ export class Input extends Focusable(Interactive(WithSignals(Container))) {
 
   private _showCloneOverlay() {
     this.cloneOverlay.pivot.y = -20;
-    this.addAnimation(gsap.to(this.cloneOverlay, { duration: 0.5, alpha: 0.8, ease: 'sine.out', delay: 0.1 }));
-    this.addAnimation(gsap.to(this.cloneOverlay.pivot, { duration: 0.5, y: 0, ease: 'sine.out', delay: 0.1 }));
+    this.cloneOverlay.addAnimation(gsap.to(this.cloneOverlay, { duration: 0.5, alpha: 0.8, ease: 'sine.out', delay: 0.1 }));
+    this.cloneOverlay.addAnimation(gsap.to(this.cloneOverlay.pivot, { duration: 0.5, y: 0, ease: 'sine.out', delay: 0.1 }));
   }
 
   private _positionCloneOverlay() {
@@ -1236,6 +1247,11 @@ export class Input extends Focusable(Interactive(WithSignals(Container))) {
     }
   }
 
+  /** The text to draw: a password is drawn as stars. */
+  private _shownText(): string {
+    return this.options.type === 'password' ? '*'.repeat(this._value?.length ?? 0) : this._value;
+  }
+
   private _handleDomElementChange(e: Event) {
     const target = e.target as HTMLInputElement;
     if (target && !this.domElement) {
@@ -1249,13 +1265,7 @@ export class Input extends Focusable(Interactive(WithSignals(Container))) {
       this._value = target.value;
     }
 
-    this.input.text =
-      this.options.type === 'password'
-        ? this._value
-            ?.split('')
-            .map(() => '*')
-            .join('')
-        : this._value;
+    this.input.text = this._shownText();
 
     this._updateCaretAndSelection();
 

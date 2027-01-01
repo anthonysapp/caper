@@ -9,8 +9,11 @@ import { Plugin } from '../Plugin';
 import { InputController, InputControllerTypes } from './constants';
 import { UserControls } from './interfaces';
 
+/** Input plugin: action definitions and per-device control bindings. */
 export type InputManagerOptions = {
+  /** Named input actions and their key/button bindings. @default DefaultActions */
   actions?: ActionsList;
+  /** Optional overrides for touch, keyboard, mouse, and gamepad bindings. @default undefined */
   controls?: UserControls;
 };
 

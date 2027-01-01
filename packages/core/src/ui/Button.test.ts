@@ -3,11 +3,52 @@ import { describe, expect, it, vi } from 'vitest';
 // Button transitively imports Application → Pixi display graph. Stub it — these
 // tests drive the press-state machine directly and never touch the app singleton.
 vi.mock('../core/Application', () => ({
-  Application: { getInstance: () => ({}) },
+  Application: { getInstance: () => ({ renderer: { layout: { update: () => {} } }, action: vi.fn() }) },
 }));
 
-import { Button } from './Button';
+import '../mixins/factory/const';
+import { Button, resolveButtonShortcuts } from './Button';
+import { Container } from '../display/Container';
 import { Signal } from '../signals';
+import { Texture } from 'pixi.js';
+
+describe('Button shortcuts', () => {
+  it('uses text and action shortcuts while preserving explicit label and click props', () => {
+    const button = resolveButtonShortcuts({ text: 'Play', action: 'play', textLabel: { style: { fill: 'red' } }, actions: {} });
+    expect(button.textLabel?.text).toBe('Play');
+    expect(button.actions?.click).toEqual({ id: 'play' });
+    const callback = vi.fn();
+    const explicit = resolveButtonShortcuts({ text: 'Other', action: 'play', textLabel: { text: 'Ready' }, actions: { click: callback } });
+    expect(explicit.textLabel?.text).toBe('Ready');
+    expect(explicit.actions?.click).toBe(callback);
+    expect(resolveButtonShortcuts({ text: '' }).textLabel).toBeUndefined();
+  });
+
+  it('resolves shortcuts in the constructor', () => {
+    const layout = Object.getOwnPropertyDescriptor(Button.prototype, 'layout');
+    Object.defineProperty(Button.prototype, 'layout', {
+      configurable: true,
+      get: () => ({ style: { transformOrigin: 'top left' } }),
+      set: () => {},
+    });
+    const addLabel = vi.spyOn(Button.prototype, 'addLabel').mockImplementation(() => undefined as any);
+    try {
+      const config = { textures: { default: Texture.EMPTY }, text: 'Play', action: 'play' };
+      const parent = new Container();
+      const buttons = [new Button(config), parent.make.button(config), parent.add.button(config)];
+      expect(addLabel).toHaveBeenCalledTimes(3);
+      for (const button of buttons) {
+        expect((button as any).config.actions.click).toEqual({ id: 'play' });
+        expect(button.accessible).toBe(true);
+      }
+      expect(parent.add.button({ ...config, accessible: false }).accessible).toBe(false);
+    } finally {
+      addLabel.mockRestore();
+      if (layout) Object.defineProperty(Button.prototype, 'layout', layout);
+      else delete (Button.prototype as any).layout;
+    }
+  });
+});
 
 /**
  * Builds a Button instance without running the real constructor (which drags in
@@ -60,6 +101,18 @@ function makeButton() {
 }
 
 describe('Button press-state machine', () => {
+  it('reports a release inside when the focus was dropped just before the press', () => {
+    const button = makeButton();
+    const [onUp, onUpOutside] = [vi.fn(), vi.fn()];
+    button.onUp.connect(onUp);
+    button.onUpOutside.connect(onUpOutside);
+    (button as any).handlePointerDown({ pointerId: 1 });
+    (button as any).handlePointerUp({ pointerId: 1 });
+    window.dispatchEvent(Object.assign(new Event('pointerup'), { pointerId: 1 }));
+    expect(onUp).toHaveBeenCalledOnce();
+    expect(onUpOutside).not.toHaveBeenCalled();
+  });
+
   it('recovers from a press that is disabled mid-press', () => {
     const button = makeButton();
     const onDown = vi.fn();
@@ -171,20 +224,6 @@ describe('Button press-state machine', () => {
     expect(onClick).toHaveBeenCalledTimes(1);
   });
 
-  it('fires onClick exactly once for a single accessibility activation delivered as click+tap', () => {
-    const button = makeButton();
-    const onClick = vi.fn();
-    button.onClick.connect(onClick);
-
-    // AccessibilitySystem dispatches ONE shared FederatedEvent instance as both
-    // 'click' and 'tap' — Button connects both to handleClick.
-    const a11yEvent = { type: 'click' };
-    (button as any).handleClick(a11yEvent);
-    (button as any).handleClick(a11yEvent);
-
-    expect(onClick).toHaveBeenCalledTimes(1);
-  });
-
   it('suppresses a cancelled pointer-driven click even without a prior press in this test', () => {
     const button = makeButton();
     const onClick = vi.fn();
@@ -216,8 +255,7 @@ describe('Button press-state machine', () => {
 
     // EventBoundary.mapPointerUp takes its 'click' event from a pool
     // (clonePointerEvent -> dispatch -> freeEvent), so consecutive clicks arrive as
-    // the SAME object. Identity alone must not make the second press look like the
-    // accessibility click+tap duplicate.
+    // the SAME object. That must not make the second press look like the first one.
     const pooledClick = { type: 'click', pointerId: 1 };
     for (let press = 0; press < 3; press++) {
       (button as any).handlePointerDown({ type: 'pointerdown', pointerId: 1 });

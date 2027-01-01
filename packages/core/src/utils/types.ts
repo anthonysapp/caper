@@ -102,16 +102,26 @@ export type BundleTypes =
 
 export type AssetTypes = string | string[] | UnresolvedAsset | UnresolvedAsset[] | AssetLike | AssetLike[];
 
+/** Asset pipeline settings: manifest, Pixi Assets init, and load queues. */
 export type AssetLoadingOptions = {
+  /** Asset manifest URL, object, or async loader passed to `Assets.init`. @default './assets.json' */
   manifest?: AssetsManifest | Promise<AssetsManifest> | string | (() => Promise<any>);
+  /** Extra options for `Assets.init` (`basePath` defaults to `'./assets'` when omitted). */
   initOptions?: Partial<AssetInitOptions>;
+  /** Pixi Assets resolver preferences merged with built-in defaults (`preferWorkers`, `crossOrigin`). */
   assetPreferences?: Partial<AssetsPreferences>;
+  /** Assets that block boot until `loadRequired` finishes. */
   preload?: {
+    /** Individual assets or aliases loaded before the app continues. */
     assets?: AssetTypes;
+    /** Bundles loaded before the app continues. */
     bundles?: BundleTypes;
   };
+  /** Assets queued for low-priority background loading after boot. */
   background?: {
+    /** Individual assets or aliases for `Assets.backgroundLoad`. */
     assets?: AssetTypes;
+    /** Bundles for `Assets.backgroundLoadBundle`. */
     bundles?: BundleTypes;
   };
 };
@@ -391,12 +401,12 @@ export type SceneId = keyof _SceneClassMap & string;
 export type SceneCtor<K extends SceneId> = _SceneClassMap[K] extends AnyCtor
   ? _SceneClassMap[K]
   : never;
-/** Instance type returned by `app.scenes.load(id, props)`. */
+/** Instance type returned by `app.scenes.loadScene(id, props)`. */
 export type SceneInstance<K extends SceneId> = SceneCtor<K> extends AnyCtor
   ? InstanceType<SceneCtor<K>>
   : never;
 /**
- * Props accepted by `app.scenes.load(id, props)`. Derived from the scene's
+ * Props accepted by `app.scenes.loadScene(id, props)`. Derived from the scene's
  * `Scene<Props>` generic — scenes that don't declare a generic resolve to
  * `void`, so callers don't pass a second argument. Scenes that declare
  * `class LevelScene extends Scene<{ levelId: number }>` require the prop

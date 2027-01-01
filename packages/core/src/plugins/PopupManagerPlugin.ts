@@ -123,7 +123,10 @@ export class PopupManagerPlugin extends Plugin implements IPopupManagerPlugin {
     instance.initialize();
     this.app.focus.clearFocus();
     instance.beforeShow();
+    // Screen readers and the Tab key find its controls when they are ready, and not while it goes away.
+    instance.accessibleChildren = false;
     await instance.show();
+    instance.accessibleChildren = true;
 
     this.app.focus.setFocusLayer(id);
     instance.afterShow();
@@ -156,6 +159,7 @@ export class PopupManagerPlugin extends Plugin implements IPopupManagerPlugin {
     const popup = this._activePopups.get(id);
     if (popup) {
       popup.beforeHide();
+      popup.accessibleChildren = false;
       await popup.hide();
       this.view.removeChild(popup as any);
       this._activePopups.delete(id);

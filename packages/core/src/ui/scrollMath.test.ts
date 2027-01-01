@@ -22,4 +22,10 @@ describe('scroll math', () => {
     expect(scrollToReveal(120, 140, 0, 100, 10)).toBe(50);
     expect(scrollToReveal(10, 30, 50, 100, 10)).toBe(0);
   });
+
+  it('moves as little as it can to fill the view with a child that is larger', () => {
+    expect(scrollToReveal(0, 300, 250, 100, 0)).toBe(200);
+    expect(scrollToReveal(0, 300, 50, 100, 10)).toBe(50);
+    expect(scrollToReveal(120, 400, 0, 100, 0)).toBe(120);
+  });
 });

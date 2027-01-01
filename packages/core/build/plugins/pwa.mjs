@@ -86,8 +86,8 @@ function defaultWorkbox() {
       'manifest.webmanifest',
       'assets/*.{js,css}',
       'assets/caper/**/*',
-      'assets/required/**/*.{webp,png,json,woff2,ttf}',
-      'assets/splash/**/*.{webp,png}',
+      'assets/required/**/*.{avif,webp,png,json,woff2,ttf}',
+      'assets/splash/**/*.{avif,webp,png}',
       'levels/**/*.json',
       '*.{ico,svg,png}',
     ],
@@ -114,7 +114,7 @@ function defaultWorkbox() {
       {
         // Cache-busted filenames make these immutable: first fetch wins, and a
         // new build simply asks for new names.
-        urlPattern: /\/assets\/.*\.(?:webp|png|jpg|json|mp3|ogg|woff2|ttf|atlas|skel|fnt)$/,
+        urlPattern: /\/assets\/.*\.(?:avif|webp|png|jpg|json|mp3|ogg|woff2|ttf|atlas|skel|fnt)$/,
         handler: 'CacheFirst',
         options: {
           cacheName: 'caper-assets',

@@ -68,7 +68,9 @@ export type BreakpointsConfig<
   T extends Record<string, number> = Record<string, number>,
   M extends Record<string, BreakpointMode> = Record<string, BreakpointMode>,
 > = {
+  /** Min-width stops for responsive tiers (lowest tier must be `0`). @default defaultBreakpoints */
   tiers: T;
+  /** Named rules (tier, width, orientation, pointer) evaluated against the live layout. @default {} */
   modes: M;
 };
 

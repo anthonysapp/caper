@@ -9,7 +9,9 @@ import { agent } from './cli/agent.mjs';
 import { generateCaptions } from './cli/audio/cc.mjs';
 import { compress } from './cli/audio/index.mjs';
 import { create } from './cli/create.mjs';
+import { check, verify } from './cli/check.mjs';
 import { doctor } from './cli/doctor.mjs';
+import { hook } from './cli/hook.mjs';
 import { installPeerDeps } from './cli/install-peerdeps.mjs';
 import { native } from './cli/native.mjs';
 import { types } from './cli/types.mjs';
@@ -34,8 +36,8 @@ const hr = () => {
   return console.log(bold(green('-'.repeat(80))));
 };
 
-// --json output is parsed by tools, so the banner must not land on stdout before it.
-if (!(!args[0] || args[0] === 'version' || args.includes('--json'))) {
+// --json and hook output is parsed by tools, so the banner must not land on stdout before it.
+if (!(!args[0] || ['version', 'check', 'verify', 'hook'].includes(args[0]) || args.includes('--json'))) {
   console.log(bold(green(`Caper ${version}`)));
 }
 
@@ -44,7 +46,9 @@ if (args.length === 0) {
   console.log('  create <path>   Start a new game');
   console.log('  add <thing>     Add a scene, entity, popup or plugin');
   console.log('  types           Regenerate the app type files');
-  console.log('  doctor          Check the app for problems');
+  console.log('  check           Check types, config and common Caper mistakes');
+  console.log('  verify          Run check, doctor and a quick run of the app');
+  console.log('  doctor          Check the install and setup for problems');
   console.log('  agent           Set up or drive coding agents');
   console.log('  native          Set up desktop and phone builds');
   console.log('  install         Install the peer dependencies');
@@ -86,6 +90,15 @@ switch (args[0]) {
     break;
   case 'types':
     await types(args.slice(1));
+    break;
+  case 'check':
+    await check(args.slice(1));
+    break;
+  case 'verify':
+    await verify(args.slice(1));
+    break;
+  case 'hook':
+    await hook(args.slice(1));
     break;
   case 'doctor':
     await doctor(args.slice(1));

@@ -9,6 +9,7 @@ import type {
   Ii18nPlugin,
   IInputPlugin,
   IKeyboardPlugin,
+  IMotionPlugin,
   IPlugin,
   IPopupManagerPlugin,
   IResizerPlugin,
@@ -61,7 +62,7 @@ import { ICoreSignals } from './ICoreSignals';
  *
  *   // Access application properties and methods
  *   console.log(app.appName); // 'My Awesome Game'
- *   app.scenes.load('mainMenu');
+ *   app.scenes.loadScene('mainMenu');
  *   app.action('startGame');
  * }
  *
@@ -75,7 +76,7 @@ export interface IApplication extends PIXIPApplication {
    * @readonly
    * @example
    * ```typescript
-   * console.log(app.config.appName); // 'My Awesome Game'
+   * console.log(app.appName); // 'My Awesome Game'
    * if (app.config.showStats) {
    *   // Show performance stats
    * }
@@ -156,8 +157,7 @@ export interface IApplication extends PIXIPApplication {
    * @readonly
    * @example
    * ```typescript
-   * const playerTexture = await app.assets.load('playerSprite');
-   * const backgroundMusic = app.assets.getSound('bgm');
+   * await app.assets.loadAssets('playerSprite');
    * ```
    */
   readonly assets: IAssetsPlugin;
@@ -168,7 +168,7 @@ export interface IApplication extends PIXIPApplication {
    * @readonly
    * @example
    * ```typescript
-   * app.scenes.load('level1');
+   * app.scenes.loadScene('level1');
    * app.scenes.currentScene.pause();
    * ```
    */
@@ -196,7 +196,7 @@ export interface IApplication extends PIXIPApplication {
    *   // Player jumps
    * }
    * app.keyboard.onKeyDown.connect((keyEvent) => {
-   *  if(keyEvent.key === 'Escape') app.scenes.load('pauseMenu');
+   *  if(keyEvent.key === 'Escape') app.scenes.loadScene('pauseMenu');
    * });
    * ```
    */
@@ -224,8 +224,8 @@ export interface IApplication extends PIXIPApplication {
    * @readonly
    * @example
    * ```typescript
-   * app.audio.playSound('explosion');
-   * app.audio.setMusicVolume(0.7);
+   * app.audio.play('explosion', 'sfx');
+   * app.audio.setChannelVolume('music', 0.7);
    * ```
    */
   readonly audio: IAudioManagerPlugin;
@@ -235,7 +235,7 @@ export interface IApplication extends PIXIPApplication {
    * @readonly
    * @example
    * ```typescript
-   * const localizedGreeting = app.i18n.translate('GREETING_KEY');
+   * const localizedGreeting = app.i18n.t('GREETING_KEY');
    * app.i18n.setLocale('fr-FR');
    * ```
    */
@@ -246,6 +246,8 @@ export interface IApplication extends PIXIPApplication {
    * @readonly
    */
   readonly resizer: IResizerPlugin;
+  /** Preference for decorative motion. */
+  readonly motion: IMotionPlugin;
 
   /**
    * The BreakpointPlugin instance for named responsive state derived from the
@@ -275,13 +277,11 @@ export interface IApplication extends PIXIPApplication {
   readonly controls: IControls;
 
   /**
-   * The Store instance for managing application state.
-   * Uses a data schema and adapters for persistence.
+   * The Store instance for persisting application data through adapters.
    * @readonly
    * @example
    * ```typescript
-   * const currentScore = app.store.getState().score;
-   * app.store.updateState({ score: currentScore + 10 });
+   * await app.store.save('firebase', 'playerData', app.data.get());
    * ```
    */
   readonly store: IStore;
@@ -406,12 +406,11 @@ export interface IApplication extends PIXIPApplication {
 
   /**
    * Access to core application functions.
-   * Provides a registry for globally accessible utility functions.
+   * Provides access to core application functions.
    * @readonly
    * @example
    * ```typescript
-   * const utility = app.func.get('myUtility');
-   * if (utility) utility.doSomething();
+   * app.func.setLocale('fr');
    * ```
    */
   func: ICoreFunctions;
@@ -493,7 +492,7 @@ export interface IApplication extends PIXIPApplication {
    * @returns The GSAP plugin instance.
    * @example
    * ```typescript
-   * const timeline = app.animation.createTimeline();
+   * const timeline = app.animation.anim.timeline();
    * timeline.to(mySprite, { alpha: 0, duration: 1 });
    * ```
    */
@@ -564,7 +563,7 @@ export interface IApplication extends PIXIPApplication {
    *   app.initialize({ appName: 'My Game' }, gameContainer)
    *     .then(initializedApp => {
    *       console.log(`${initializedApp.appName} initialized successfully!`);
-   *       initializedApp.scenes.load('mainMenu');
+   *       initializedApp.scenes.loadScene('mainMenu');
    *     })
    *     .catch(error => console.error('Initialization failed:', error));
    * } else {
@@ -589,7 +588,7 @@ export interface IApplication extends PIXIPApplication {
    * async function startMyGame() {
    *   await app.initialize(config, el);
    *   await app._postInitialize(); // Runs framework post-init + the user hook
-   *   app.scenes.load('intro');
+   *   app.scenes.loadScene('intro');
    * }
    * ```
    */

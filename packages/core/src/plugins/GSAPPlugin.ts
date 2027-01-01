@@ -11,7 +11,7 @@ import { Plugin, type IPlugin } from './Plugin';
  */
 
 export interface GSAPPluginOptions {
-  /** Custom easing functions to register with GSAP */
+  /** Named easing functions registered with GSAP at plugin init. @default {} */
   eases: Eases;
 }
 
@@ -288,7 +288,7 @@ export type AnimationContext = Set<gsap.core.Tween | gsap.core.Timeline>;
  * @example
  * ```typescript
  * // Basic setup and usage
- * const gsapPlugin = app.plugins.get<IGSAPPlugin>('GSAPPlugin');
+ * const gsapPlugin = app.animation;
  *
  * // Create optimized PIXI animations
  * const sprite = new PIXI.Sprite(texture);

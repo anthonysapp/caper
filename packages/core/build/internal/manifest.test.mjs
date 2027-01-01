@@ -10,7 +10,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { loadManifestBundleNames } from './manifest.mjs';
 import { runBuildTimeValidation } from './validate.mjs';
 
@@ -29,7 +29,6 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  vi.restoreAllMocks();
   fs.rmSync(root, { recursive: true, force: true });
 });
 
@@ -74,28 +73,27 @@ describe('runBuildTimeValidation bundle references', () => {
 
   it('warns about a bundle the manifest does not have', () => {
     writeManifest(['menu'], 'manifest.json');
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     // Regression: validation passed no root and no manifestUrl, so a project
     // with either got no bundle checking at all.
-    run({ root, manifestUrl: 'manifest.json' });
-    expect(warn.mock.calls.flat().join('\n')).toContain("bundle 'typo'");
+    expect(run({ root, manifestUrl: 'manifest.json' }).join('\n')).toContain("bundle 'typo'");
+  });
+
+  it('says nothing about bundles when the manifest may be old', () => {
+    writeManifest(['menu'], 'manifest.json');
+    expect(run({ root, manifestUrl: 'manifest.json', checkBundles: false })).toEqual([]);
   });
 
   it('stays quiet when the bundle exists', () => {
     writeManifest(['typo'], 'manifest.json');
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    run({ root, manifestUrl: 'manifest.json' });
-    expect(warn).not.toHaveBeenCalled();
+    expect(run({ root, manifestUrl: 'manifest.json' })).toEqual([]);
   });
 
   it('finds the manifest under a custom publicDir', () => {
     const dir = path.join(root, 'static', 'assets');
     fs.mkdirSync(dir, { recursive: true });
     fs.writeFileSync(path.join(dir, 'assets.json'), JSON.stringify({ bundles: [{ name: 'menu' }] }), 'utf8');
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     // Regression: without publicDir threaded through, the manifest under
     // static/ is never found, so bundleNames is null and this warning never fires.
-    run({ root, publicDir: path.join(root, 'static') });
-    expect(warn.mock.calls.flat().join('\n')).toContain("bundle 'typo'");
+    expect(run({ root, publicDir: path.join(root, 'static') }).join('\n')).toContain("bundle 'typo'");
   });
 });

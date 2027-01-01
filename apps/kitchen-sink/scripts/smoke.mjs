@@ -5,60 +5,17 @@
 // gains an entry) with no page errors, no console errors, and a canvas
 // present. Run with: node scripts/smoke.mjs (after `pnpm kitchen-sink:build`).
 
-import { spawn } from "node:child_process";
-import { existsSync } from "node:fs";
-import path from "node:path";
-import { fileURLToPath } from "node:url";
-
 import { chromium } from "playwright";
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const appDir = path.resolve(__dirname, "..");
-const distIndex = path.join(appDir, "dist", "index.html");
+import { withPreview } from "./preview.mjs";
 
-const PORT = 4173;
-const URL = `http://localhost:${PORT}/`;
-const SERVER_TIMEOUT_MS = 30_000;
-const POLL_INTERVAL_MS = 400;
 const BOOT_TIMEOUT_MS = 20_000;
 
-if (!existsSync(distIndex)) {
-  console.error("dist/index.html not found — run `pnpm kitchen-sink:build` first");
-  process.exit(1);
-}
-
-async function waitForServer(url, timeoutMs) {
-  const start = Date.now();
-  while (Date.now() - start < timeoutMs) {
-    try {
-      const res = await fetch(url);
-      if (res) return true;
-    } catch {
-      // connection refused / not up yet — keep polling
-    }
-    await new Promise((resolve) => setTimeout(resolve, POLL_INTERVAL_MS));
-  }
-  return false;
-}
-
-async function main() {
-  const child = spawn("npx", ["vite", "preview", "--port", String(PORT), "--strictPort"], {
-    cwd: appDir,
-    stdio: "ignore",
-  });
-
-  let browser;
+async function smoke(url) {
   const failures = [];
+  const browser = await chromium.launch({ headless: true });
 
   try {
-    const serverUp = await waitForServer(URL, SERVER_TIMEOUT_MS);
-    if (!serverUp) {
-      console.error(`vite preview did not respond at ${URL} within ${SERVER_TIMEOUT_MS}ms`);
-      process.exitCode = 1;
-      return;
-    }
-
-    browser = await chromium.launch({ headless: true });
     const page = await browser.newPage();
 
     const pageErrors = [];
@@ -73,42 +30,36 @@ async function main() {
       }
     });
 
-    await page.goto(URL);
+    await page.goto(url);
 
-    let bootDetected = false;
     try {
-      await page.waitForFunction(() => window.Caper?.apps?.size > 0, { timeout: BOOT_TIMEOUT_MS });
-      bootDetected = true;
+      await page.waitForFunction(() => window.Caper?.apps?.size > 0, null, { timeout: BOOT_TIMEOUT_MS });
     } catch {
       failures.push("boot not detected (window.Caper.apps never gained an entry)");
     }
 
-    const canvasCount = await page.locator("canvas").count();
-    const hasCanvas = canvasCount > 0;
-    if (!hasCanvas) {
+    if ((await page.locator("canvas").count()) === 0) {
       failures.push("no <canvas> element found on the page");
     }
-
     if (pageErrors.length > 0) {
       failures.push(`${pageErrors.length} page error(s): ${pageErrors.join(" | ")}`);
     }
     if (consoleErrors.length > 0) {
       failures.push(`${consoleErrors.length} console error(s): ${consoleErrors.join(" | ")}`);
     }
-
-    if (failures.length === 0) {
-      console.log("PASS — kitchen-sink booted headlessly with no errors");
-    } else {
-      console.error("FAIL — kitchen-sink smoke test failed:");
-      for (const reason of failures) {
-        console.error(`  - ${reason}`);
-      }
-      process.exitCode = 1;
-    }
   } finally {
-    if (browser) await browser.close();
-    child.kill();
+    await browser.close();
+  }
+
+  if (failures.length === 0) {
+    console.log("PASS — kitchen-sink booted headlessly with no errors");
+  } else {
+    console.error("FAIL — kitchen-sink smoke test failed:");
+    for (const reason of failures) {
+      console.error(`  - ${reason}`);
+    }
+    process.exitCode = 1;
   }
 }
 
-await main();
+await withPreview(4173, smoke);

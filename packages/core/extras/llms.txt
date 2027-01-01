@@ -60,10 +60,13 @@ required plugin is missing — it does not silently add B.
 
 ```ts
 // ✅ correct — both listed explicitly
-plugins: ['google-analytics', 'firebase']
+export default defineConfig({ id: 'my-game', plugins: ['google-analytics', 'firebase'] });
+```
 
+```ts
+// no-check: a wrong example
 // ❌ wrong — relying on transitive registration
-plugins: ['plugin-that-requires-firebase']  // bootstrap will throw
+export default defineConfig({ id: 'my-game', plugins: ['plugin-that-requires-firebase'] });  // bootstrap will throw
 ```
 
 Corollary: if you want to disable a plugin, remove it from `plugins: []`. Don't
@@ -78,9 +81,12 @@ that says what to change and where**. Do not fall back to defaults, do not
 return `null`, do not swallow exceptions.
 
 ```ts
+// no-check: a wrong example
 // ❌ wrong — silent fallback, user has no idea anything went wrong
 try { texture = Assets.get('hero'); } catch { texture = Texture.WHITE; }
+```
 
+```ts
 // ✅ correct — tell the user exactly what's broken and how to fix it
 const texture = Assets.get('hero');
 if (!texture) {
@@ -109,7 +115,10 @@ identity functions whose value is type inference + AST discoverability.
 // ✅ correct — AST walker picks this up; types flow through
 export const scene = defineScene({ id: 'menu', dynamic: true });
 export default class MenuScene extends Scene { /* ... */ }
+```
 
+```ts
+// no-check: a wrong example
 // ❌ wrong — static ignored by discovery; type narrowing broken
 export default class MenuScene extends Scene {
   static id = 'menu';
@@ -130,7 +139,10 @@ Sprite()` skips all of that.
 ```ts
 // ✅ correct
 this.hero = this.add.sprite({ asset: 'hero', anchor: 0.5, x: 100 });
+```
 
+```ts
+// no-check: a wrong example
 // ❌ wrong — no asset resolution, no layout integration, no factory behavior
 this.hero = new Sprite(Texture.from('hero.png'));
 this.addChild(this.hero);
@@ -219,8 +231,11 @@ subcommands run from the app root.
 | `vite build` | Production build. |
 | `vite build && vite preview` | Build then preview locally. |
 | `caper types [--no-assets]` | Regenerate `src/types/caper-app.d.ts` + `caper-assets.d.ts` **without a dev server** (runs AssetPack once unless `--no-assets`). Use after a fresh clone or a rename. |
+| `caper check [files...] [--json]` | Regenerate types, type-check (whole app, or listed files plus `caper.config.ts`), and run config/build validation. With listed files it does not pack assets or check bundle names. Exit 1 on failure. Agents: run after edits. |
+| `caper verify [--url URL] [--json]` | `check`, then `doctor` (exit 1 on any ✗). Optional `--url` probes a **running** server via the automation bridge; never starts a dev server. Agents: run before calling work done. |
 | `caper doctor [--offline] [--json]` | One-screen health check: installed vs latest caper, npm vs linked engine (and whether the linked build is stale), generated types present/fresh, asset manifest, agent pointers, peer deps, caches. Exit 1 on any ✗. |
-| `caper agent init [--dir <skillsDir>]` | Install the shipped `caper` agent skill (default `.claude/skills/caper/SKILL.md`) and upsert a pointer block into `AGENTS.md`/`CLAUDE.md`. Re-run after upgrading caper. |
+| `caper hook <edit\|stop> --as <claude\|codex\|cursor\|antigravity>` | Read agent JSON on stdin and return check or verify problems in that agent's hook format. |
+| `caper agent init [--dir <skillsDir>] [--hooks [claude,codex,cursor,antigravity]]` | Install the shipped `caper` agent skill (default `.claude/skills/caper/SKILL.md`) and upsert a pointer block into `AGENTS.md`/`CLAUDE.md`. `--hooks` makes the agents run `check` after an edit and `verify` before they stop; no list means all four. Codex asks you to approve them once with `/hooks`. Cursor's terminal app uses the `claude` ones. Re-run after upgrading caper. |
 | `caper agent probe <url> [--action n[=json]]… [--until "<js predicate>"] [--wait ms] [--screenshot p] [--headed] [--json]` | Drive a **running** app headlessly through the automation bridge (§17) in a Chromium you own: boots, sends actions, waits on state, returns context/state/log/errors (+ screenshot). Needs `playwright` in the app's devDependencies. |
 | `caper native init [--title <name>] [--identifier <id>] [--port <n>] [--icon <png>]` | One-shot Tauri v2 scaffolding: adds `@tauri-apps/cli`, runs `tauri init --ci`, names the app and window after the package (title-cased: `my-game` → "My Game"; `--title` overrides), pins a `dev.caper.*`-style identifier + a stable non-3000 dev port, opens a 1280x720 window (450x800 when `caper.config.ts` sets `orientation: 'portrait'`), adds `native:dev`/`native:build` scripts. No-ops with "already initialized" if `src-tauri/` exists. |
 | `caper native plugin` | Wires an already-`native init`'d app up for `@caperjs/plugin-tauri`: adds its JS deps, runs `tauri add store`, and patches the window permissions it needs into `capabilities/default.json`. Fails with "run `caper native init` first" if `src-tauri/` is missing; idempotent otherwise. |
@@ -316,6 +331,7 @@ testing use.
 Signature (from [src/core/create.ts](../src/core/create.ts)):
 
 ```ts
+// no-check: API signature sketch, without an implementation
 function create(
   config?: Partial<AppConfig>,
   domElement?: string | HTMLElement | Window,
@@ -353,6 +369,7 @@ Then in `caper.config.ts`:
 
 ```ts
 export default defineConfig({
+  id: 'my-game',
   application: KitchenSinkApplication,
   // ...
 });
@@ -416,6 +433,7 @@ const contexts = defineContexts(['default', 'game', 'menu', 'popup']);
 
 const actions = defineActions(contexts, {
   jump: { context: ['game'] },
+  move_left: { context: ['game'] },
   close: { context: ['menu', 'popup'] },
   show_popup: { context: '*' },            // any context
 });
@@ -438,6 +456,7 @@ Wire them in the main config:
 
 ```ts
 export default defineConfig({
+  id: 'my-game',
   actions,
   input: { controls },
   /* ... */
@@ -461,43 +480,59 @@ Then `app.data.set('score', 100)` / `app.data.get('score')` are fully typed.
 
 ### 4.5 Full `AppConfig` key table
 
-Every allowed key in `caper.config.ts`. Defer shape details to
-[src/core/interfaces/IApplicationOptions.ts](../src/core/interfaces/IApplicationOptions.ts).
+Every key in `caper.config.ts`. Hover over one in an editor for its default and an
+example, or read [src/core/interfaces/IApplicationOptions.ts](../src/core/interfaces/IApplicationOptions.ts).
+
+A typo, a wrong value, an unknown scene or plugin id, or a wrong plugin option is an
+error in the dev server and **fails `vite build`**, with the line and a "did you mean".
+The check is TypeScript itself, run on `caper.config.ts` with the app's `tsconfig.json`.
+Fix the line it names. `// @ts-expect-error` above a line skips it.
 
 | Key | Purpose |
 | --- | --- |
+| **Start here** | |
 | `id: string` | Required. Unique app ID. |
 | `application?: typeof Application` | Custom Application subclass. |
 | `defaultScene?: string` | Scene ID to load first. Typed via `AppScenes` union. |
-| `sceneTransition?: typeof SceneTransition` | Transition animation class. |
-| `defaultSceneLoadMethod?: LoadSceneMethod` | `'immediate' \| 'exitEnter' \| 'enterExit' \| 'enterBehind' \| 'transitionExitEnter' \| 'exitTransitionEnter'` |
-| `sceneGroupOrder?: string[]` | Order for the debug scene picker. |
-| `useSpine?: boolean` | Enable Spine 2D integration. |
-| `useLayout?: boolean` | Enable `@pixi/layout` (Yoga flexbox). Required for FlexContainer. |
-| `useVoiceover?: boolean` | Enable VO + captions subsystem. |
-| `useStore?: boolean` | Enable reactive store. |
-| `useHash?: boolean` | Use URL hash for scene nav (deep links). |
-| `showSceneDebugMenu?: boolean` | Dev-only in-app scene picker. |
-| `showStats?: boolean` | Show PixiJS stats overlay. |
-| `defaultTextStyle?: Partial<TextStyle>` | Global text defaults. |
-| `defaultDropShadow?: TextDropShadow` | Global drop shadow defaults. |
-| `gsap?: Partial<GSAPPluginOptions>` | GSAP config + custom eases. |
-| `data?: Partial<IDataAdapterOptions>` | `{ initial, backupKeys }` for the store. |
-| `actions?: ActionMap` | Registered actions (from `defineActions`). |
-| `input?: { controls }` | Input bindings (from `defineControls`). |
-| `focus?: { outliner? }` | Focus subsystem (keyboard/gamepad nav). |
-| `assets?: AssetLoadingOptions` | `{ preload: { bundles }, background: { bundles } }` |
 | `plugins?: PluginConfig[]` | **Source of truth for which plugins run.** |
-| `i18n?: i18nOptions` | Locales + file map. |
-| `captions?: CaptionsOptions` | Closed-captions config. |
-| `resizer?: ResizerPluginOptions` | `{ minWidth, minHeight, letterbox, center }` viewport shape. |
-| `resizeToContainer?: boolean` | Auto-fit canvas to the mount element. |
-| `autoDensity?: boolean` | PixiJS DPI handling. |
-| `resolution?: number` | DPI scale factor. |
-| `splash?: SplashOptions` | Splash screen config. |
-| `logger?: LoggerMode` | Verbosity. |
+| `assets?: AssetLoadingOptions` | `{ preload: { bundles }, background: { bundles } }` |
+| **Screen** | |
 | `orientation?: 'portrait' \| 'landscape' \| { lock, overlay? }` | Lock the game to one orientation on every target. Unset means no lock. The string is shorthand for `{ lock: '...' }`. Write the lock as a string literal (the build and CLI read it by parsing the file). `caper native android` writes it into `AndroidManifest.xml`, `caper native ios` into `Info.ios.plist`, `caper native init` opens a 450x800 window for portrait, the PWA manifest's `orientation` defaults to it, and in a mobile browser (not desktop, not Tauri) a "rotate your device" overlay covers and pauses the game while the device is held the wrong way. |
 | `orientation.overlay?: false \| { text?, background?, color?, fontFamily?, className?, element? }` | Restyle that overlay; `element: () => HTMLElement` replaces it, `false` turns off the overlay and its pause (`app.orientation.onMismatchChanged` / `app.orientation.mismatched` still report). |
+| `resizer?: ResizerPluginOptions` | `{ minWidth, minHeight, letterbox, center }` viewport shape. |
+| `resizeToContainer?: boolean` | Auto-fit canvas to the mount element. |
+| `breakpoints?: Partial<BreakpointsConfig>` | Width tiers and named layout modes (from `defineBreakpoints`). |
+| `autoDensity?: boolean` | PixiJS DPI handling. |
+| `resolution?: number` | DPI scale factor. |
+| **Scenes** | |
+| `defaultSceneLoadMethod?: LoadSceneMethod` | `'immediate' \| 'exitEnter' \| 'enterExit' \| 'enterBehind' \| 'transitionExitEnter' \| 'exitTransitionEnter'` |
+| `sceneTransition?: typeof SceneTransition` | Transition animation class. |
+| `splash?: SplashOptions` | Splash screen config. |
+| `useHash?: boolean` | Use URL hash for scene nav (deep links). On in dev, off in a build. |
+| `sceneGroupOrder?: string[]` | Order for the debug scene picker. |
+| **Input** | |
+| `actions?: ActionMap` | Registered actions (from `defineActions`). |
+| `input?: { controls }` | Input bindings (from `defineControls`). |
+| `gesture?: Partial<GesturePluginOptions>` | Pinch and pan: which pointers, and how far before one starts. |
+| `focus?: { outliner? }` | Focus subsystem (keyboard/gamepad nav). |
+| `accessibility?: boolean` | Real page buttons for screen readers and the Tab key. On by default. See §12.4. |
+| **Sound and text** | |
+| `useVoiceover?: boolean` | Enable VO + captions subsystem. |
+| `captions?: CaptionsOptions` | Closed-captions config. |
+| `i18n?: i18nOptions` | Locales + file map. |
+| `defaultTextStyle?: Partial<TextStyle>` | Global text defaults. |
+| `defaultDropShadow?: TextDropShadow` | Global drop shadow defaults. |
+| **Saving** | |
+| `data?: Partial<IDataAdapterOptions>` | `{ initial, backupKeys }` for the store. |
+| `useStore?: boolean` | Enable reactive store. |
+| **Tools** | |
+| `logger?: LoggerMode` | `'development' \| 'default' \| 'disabled'`. Console verbosity. |
+| `showStats?: boolean` | Show the stats panel. On in dev, off in a build. |
+| `showSceneDebugMenu?: boolean` | Menu that jumps to any scene. On in dev, off in a build. Also turns on `useHash`. |
+| `automation?: boolean` | Turn on `Caper.automation` in a build (always on in dev). |
+| `gsap?: Partial<GSAPPluginOptions>` | GSAP config + custom eases. |
+| `useSpine?: boolean` | Enable Spine 2D integration. |
+| `useWasm?: boolean` | Only for a direct `import` of a `.wasm` file. Restart the dev server after changing it. |
 
 Plus all standard PixiJS `ApplicationOptions` (`antialias`, `width`, `height`, etc.).
 
@@ -506,7 +541,9 @@ Orientation overlay, customized or replaced:
 ```ts
 // shorthand: lock to portrait with the default overlay
 export default defineConfig({ id: 'my-game', orientation: 'portrait' });
+```
 
+```ts
 // object form: same lock, custom overlay
 export default defineConfig({
   id: 'my-game',
@@ -514,7 +551,9 @@ export default defineConfig({
   // also: background, color, fontFamily, className (style it in your CSS),
   // element: () => myOwnElement, or overlay: false to draw nothing and react yourself
 });
+```
 
+```ts
 // with overlay: false
 app.orientation.onMismatchChanged.connect((mismatched) => (mismatched ? app.pause() : app.resume()));
 ```
@@ -542,7 +581,8 @@ plugins: [
 ```
 
 `autoLoad: false` defers `initialize()` until you call
-`app.loadPlugin('rive')`. Options are passed to the plugin's `initialize()`.
+`app.loadPlugin('rive')`. Options are passed to the plugin's `initialize()`,
+and are typed from its first parameter.
 
 **Source references:** [src/utils/define.ts](../src/utils/define.ts),
 [src/core/config.ts](../src/core/config.ts),
@@ -555,6 +595,7 @@ plugins: [
 ### 5.1 Class shape
 
 ```ts
+// no-check: lifecycle API signature sketch
 export class Scene<Props = void> extends Container implements IScene {
   public readonly id: string;
   public props: Props;                 // set before initialize() runs
@@ -631,12 +672,12 @@ class LevelScene extends Scene<{ levelId: number; difficulty: 'easy' | 'hard' }>
 Load it typed:
 
 ```ts
-app.scenes.load('level', { levelId: 3, difficulty: 'easy' });
+app.scenes.loadScene('level', { levelId: 3, difficulty: 'easy' });
 ```
 
 ### 5.6 Switching scenes
 
-`app.scenes.load(id, props?)` from `SceneManagerPlugin`. Transition shape
+`app.scenes.loadScene(id, props?)` from `SceneManagerPlugin`. Transition shape
 controlled by the config's `defaultSceneLoadMethod` (one of: `immediate`,
 `exitEnter`, `enterExit`, `enterBehind`, `transitionExitEnter`,
 `exitTransitionEnter`) or by providing an explicit method argument.
@@ -699,13 +740,13 @@ Definition in [src/mixins/factory/const.ts](../src/mixins/factory/const.ts)
 | --- | --- |
 | `existing(entity, props?)` | Wrap an already-instantiated object with position/scale/pivot/anchor resolution. Use for 3rd-party or hand-constructed instances. |
 | `container(props?)` | `ContainerProps`. A `@caperjs/core` Container (Animated + WithSignals + Factory). |
-| `particleContainer(props?)` | `ParticleContainerProps`. |
+| `particleContainer(props?)` | `ParticleContainerProps`. See `dynamicProperties` on `ParticleContainer` (§10). |
 | `sprite(props?)` | `{ asset, sheet, anchor, x, y, scale, alpha, label, layout, ... }`. `asset` is a string ID from the asset manifest — **not** a raw Texture. |
 | `tilingSprite(props?)` | Same as sprite + tiling. |
 | `animatedSprite(props?)` | `{ sheet, animations, animation, autoPlay, autoUpdate, animationSpeed, ... }`. |
 | `graphics(props?)` | Empty Graphics; draw on it afterwards. |
 | `svg({ ctx, ... })` | Pixi Graphics from SVG context. `ctx` required. |
-| `text(props?)` | `{ text, style: { fontFamily, fontSize, fill, ... }, anchor, roundPixels, layout, ... }`. Text style is **flattened** at the top level (no nested `{ style: {} }` required). |
+| `text(props?)` | `{ text, style: { fontFamily, fontSize, fill, ... }, anchor, roundPixels, layout, ... }`. Font settings go inside `style`. |
 | `htmlText(props?)` | Same shape as `text`, uses Pixi `HTMLText`. Note: only sees fonts loaded via `loadWebFont` — not CSS @font-face. |
 | `bitmapText(props?)` | Same as `text`; no `resolution`. |
 | `button(props)` | See §7.2. `textures.default` required. |
@@ -725,6 +766,7 @@ Definition in [src/mixins/factory/const.ts](../src/mixins/factory/const.ts)
 Most methods auto-resolve these from a single props object:
 
 ```ts
+// no-check: property catalog, not an object literal
 {
   x, y, position,                     // PositionProps
   scale, scaleX, scaleY,              // ScaleProps
@@ -734,6 +776,8 @@ Most methods auto-resolve these from a single props object:
   layout: { ... },                    // LayoutProps — @pixi/layout keys
 }
 ```
+
+Only names on the method's `*Props` type compile; typos fail `tsc`, and custom fields belong on the instance after `add`/`make`.
 
 ### 6.3 Canonical snippet
 
@@ -764,9 +808,13 @@ this.container.add.text({
 Add project-specific factories via `Factory(extensions)`:
 
 ```ts
-class MyContainer extends Factory({ customBadge: (props) => new Badge(props) }) {}
+import { Container, Factory, type FactoryMethods } from '@caperjs/core';
+
+class Badge extends Container { constructor(public label: string) { super(); } }
+type BadgeFactory = FactoryMethods & { customBadge: (label: string) => Badge };
+class MyContainer extends Factory<BadgeFactory>({ customBadge: (label: string) => new Badge(label) }) {}
 const c = new MyContainer();
-c.add.customBadge({ /* ... */ });
+c.add.customBadge('New');
 ```
 
 That adds the method to one class. To add a method to **every** container
@@ -788,10 +836,11 @@ factory resolution.
 
 ### 7.1 `FlexContainer` — Yoga flexbox
 
-Backed by `@pixi/layout`. Requires `useLayout: true` in config. Signature at
+Backed by `@pixi/layout`, which loads for every app. Signature at
 [src/ui/FlexContainer.ts](../src/ui/FlexContainer.ts).
 
 ```ts
+// no-check: option type catalog, not a factory call
 this.add.flexContainer({
   bindTo?: ContainerLike,               // bind size to another container
   bindToAppSize?: boolean,              // bind to app viewport
@@ -829,11 +878,14 @@ this.add.button({
     disabled: 'button/disabled',
   },
   sounds: { click: 'click', hover: 'hover' },
-  action: { id: 'start_game', data: { level: 1 } },  // dispatches via app.actions
-  label: { text: 'Play', style: { fontSize: 24 } },  // optional child text
-  anchor: 0.5,
+  text: 'Play',              // shorthand for textLabel.text when not already set
+  action: 'start_game',      // shorthand for actions.click; object or callback also OK
 });
 ```
+
+Explicit `textLabel` / `actions.click` win over `text` / `action`. Pixi `label`
+is the debug name, not button copy. Same shorthands work on `make.button`, `new Button`,
+and Solid view pass-through.
 
 Signals on the button: `onDown`, `onUp`, `onOver`, `onOut`, `onClick`,
 `onEnabled`, `onDisabled`, `onKeyboardEvent`, `onDestroy`.
@@ -870,11 +922,13 @@ app.popups.hidePopup('confirm');
 ### 7.4 `Toast` / `Toaster`
 
 Programmatic toast notifications. Build a `Toaster` via `this.add.toaster()`
-then push toasts to it. Also available as `app.popups.toast(...)`.
+then push toasts to it with `toaster.show({ message, duration })`. Duration is in milliseconds.
 
 ### 7.5 `UICanvas` — HUD root layer
 
-A FlexContainer preset for app-size-bound HUDs. Use as the root of in-game UI.
+Screen-frame HUD: nine regions, safe-area padding, `addElement` / `bindElement`.
+It is still a Pixi `Container`, but **`hud.add.*` is a TypeScript error**. Use
+`hud.addElement(child, { align })` or `hud.make.*` then `addElement`.
 
 It pads by the device safe-area insets (notch, camera hole, gesture bar) by
 default. `useSafeArea: false` turns that off; `{ top: false }` turns off one
@@ -883,6 +937,7 @@ edge, e.g. to let corner buttons sit in a punch-hole phone's camera strip:
 ```ts
 import { isAndroid, isTauri } from '@caperjs/core';
 const hud = this.add.uiCanvas({ useAppSize: true, useSafeArea: isTauri && isAndroid ? { top: false } : true });
+hud.addElement(hud.make.text({ text: 'Score: 0' }), { align: 'top left' });
 ```
 
 ### 7.6 `Joystick` — virtual stick
@@ -908,7 +963,7 @@ const list = this.add.scrollBox({
   direction: 'vertical',
   drag: true,
   wheel: true,
-  followFocus: true,
+  followFocus: true, // Tab and screen readers scroll to a control; a hover or a touch does not
 });
 
 const stack = list.content.add.flexContainer({
@@ -945,23 +1000,40 @@ Registered by default — **do not** list them in `plugins: [...]`. Source:
 
 | ID | `app.X` | Primary methods |
 | --- | --- | --- |
-| `lookup` | `app.lookup` | `add(id, obj)`, `get(id)`, `remove(id)` — id-based game-object registry. |
-| `webEvents` | `app.webEvents` | `onResize`, `onVisibilityChange`, `onBlur`, `onFocus` signals. |
-| `fullscreen` | `app.fullscreen` | `toggle()`, `enter()`, `exit()`, `isActive`. |
-| `resizer` | `app.resizer` | `onResize` signal + `size`, driven by `config.resizer`. |
+| `lookup` | `app.lookup` | `getChildAtPath(path)`, `getPathForChild(container)`, `getChildrenAtPaths(...paths)` for container paths. |
+| `webEvents` | `app.webEvents` | `onResize`, `onVisibilityChanged`, `onOrientationChanged` signals. |
+| `fullscreen` | `app.fullScreen` | `toggleFullScreen()`, `setFullScreen(value)`, `isFullScreen`, `onFullScreenChange`. |
+| `resizer` | `app.resizer` | `size`, driven by `config.resizer`. |
 | `assets` | `app.assets` | `loadAssets(list)`, `loadBundles(ids)`, `loadSceneAssets(scene)`, `unloadSceneAssets(scene)`. Signals: `onLoadStart`, `onLoadProgress`, `onLoadComplete`, required / background variants. |
-| `scenes` | `app.scenes` | `load(id, props)`, `onSceneChangeStart`, `onSceneChangeComplete`, `current`. |
+| `scenes` | `app.scenes` | `loadScene(id, props)`, `onSceneChangeStart`, `onSceneChangeComplete`, `currentScene`. |
 | `actions` | `app.actions(id)` | Returns the action's signal. `.connect(cb, order?)`. |
 | `input` | `app.input` | Pointer / gamepad / touch state. |
 | `keyboard` | `app.keyboard` | Raw keyboard listener. Normally use `actions` instead. |
 | `focus` | `app.focus` | `add(entity, layerId, active)`, `addFocusLayer(id)`, `removeFocusLayer(id)`, `setFocusLayer(id)`. Outliner provided via `config.focus.outliner`. |
-| `popups` | `app.popups` | `showPopup(id, config?)`, `hidePopup(id)`, `toast(config)`. |
-| `audio` | `app.audio` | `play(id, opts)`, `stop`, `pause`, groups (`music`, `sfx`, `vo`). |
-| `i18n` | `app.i18n` | `t(key, params?)`, `setLocale(id)`, `currentLocale`. Keys typed via `AppLocaleKeys`. |
-| `timers` | `app.timers` | `delay(ms)`, `every(ms, cb)`, scene-scoped via `WithSignals`. |
+| `popups` | `app.popups` | `showPopup(id, config?)`, `hidePopup(id)`. Use `this.add.toaster()` for toasts. |
+| `audio` | `app.audio` | `play(id, channel, opts?)`, `stop`, `pause`, channels (`music`, `sfx`, `voiceover`). |
+| `i18n` | `app.i18n` | `t(key, params?)`, `setLocale(id)`, `locale`. Keys typed via `AppLocaleKeys`. |
+| `timers` | `app.timers` | `createTimer({ duration, autoStart: true, onComplete })`; set `loop: true` to repeat. |
+| `motion` | `app.motion` | `reduced`, `onChange`. Optional motion.reduced in defineConfig (boolean or system). |
 
 Access any plugin by ID: `app.getPlugin('firebase')`. Typed via
 `AppTypeOverrides['Plugins']` — typos fail at compile time.
+
+### 8.1 Decorative motion (`app.motion`)
+
+Built-in `MotionPlugin` (`app.motion`). Omit `motion` in config to keep full
+decorative motion (`reduced: false`). Set `motion: { reduced: 'system' }` to follow
+the device, or use a boolean. Nothing is persisted.
+
+```ts
+app.motion.reduced = 'system';
+app.motion.onChange.connect((reduced) => { /* UI refresh */ });
+```
+
+When `app.motion.reduced` is `true`, `Animated` `shake` / `pulse` / `bob` resolve
+immediately unless `{ always: true }`; active utility tweens are killed and transforms
+restored if reduced turns on mid-tween. `animate` / scene transitions are unchanged.
+`@caperjs/plugin-klipp` `CameraRig.shake` uses the same rules.
 
 **Source references:** [src/plugins/defaults.ts](../src/plugins/defaults.ts)
 for the full list, individual plugin sources under [src/plugins/](../src/plugins/).
@@ -1133,7 +1205,7 @@ Under [src/display/](../src/display/).
 | `SceneTransition` | Full-screen entry/exit animation container. |
 | `AnimatedSprite` | Caper wrapper over PixiJS AnimatedSprite — accepts `{ sheet, animations, animation, autoPlay, autoUpdate, animationSpeed }`. |
 | `SpineAnimation<Names>` | Typed Spine wrapper. Animation-name union via generic. |
-| `ParticleContainer` | Pixi ParticleContainer with Caper factory/resolve semantics. |
+| `ParticleContainer` | Pixi ParticleContainer + Caper lifecycle. Ticker `update` leaves static buffers alone; Pixi uploads only `dynamicProperties` each frame (position default). Call `update()` with no argument after static property changes. Per-frame rotation, scale, alpha, tint, or texture: `dynamicProperties: { rotation: true, vertex: true, color: true, uvs: true }`. |
 | `Svg` | Graphics from SVG context. |
 | `Camera` | Camera controller for following/constraining entities. |
 
@@ -1252,6 +1324,10 @@ outright because it is a whole set of tiers. `assets: false` turns the pipeline
 off, and `assets: { pngFallback: true }` keeps the png twins that a production
 build otherwise prunes.
 
+AVIF is opt-in and experimental: `caper({ assets: { compression: { avif: true } } })`
+ships an `.avif` next to each `.webp`. Pixi loads AVIF where the browser supports
+it and falls back to WebP. Image builds take longer and `dist` gets bigger.
+
 Removed in 0.2.0: `.assetpack.mjs`. If one exists at the app root, Caper
 via `import()` and merges it in. Only needed when injecting custom pipes.
 
@@ -1304,7 +1380,7 @@ all connections on `destroy()`. Use `addSignalConnection(conn)` to register a
 connection for auto-cleanup.
 
 Common framework signals:
-- `app.onResize`, `app.webEvents.onVisibilityChange`
+- `app.onResize`, `app.webEvents.onVisibilityChanged`
 - `app.scenes.onSceneChangeStart`, `onSceneChangeComplete`
 - `app.assets.onLoadStart`, `onLoadProgress`, `onLoadComplete`
 - `scene.onDestroy`, `button.onClick`, `popup.onHide`
@@ -1314,17 +1390,17 @@ Common framework signals:
 See [src/store/Store.ts](../src/store/Store.ts).
 
 ```ts
-// Save to the firebase adapter
-await app.store.save('firebase', 'playerData', { score: 100 });
+// Save through a plugin that implements IStorageCapability, such as plugin-tauri
+await app.store.save('tauri', 'playerData', { score: 100 });
 
 // Load
-const data = await app.store.load('firebase', 'playerData');
+const data = await app.store.load('tauri', 'playerData');
 
 // Save to all storage-capable plugins
 await app.store.save('*', 'playerData', data);
 
 // Type-safe adapter lookup
-const firebase = app.store.getAdapter<IFirebasePlugin>('firebase');
+const adapter = app.store.getAdapter('tauri');
 
 // Error signal
 app.store.onError.connect(({ adapterId, operation, key, error }) => { /* ... */ });
@@ -1347,7 +1423,7 @@ class MyThing extends Focusable(Interactive(Container)) {}
 | `WithSignals` | `signalConnections` collection; `addSignalConnection(c)`; auto-disconnect on `destroy()`. Use `connectAction(...)` for action-scoped connections. |
 | `Factory(extensions?)` | `this.add.*` / `this.make.*`. See §6. |
 | `Interactive` | Pointer-event signals: `onInteraction('pointerdown' | 'pointerup' | 'pointerover' | 'pointerout' | 'pointerupoutside' | 'pointermove').connect(cb)`. |
-| `Focusable` | Participates in keyboard/gamepad focus stack. Works with `app.focus`. |
+| `Focusable` | Makes a control of your own class: keyboard focus, and found by screen readers. Works with `app.focus`. See §12.4. |
 
 **Source references:** [src/signals/Signal.ts](../src/signals/Signal.ts),
 [src/store/Store.ts](../src/store/Store.ts),
@@ -1355,6 +1431,38 @@ class MyThing extends Focusable(Interactive(Container)) {}
 [src/mixins/signals.ts](../src/mixins/signals.ts),
 [src/mixins/interaction.ts](../src/mixins/interaction.ts),
 [src/mixins/focus.ts](../src/mixins/focus.ts).
+
+### 12.4 Keyboard and screen readers
+
+Caper puts a real but invisible button in the page for every `Button`, every `Input`, every object made with
+`Focusable`, and every other object with `accessible = true`. Screen readers list them, Tab moves between them, and
+Enter, Space or a screen reader press works like a click. You do not have to register anything.
+
+```ts
+this.add.button({ textures: { default: 'play' }, accessibleTitle: 'Play' });
+this.add.button({ textures: { default: 'leaf' }, accessible: false }); // only a picture: leave it out
+```
+
+- **Name every control.** A control with visible text already has a name. A picture needs `accessibleTitle`. In dev,
+  Caper warns about a control without one.
+- `accessibleTitle` is the name ("Sound: on"), without the word "button". `accessibleHint` is an extra description.
+  Leave it out when it only repeats the name.
+- An `Input` is named after its placeholder. What the player types is never part of a name.
+- Change the name when the state changes: `button.accessibleTitle = 'Sound: off'`.
+- Set `enabled = false` on a button that cannot be used now. It stays in the list and is read as unavailable.
+- The Tab order is the order in which the objects were added to the scene.
+- While a popup is up, only its controls are listed.
+- Use a focus layer (`app.focus.addFocusLayer`, `app.focus.add`) for another Tab order. The controls of the other
+  layers are not listed. The ones that are in no layer always are.
+- For a menu of your own that is not a popup, set `accessibleChildren = false` on the container of the game while the
+  menu is open. Nothing in it is listed then.
+- Hide what the player cannot use with `visible = false`: it leaves the list. A control that is only off the screen
+  stays in it, so that a long list can be reached to its end. Scroll to such a control in its `onFocusIn` signal.
+- For text that is not a control, set `accessible = true` and `accessibleType = 'p'`.
+- Enter and Space do not reach your own shortcuts while a page button has the focus. Other keys do.
+- `app.focus.keyboardActive` is true while the player uses the keyboard or a screen reader. Use it to show key hints.
+- `accessibility: false` in the config turns all of this off. Tab then only visits the controls of the current focus
+  layer, so add them to one.
 
 ---
 
@@ -1405,8 +1513,10 @@ npx caper add entity Car --3d   # src/entities/Car.ts, an Entity3D subclass
 
 ```ts
 // caper.config.ts
-plugins: ['3d'],                       // or ['3d', { options: { quality: 'low' } }]
+export default defineConfig({ id: 'my-game', plugins: ['3d'] });
+```
 
+```ts
 // any Scene. No import needed: caper-app.d.ts pulls the plugin's types in.
 const view = this.add.view3d({
   camera: { position: [0, 1.5, 4], lookAt: [0, 0, 0], fitAspect: 16 / 9 },
@@ -1449,7 +1559,9 @@ export default class Car extends Entity3D<{ color?: number }> {
     this.rotation.y += 0.02 * this.app.ticker.deltaTime;
   }
 }
+```
 
+```ts
 // in a scene
 const car = view.add.entity('car', { color: 0x4a90d9, x: -2, y: 0.3 });
 ```
@@ -1553,7 +1665,7 @@ Augments `AppTypeOverrides` with unions derived from disk:
 These narrow runtime APIs:
 
 ```ts
-app.scenes.load('unknown-scene');  // ← compile error
+app.scenes.loadScene('unknown-scene');  // ← compile error
 app.getPlugin('typo');             // ← compile error
 app.popups.showPopup('confirm');   // ← typed
 app.i18n.t('home.title');          // ← typed
@@ -1564,6 +1676,7 @@ app.i18n.t('home.title');          // ← typed
 Generated from AssetPack's `assets.json`:
 
 ```ts
+// no-check: generated union type sketch
 type AssetTextures = 'caper' | 'hero' | 'button/default' | /* ... */ ;
 type AssetTexturesIn<'game'> = /* textures in the 'game' bundle only */ ;
 type AssetAudio = 'music/main' | 'sfx/jump' | /* ... */ ;
@@ -1622,11 +1735,11 @@ export default class LevelScene extends Scene<{ id: number }> {
 }
 ```
 
-Load it: `app.scenes.load('level', { id: 1 })`. Details: §5.
+Load it: `app.scenes.loadScene('level', { id: 1 })`. Details: §5.
 
 ### 15.2 Switch scene with typed props
 
-Declare `Scene<Props>` generic, then `app.scenes.load(id, props)` is fully typed.
+Declare `Scene<Props>` generic, then `app.scenes.loadScene(id, props)` is fully typed.
 Details: §5.5.
 
 ### 15.3 Add a popup
@@ -1677,6 +1790,7 @@ Details: §5.3.
 const actions = defineActions(contexts, { jump: { context: ['game'] } });
 const controls = defineControls(actions, buttons, {
   keyboard: { down: { jump: 'Space' } },
+  touch: {},
 });
 ```
 
@@ -1693,10 +1807,11 @@ Details: §4.3.
 ### 15.9 Show a toast
 
 ```ts
-app.popups.toast({ message: 'Saved', duration: 2 });
+const toaster = this.add.toaster({ position: 'top right' });
+toaster.show({ message: 'Saved', duration: 2000 });
 ```
 
-Or attach a scene-local `Toaster` via `this.add.toaster({...})`.
+Duration is in milliseconds.
 
 ### 15.10 Persist data
 
@@ -1708,8 +1823,8 @@ export const dataSchema = defineData({ score: 0 });
 app.data.set('score', 100);
 const s = app.data.get('score');   // typed: number
 
-// persist to firebase
-await app.store.save('firebase', 'playerData', app.data.toJSON());
+// save through a plugin that can store data, such as plugin-tauri
+await app.store.save('tauri', 'playerData', app.data.get());
 ```
 
 Details: §4.4, §12.2.
@@ -1719,7 +1834,9 @@ Details: §4.4, §12.2.
 ```ts
 // src/locales/en.ts
 export default { 'home.title': 'Welcome', 'play': 'Play' };
+```
 
+```ts
 // usage
 this.add.text({ text: app.i18n.t('home.title') });
 await app.i18n.setLocale('fr');
@@ -1749,15 +1866,16 @@ Details: §6.1 (`spine`), §10.
 ```ts
 const hud = this.add.uiCanvas({ /* app-sized */ });
 
-const topBar = hud.add.flexContainer({
+const topBar = this.make.flexContainer({
   layout: {
     width: 'intrinsic', height: 60,
     flexDirection: 'row', justifyContent: 'space-between', padding: 12,
   },
 });
+hud.addElement(topBar, { align: 'top' });
 
 topBar.add.text({ text: `Score: ${score}`, style: { fontSize: 20 } });
-topBar.add.button({ textures: { default: 'button/pause' }, action: { id: 'toggle_pause' } });
+topBar.add.button({ textures: { default: 'button/pause' }, action: 'toggle_pause' });
 ```
 
 Details: §7.1, §7.5.
@@ -1765,16 +1883,19 @@ Details: §7.1, §7.5.
 ### 15.14 Consume firebase
 
 ```ts
+import type { FirebasePlugin } from '@caperjs/plugin-firebase';
+
 // in a scene
-const firebase = this.app.getPlugin('firebase');
-await firebase.save('save-slot-1', { score: 100 });
-const data = await firebase.load('save-slot-1');
+const firebase = this.app.getPlugin<FirebasePlugin>('firebase');
+await firebase.save('playerData', { score: 100 }, 'save-slot-1');
+const data = await firebase.getDocumentById('playerData', 'save-slot-1');
 ```
 
-Via store facade (works with any storage adapter):
+Firebase is not part of the store facade. `app.store` takes any plugin that implements `IStorageCapability`, such as
+`plugin-tauri`:
 
 ```ts
-await this.app.store.save('firebase', 'save-slot-1', { score: 100 });
+await this.app.store.save('tauri', 'save-slot-1', { score: 100 });
 ```
 
 ---
@@ -1799,6 +1920,11 @@ After renaming source font files, delete `.assetpack/` so AssetPack
 re-processes.
 
 ### 16.2 Verify in the running app
+
+Verify: `npx caper check` after edits, `npx caper verify` before you say done.
+`check` regenerates types, type-checks, and validates `caper.config.ts`.
+`verify` adds `doctor` and, with `--url`, an automation probe against a server
+that is already running (it never starts one).
 
 Type-check and build don't catch UI/scene/asset regressions. After changes:
 
@@ -1887,7 +2013,7 @@ in `caper.config.ts`, or env `VITE_CAPER_AUTOMATION=true` at build time. When on
 ```ts
 // in the main scene's initialize(), or wherever the game state lives
 this.app.automation?.registerStateGetter(() => this.store.snapshot());
-this.store.onChanged.connect((s) => this.app.automation?.notifyStateChanged(s));
+this.store.onChanged.connect((s: unknown) => this.app.automation?.notifyStateChanged(s));
 ```
 
 Keep the snapshot plain data (no display objects) so predicates stay cheap and
@@ -1909,6 +2035,7 @@ npx caper agent probe http://localhost:3000/ --action fire --until "s => s && s.
 Write your own only when you need more than actions + one predicate:
 
 ```ts
+// no-check: playwright is not installed here
 import { chromium } from 'playwright';
 const browser = await chromium.launch();   // headless; { headless: false } only when a human watches
 const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
@@ -1977,6 +2104,7 @@ pnpm add @caperjs/solid solid-js
 ```ts
 // vite.config.ts
 import { caper } from '@caperjs/core/vite';
+import { defineConfig } from 'vite';
 
 export default defineConfig({ plugins: [caper({ solid: true })] });
 ```
@@ -2159,21 +2287,21 @@ Flat jump table. Name → section → one-line.
 | `app.actions(id)` | §8 | Returns the action's signal. |
 | `app.assets.loadBundles(ids)` | §8, §11.5 | Load named bundles. |
 | `app.assets.loadSceneAssets(scene)` | §8 | Load a scene's declared bundles. |
-| `app.audio.play(id, opts)` | §8 | Play a sound by manifest ID. |
+| `app.audio.play(id, channel, opts?)` | §8 | Play a sound by manifest ID. |
 | `app.data.get(key)` / `.set(key, v)` | §4.4, §15.10 | Typed store access. |
 | `app.focus.addFocusLayer(id)` | §8 | New focus layer. |
-| `app.fullscreen.toggle()` | §8 | Request fullscreen. |
+| `app.fullScreen.toggleFullScreen()` | §8 | Request fullscreen. |
 | `app.getPlugin<T>(id)` | §8 | Typed plugin lookup. |
 | `app.i18n.t(key, params?)` | §8 | Translate. |
 | `app.i18n.setLocale(id)` | §8 | Switch locale. |
-| `app.lookup.add/get/remove(id)` | §8 | Object ID registry. |
+| `app.lookup.getChildAtPath(path)` | §8 | Find a container by path. |
 | `app.popups.showPopup(id, config?)` | §7.3, §8 | Show a popup. |
-| `app.popups.toast(config)` | §7.4, §8 | Push a toast. |
+| `this.add.toaster({ position: 'top right' })` | §7.4, §15.9 | Create a toaster. |
 | `app.resizer.size` | §8 | Current viewport. |
-| `app.scenes.load(id, props?)` | §5.6, §8 | Switch scenes. |
+| `app.scenes.loadScene(id, props?)` | §5.6, §8 | Switch scenes. |
 | `app.store.save(adapter, key, data)` | §12.2 | Persist via storage adapter. |
 | `app.store.load(adapter, key)` | §12.2 | Read via storage adapter. |
-| `app.timers.delay(ms)` | §8 | Scene-scoped timer. |
+| `app.timers.createTimer({ duration, autoStart: true, onComplete })` | §8 | Create a timer. |
 | `Animated.animate(props)` | §12.3 | GSAP animation. |
 | `Animated.shake()` / `.pulse()` / `.bob()` | §12.3 | Preset animations. |
 | `this.add.*` / `this.make.*` | §6 | Factory methods on any Container subclass. |

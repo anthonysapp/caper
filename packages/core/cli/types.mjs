@@ -39,41 +39,49 @@ function findPlugin(config, name) {
  * Generate `caper-app.d.ts` and optionally `caper-assets.d.ts` for a project.
  *
  * @param {string} root - project root (where vite.config.ts / caper.config.ts live)
- * @param {{ assets?: boolean }} [options]
- * @returns {Promise<{ appTypes: string, assetTypes: string | null }>}
+ * @param {{ assets?: boolean, quiet?: boolean }} [options]
+ * @returns {Promise<{ appTypes: string, assetTypes: string | null, warnings: string[] }>}
  */
-export async function generateTypes(root, { assets = true } = {}) {
-  const { resolveConfig } = await import('vite');
-  const config = await resolveConfig({ root, logLevel: 'warn' }, 'serve', 'development');
+export async function generateTypes(root, { assets = true, quiet = false } = {}) {
+  const write = process.stdout.write;
+  if (quiet) process.stdout.write = () => true;
+  try {
+    const { resolveConfig } = await import('vite');
+    const config = await resolveConfig({ root, logLevel: quiet ? 'silent' : 'warn' }, 'serve', 'development');
 
-  const caperConfigPlugin = findPlugin(config, 'vite-plugin-caper-config');
-  if (!caperConfigPlugin) {
-    throw new Error("caper() is not in this project's vite.config — nothing to generate");
+    const caperConfigPlugin = findPlugin(config, 'vite-plugin-caper-config');
+    if (!caperConfigPlugin) {
+      throw new Error("caper() is not in this project's vite.config — nothing to generate");
+    }
+    if (!caperConfigPlugin.api?.generateTypes) {
+      throw new Error(
+        "the caper() preset in this project's vite.config predates `caper types` — the CLI and `@caperjs/core/vite` must come from the same @caperjs/core install (>= 0.6.0)",
+      );
+    }
+
+    const assetpackPlugin = findPlugin(config, 'vite-plugin-assetpack');
+    const assetTypesPlugin = findPlugin(config, 'vite-plugin-asset-types');
+
+    if (assets && assetpackPlugin) {
+      await assetpackPlugin.api.runOnce();
+    }
+
+    // Without a fresh pack, the list of bundles can be older than the scenes that name them.
+    const warnings = await caperConfigPlugin.api.generateTypes({ quiet, checkBundles: assets });
+
+    if (assets && assetTypesPlugin) {
+      await assetTypesPlugin.api.generateTypes();
+    }
+
+    const typesDir = path.resolve(root, 'src', 'types');
+    return {
+      appTypes: path.join(typesDir, APP_DTS),
+      assetTypes: assets && assetTypesPlugin ? path.join(typesDir, ASSET_DTS) : null,
+      warnings: warnings ?? [],
+    };
+  } finally {
+    if (quiet) process.stdout.write = write;
   }
-  if (!caperConfigPlugin.api?.generateTypes) {
-    throw new Error(
-      "the caper() preset in this project's vite.config predates `caper types` — the CLI and `@caperjs/core/vite` must come from the same @caperjs/core install (>= 0.6.0)",
-    );
-  }
-
-  const assetpackPlugin = findPlugin(config, 'vite-plugin-assetpack');
-  const assetTypesPlugin = findPlugin(config, 'vite-plugin-asset-types');
-
-  if (assets && assetpackPlugin) {
-    await assetpackPlugin.api.runOnce();
-  }
-
-  await caperConfigPlugin.api.generateTypes();
-
-  if (assets && assetTypesPlugin) {
-    await assetTypesPlugin.api.generateTypes();
-  }
-
-  const typesDir = path.resolve(root, 'src', 'types');
-  return {
-    appTypes: path.join(typesDir, APP_DTS),
-    assetTypes: assets && assetTypesPlugin ? path.join(typesDir, ASSET_DTS) : null,
-  };
 }
 
 /**

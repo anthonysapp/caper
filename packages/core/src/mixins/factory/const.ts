@@ -31,6 +31,7 @@ import {
   GraphicsProps,
   HTMLTextProps,
   ParticleContainerProps,
+  SpineAnimationProps,
   SpineProps,
   SpriteProps,
   SvgProps,
@@ -42,7 +43,6 @@ import { getEntityCtor, getRegisteredEntityIds } from './registry';
 import { getUICtor, getRegisteredUIIds } from './ui-registry';
 import { buildFactoryMethod } from './schema';
 import {
-  resolveAnchor,
   resolvePivot,
   resolvePosition,
   resolveScale,
@@ -53,11 +53,11 @@ import {
 /**
  * Keys consumed by text-family factory builds (`text`, `htmlText`,
  * `bitmapText`). Shared here so the three schemas don't drift — each one
- * flattens `{text, style, roundPixels, resolution, anchor, pivot}` into
+ * flattens `{text, style, textureStyle, roundPixels, resolution, anchor, pivot}` into
  * the Pixi constructor options in `build`, so all those keys must be
  * excluded from the schema's unknown-keys passthrough.
  */
-const TEXT_CONSUMED_KEYS = ['text', 'roundPixels', 'resolution', 'style', 'anchor', 'pivot'] as const;
+const TEXT_CONSUMED_KEYS = ['text', 'roundPixels', 'resolution', 'style', 'textureStyle', 'anchor', 'pivot'] as const;
 
 // Pixi reads these ParticleContainer options only in its constructor (it builds the per-property
 // upload layout there), so they must go in, not be assigned afterwards by the factory passthrough.
@@ -68,7 +68,7 @@ const ParticleContainerConstructorKeys = [
   'roundPixels',
   'texture',
   'particles',
-] as (keyof ParticleContainerConfig)[];
+] as const satisfies readonly (keyof ParticleContainerConfig)[];
 
 /**
  * Factory method table consumed by the `Factory()` mixin. Almost every
@@ -114,16 +114,24 @@ export const defaultFactoryMethods = {
 
   sprite: buildFactoryMethod({
     build: (props?: Partial<SpriteProps>) =>
-      new Sprite(props ? resolveTexture(props) : undefined),
+      new Sprite(props ? (props.texture ?? resolveTexture(props)) : undefined),
     applies: ['position', 'scale', 'pivot', 'anchor'],
     exclude: ['asset', 'sheet'],
   }),
 
   tilingSprite: buildFactoryMethod({
-    build: (props?: Partial<TilingSpriteProps>) =>
-      new TilingSprite(props ? resolveTexture(props) : undefined),
+    build: (props?: Partial<TilingSpriteProps>) => {
+      const sprite = new TilingSprite(props ? (props.texture ?? resolveTexture(props)) : undefined);
+      // Pixi copies `x` and `y` from what it is given, so it cannot take a number or an array.
+      for (const key of ['tilePosition', 'tileScale'] as const) {
+        if (props?.[key] === undefined) continue;
+        const { x, y } = resolvePointLike(props[key]);
+        sprite[key].set(x, y);
+      }
+      return sprite;
+    },
     applies: ['position', 'scale', 'pivot', 'anchor'],
-    exclude: ['asset', 'sheet'],
+    exclude: ['asset', 'sheet', 'tilePosition', 'tileScale'],
   }),
 
   animatedSprite: buildFactoryMethod({
@@ -132,7 +140,7 @@ export const defaultFactoryMethods = {
     // the schema's `build` just forwards them. Position/scale/pivot are
     // applied by the helper from the same object.
     build: (props?: Partial<AnimatedSpriteProps>): AnimatedSprite => new AnimatedSprite(props),
-    applies: ['position', 'scale', 'pivot'],
+    applies: ['position', 'scale', 'pivot', 'anchor'],
     exclude: [
       'sheet',
       'texturePrefix',
@@ -140,7 +148,6 @@ export const defaultFactoryMethods = {
       'animations',
       'autoPlay',
       'autoUpdate',
-      'defaultAnimation',
       'reversible',
       'animationSpeed',
       'startIndex',
@@ -165,12 +172,8 @@ export const defaultFactoryMethods = {
   },
 
   text: buildFactoryMethod({
-    // Text flattens Pixi's nested `style: {...}` into top-level props for
-    // DX (e.g. `{fontFamily, fontSize, fill}` without the `style:` wrapper
-    // — see TextStyle type in props.ts). The build callback rebuilds the
-    // Pixi-shape options object, including `anchor`/`pivot` pre-resolved
-    // via `resolvePointLike(..., true)` the way the hand-written method
-    // did. Post-construct resolvers handle position/scale/pivot.
+    // `anchor` and `pivot` are resolved here because Pixi's constructor takes them.
+    // Position, scale and pivot are also applied after construction.
     build: (props?: Partial<TextProps>) =>
       new Text(
         props
@@ -179,6 +182,7 @@ export const defaultFactoryMethods = {
               roundPixels: props.roundPixels,
               resolution: props.resolution,
               style: props.style,
+              textureStyle: props.textureStyle,
               anchor: props.anchor ? resolvePointLike(props.anchor, true) : undefined,
               pivot: props.pivot ? resolvePointLike(props.pivot, true) : undefined,
             }
@@ -197,6 +201,7 @@ export const defaultFactoryMethods = {
               roundPixels: props.roundPixels,
               resolution: props.resolution,
               style: props.style,
+              textureStyle: props.textureStyle,
               anchor: props.anchor ? resolvePointLike(props.anchor, true) : undefined,
               pivot: props.pivot ? resolvePointLike(props.pivot, true) : undefined,
             }
@@ -292,12 +297,12 @@ export const defaultFactoryMethods = {
       }
       return entity;
     },
-    applies: ['position', 'scale', 'pivot', 'anchor'],
+    applies: ['position', 'scale', 'pivot'],
     exclude: ['data', 'autoUpdate', 'animationName', 'trackIndex', 'loop'],
   }),
 
   spineAnimation: <ANames extends string = string>(
-    props?: Partial<SpineProps>,
+    props?: Partial<SpineAnimationProps>,
   ): SpineAnimation<ANames> => {
     // Hand-written rather than schema-driven because `buildFactoryMethod`
     // can't carry the `<ANames>` generic through to the call site —
@@ -306,10 +311,9 @@ export const defaultFactoryMethods = {
     // requires the method itself to declare the generic.
     const entity = new SpineAnimation<ANames>(props);
     if (!props) return entity;
-    const { position, x, y, anchor, pivot, scale, scaleX, scaleY, ...rest } = props;
+    const { position, x, y, pivot, scale, scaleX, scaleY, ...rest } = props;
     resolvePosition({ position, x, y }, entity);
     resolveScale({ scale, scaleX, scaleY }, entity);
-    resolveAnchor(anchor, entity);
     resolvePivot(pivot, entity);
     resolveUnknownKeys(rest, entity);
     return entity;

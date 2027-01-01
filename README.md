@@ -95,7 +95,7 @@ export default class MenuScene extends Scene {
 }
 ```
 
-The Vite plugin discovers this file on next reload. The id `'menu'` is added to the generated `AppScenes` union, so `app.scenes.load('menu')` is fully typed.
+The Vite plugin discovers this file on next reload. The id `'menu'` is added to the generated `AppScenes` union, so `app.scenes.loadScene('menu')` is fully typed.
 
 ## Minimal plugin
 
@@ -136,6 +136,8 @@ pnpm packages:build             # build all @caperjs/plugin-*
 pnpm --filter @caperjs/core test # run framework tests
 pnpm plugin:create              # scaffold a new plugin package
 caper add scene MenuScene       # scaffold a new scene/plugin/entity/popup in a Caper app
+npx caper check                 # after edits: types, tsc, config validation
+npx caper verify                # before done: check + doctor (+ optional --url probe)
 ```
 
 ## License

@@ -25,8 +25,7 @@ for `this.add`/`this.make`, `WithSignals` for signal-connection lifecycle,
 
 **UICanvas** — `packages/core/src/ui/UICanvas.ts:124`. Construct via
 `this.add.uiCanvas({...})` (factory method, `UICanvasFactoryProps`) or
-`new UICanvas(config)` directly; throws in the constructor if
-`app.config.useLayout` isn't `true` (`UICanvas.ts:142-144`). Key config
+`new UICanvas(config)` directly. Key config
 (`UICanvasProps`, `UICanvas.ts:90-98`): `size`/`useAppSize` (bind to
 `app.size` and re-center every resize), `padding` (`Padding` or
 `PointLike`), `useSafeArea` (default `true` — folds device safe-area
@@ -36,6 +35,9 @@ to `flexGrow:0, flexShrink:0, autoLayoutChildren:true`), `debug` (draws a
 region/padding overlay). Callers never call `addChild`/`addChildAt`
 directly (both throw — see Invariants); instead:
 
+- `add.*` does not compile: each method is typed `UseAddElementInstead`, so the
+  error names the way out (`addElement(child, { align })`). `make.*` works as
+  usual, to build a node before `addElement`.
 - `addElement(child, { align, padding })` — parents `child` into one of
   nine named regions (`UICanvasEdge`: `'top left'`, `'top center'`,
   `'center'`, `'bottom right'`, etc., `UICanvas.ts:22-39`) and joins the
@@ -55,8 +57,7 @@ directly (both throw — see Invariants); instead:
   `updateLayout()` via internal listeners.
 
 **FlexContainer** — `packages/core/src/ui/FlexContainer.ts:55`. Construct
-via `this.add.flexContainer({...})` or `new FlexContainer(config)`; same
-`useLayout` guard as `UICanvas` (`FlexContainer.ts:64-66`). Config
+via `this.add.flexContainer({...})` or `new FlexContainer(config)`. Config
 (`FlexContainerConfig`, `FlexContainerConfig.ts:26-32`): `bindTo` (mirror
 another container's width/height), `bindToAppSize` (mirror `app.size`),
 `autoLayoutChildren` (default `true` — auto-marks children `isLeaf` so
@@ -79,27 +80,33 @@ layout keys into one deferred update. Emits `onLayoutComplete` (`Signal<()
 box's local units); optional `direction` (`'vertical'` | `'horizontal'`, default
 `'vertical'`), `clip` (default `true`, rectangular `Graphics` mask), `drag`
 (default `true`, touch and mouse with inertia), `wheel` (default `true`),
-`followFocus` (default `true`, scrolls focused descendants into view),
+`followFocus` (default `true`, scrolls a control into view when the keyboard or a screen reader moves to it),
 `dragThreshold` (default `8`, px before a press becomes a drag). Public
 surface: `content` (`Container`, where callers parent scrollable children),
 `scroll` get/set (clamped), `maxScroll`, `setSize(width, height)` (re-clamps),
 `refresh()` (re-measure after content size changes), `scrollTo(pos, animate?)`,
 `scrollIntoView(child, padding?)`, `onScroll` (`Signal<(scroll: number) => void>`).
-Does not require `useLayout: true` (unlike `UICanvas` / `FlexContainer`).
 
 **Button** — `packages/core/src/ui/Button.ts:99`. Construct via
 `this.add.button({...})` or `new Button(config)`. Required:
 `textures.default`; optional `hover`/`active`/`disabled` textures,
 `sounds` (`hover`/`out`/`down`/`click`, played via `app.audio.play`),
 `actions` (per-event `{id, data}` dispatched through `app.action(id,
-data)`, or a plain callback), `textLabel` (adds a `Text`/`HTMLText`/
-`BitmapText` centered on the sprite via `addLabel`), `cursor`/
+data)`, or a plain callback). Shorthand: `text: 'Play'` fills `textLabel`
+only when `textLabel.text` is missing (`''` adds no label); `action: 'play'`
+is shorthand for `actions: { click: { id: 'play' } }`, and `action` may also
+be an action object or callback. Explicit `actions.click` wins. Pixi
+`label` stays the debug name. Same resolution in `add.button`, `make.button`,
+`new Button`, and Solid view pass-through. Optional `textLabel` (adds a
+`Text`/`HTMLText`/`BitmapText` centered on the sprite via `addLabel`),
+`cursor`/
 `disabledCursor`, `enabled` (default `true`). Signals: `onDown`, `onUp`,
 `onUpOutside`, `onOver`, `onOut`, `onClick`, `onEnabled`, `onDisabled`,
 `onKeyboardEvent`, `onDestroy` (`Button.ts:100-110`, `IButton.ts:30-49`).
 Public state: `isDown`, `isOver`, `enabled` (get/set — swaps texture and
 toggles `focusEnabled`), `view` (the underlying `Sprite`), `textLabel`
-(getter). `addIsDownCallback(id, fn)`/`removeIsDownCallback(id)` register
+(getter). Screen readers and Tab find every `Button` and `Input`, unless
+`accessible` is `false`. `addIsDownCallback(id, fn)`/`removeIsDownCallback(id)` register
 a per-tick callback that fires every frame the button is held down
 (`Button.ts:302-309, 455-472`).
 
@@ -154,6 +161,9 @@ is generic-typed (`Popup<T>`) and flows from the `show()` call site.
 `afterShow()` auto-focuses `firstFocusableEntity` if the subclass sets it
 (`Popup.ts:181-186`). Each popup gets its own focus layer keyed by `id`
 (`app.focus.addFocusLayer`/`removeFocusLayer`, `Popup.ts:143, 147, 206`).
+While a popup is up, its controls are the only ones of the game that screen
+readers and the Tab key find, from the end of its entrance. Add every button
+of the popup to its layer, the close button too.
 
 **Toast / Toaster** — `packages/core/src/ui/Toast.ts:143` /
 `packages/core/src/ui/Toaster.ts:85`. Construct a `Toaster` via
@@ -271,12 +281,9 @@ already declared its own layout.
 
 - **Never identify a Pixi event by object identity across tasks.** Pixi pools
   its `FederatedEvent`s (`EventBoundary`: `clonePointerEvent` -> dispatch ->
-  `freeEvent`), so consecutive clicks arrive as the *same object*. `Button`
-  dedupes the accessibility click+tap pair (one instance dispatched twice,
-  synchronously) via `_lastClickEvent`, and must forget it in a microtask
-  (`Button.ts` `handleClick`). Holding it longer (shipped 2026-08-02 to
-  0.7.1) swallowed every click after a button's first and left `isDown` stuck
-  `true`. Guarded by the "recycles one pooled event object" test in
+  `freeEvent`), so consecutive clicks arrive as the *same object*. A check of
+  this kind in `Button` (shipped 2026-08-02 to 0.7.1) swallowed every click
+  after a button's first and left `isDown` stuck `true`. Guarded by the "recycles one pooled event object" test in
   `ui/Button.test.ts`.
 - **Z-order goes through `reorderElement` / `bringToFront` / `sendToBack`** —
   the sanctioned reorder path, sibling to `addElement`/`removeElement`. Each
@@ -288,9 +295,10 @@ already declared its own layout.
   three internal rows, so a raw index reorder was never meaningful (and
   previously crashed deep inside Pixi, whose `setChildIndex` routes through
   the guarded `addChildAt`).
-- **`useLayout` must be `true` in app config** — both `UICanvas` and
-  `FlexContainer` throw synchronously in their constructors otherwise
-  (`UICanvas.ts:142-144`, `FlexContainer.ts:64-66`).
+- **Layout runs only when asked** (`LAYOUT_OPTIONS` in `core/create.ts`):
+  `autoUpdate: false` means no per-frame pass, so `throttle` must stay `0`.
+  The throttle is one timer shared by every container; with a delay, the
+  second of two rows refreshed together kept its old text width for good.
 - **Bound elements must not be `@pixi/layout` nodes.** Per the doc
   comment at `UICanvas.ts:571-573`: re-enabling `.layout` on a
   `bindElement`-attached child makes it a direct layout-enabled child of
@@ -300,14 +308,8 @@ already declared its own layout.
   by design, guiding callers to `addElement`/`removeElement`/`bindElement`
   (`UICanvas.ts:483-530`). The one exception is internal debug-graphics
   bookkeeping, which flips `_disableAddChildError` around a `super.addChild` call.
-- **`Button._doAction` assumes `action.data` exists even though the type
-  says it's optional** (`Button.ts:444-453` vs `ButtonAction` at
-  `Button.ts:24`, `data?: any`). `if (!action.data.button) { action.data.button
-  = this; }` throws `Cannot read properties of undefined` if a caller
-  configures `actions: { click: { id: 'foo' } }` without a `data` field —
-  a perfectly valid value per `ButtonActionOrCallback`'s own type.
-  Work around it by always passing `data: {}` alongside `id` in button
-  action configs until this is fixed upstream.
+- **Button action data is optional.** `_doAction` creates an empty data object
+  before adding the button, so `{ id: 'foo' }` works without `data`.
 - **Popup lifecycle hooks are driven by `PopupManagerPlugin`, not by the
   constructor.** Constructing a `Popup` subclass directly (bypassing
   `app.popups.show`) skips `beforeShow`/`afterShow`/focus-layer wiring —
@@ -341,8 +343,8 @@ already declared its own layout.
 - **`ScrollBox` wheel input** uses Pixi's federated `wheel` event on the box,
   so scrolling only happens while the pointer is over the viewport.
 - **`followFocus`** listens to `app.focus.onFocusChange` and calls
-  `scrollIntoView` when the new target is inside `content`. That covers Tab
-  and arrow focus moves; core does not handle PageUp/PageDown (call
+  `scrollIntoView` when the new target is inside `content`. That covers Tab,
+  arrow focus moves and screen reader presses, and not a hover or a touch; core does not handle PageUp/PageDown (call
   `scrollTo` from app code if needed).
 - **Inertia** runs on `app.ticker` (stops with `app.pause()`), killed in
   `destroy()`. Animated `scrollTo` uses a direct GSAP tween on `scroll`,

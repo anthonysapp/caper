@@ -6,11 +6,11 @@ import { Container as PIXIContainer } from 'pixi.js';
 // below constructs real UICanvas instances, which internally build FlexContainer
 // and Container children; those classes read `Application.getInstance()` for
 // their own `app` getter (independent of UICanvas's own `app` override), so the
-// stub needs a minimal shape (`config.useLayout`) satisfying their constructors too.
+// stub needs a minimal shape satisfying their constructors too.
 vi.mock('../core/Application', async () => {
   const { Signal } = await import('../signals');
   const fakeApp = {
-    config: { useLayout: true },
+    config: {},
     renderer: { layout: undefined },
     ticker: { addOnce: () => {} },
     onResize: new Signal(),
@@ -26,6 +26,14 @@ import { Signal } from '../signals';
 import { computeEffectivePadding, resolveSafeArea, UICanvas } from './UICanvas';
 
 const zero = { top: 0, right: 0, bottom: 0, left: 0 };
+
+function canvasFactoryTypes(canvas: UICanvas, acceptPixi: (child: PIXIContainer) => void): void {
+  acceptPixi(canvas);
+  canvas.make.sprite({ asset: '' });
+  // @ts-expect-error UICanvas children need addElement(child, { align }).
+  canvas.add.sprite({ asset: '' });
+}
+void canvasFactoryTypes;
 
 describe('computeEffectivePadding', () => {
   it('adds the safe area to the configured padding', () => {
@@ -79,7 +87,7 @@ describe('UICanvas element reordering', () => {
 
   beforeEach(() => {
     app = {
-      config: { useLayout: true },
+      config: {},
       size: { width: 800, height: 600 },
       safeArea: { top: 0, right: 0, bottom: 34, left: 0 },
       onResize: new Signal<() => void>(),

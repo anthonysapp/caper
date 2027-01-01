@@ -65,6 +65,7 @@ import { type IDevToolsPlugin } from '../plugins/DevToolsPlugin';
 import { IFullScreenPlugin } from '../plugins/FullScreenPlugin';
 import { type IGSAPPlugin } from '../plugins/GSAPPlugin';
 import { ILookupPlugin } from '../plugins/LookupPlugin';
+import type { IMotionPlugin } from '../plugins/MotionPlugin';
 import type { IOrientationPlugin } from '../plugins/OrientationPlugin';
 import { ITimerPlugin } from '../plugins/TimerPlugin';
 import { shouldEnableScreenDebug } from '../plugins/screenDebugFlag';
@@ -123,7 +124,6 @@ const defaultApplicationOptions: Partial<IApplicationOptions> = {
   showStats: isDev,
   useStore: true,
   useSpine: false,
-  useLayout: false,
   useVoiceover: false,
   plugins: [],
   scenes: [],
@@ -380,6 +380,10 @@ export class Application extends PIXIPApplication implements IApplication {
       this._resizer = this.getPlugin<IResizerPlugin>('resizer');
     }
     return this._resizer;
+  }
+
+  public get motion(): IMotionPlugin {
+    return this.getPlugin<IMotionPlugin>('motion');
   }
 
   protected _breakpoints: IBreakpointPlugin;
@@ -814,7 +818,9 @@ export class Application extends PIXIPApplication implements IApplication {
     this.webEvents.onVisibilityChanged.connect((visible) => {
       if (visible) {
         this.audio.restore();
-        this.timers.resumeAllTimers();
+        if (!(this._paused && this._pauseConfig.pauseTimers)) {
+          this.timers.resumeAllTimers();
+        }
       } else {
         this.audio.suspend();
         this.timers.pauseAllTimers();
@@ -960,13 +966,11 @@ export class Application extends PIXIPApplication implements IApplication {
       });
     }
 
-    if (config.useLayout) {
-      await this.loadPlugin({
-        id: 'LayoutPlugin',
-        module: () => import('../plugins/LayoutPlugin'),
-        namedExport: 'LayoutPlugin',
-      });
-    }
+    await this.loadPlugin({
+      id: 'LayoutPlugin',
+      module: () => import('../plugins/LayoutPlugin'),
+      namedExport: 'LayoutPlugin',
+    });
     await this.loadPlugin({
       id: 'GSAPPlugin',
       module: () => import('../plugins/GSAPPlugin'),

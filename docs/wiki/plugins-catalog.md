@@ -146,6 +146,27 @@ so tests can drive and stub them.
 
 ---
 
+## MotionPlugin (`motion`)
+
+`packages/core/src/plugins/MotionPlugin.ts` provides an application-wide preference for
+decorative motion. Registered in `defaultPlugins`; omit `motion` in
+`defineConfig` to leave reduction off (`reduced: false`). Reached as
+`app.motion`. Nothing is persisted.
+
+**Interface.** Getter `reduced` is the effective boolean. Setter `reduced` accepts
+`false`, `true`, or `'system'` (follows `prefers-reduced-motion`). Signal
+`onChange` fires only when that effective boolean changes:
+`app.motion.onChange.connect((reduced) => {})`.
+
+**Config.** `motion: { reduced: false | true | 'system' }` in `caper.config.ts`
+(`IApplicationOptions.motion`).
+
+**Gotchas.** Drives `Animated` mixin `shake` / `pulse` / `bob` and klipp
+`CameraRig.shake` (with per-call `always: true` to opt out). Other animation
+APIs and scene transitions are unchanged.
+
+---
+
 ## AssetsPlugin (`assets`)
 
 `packages/core/src/plugins/AssetsPlugin.ts:106` — wraps Pixi's `Assets` with
@@ -377,20 +398,19 @@ side effect (`:658`). `PixiPlugin.registerPIXI` only registers `ColorMatrixFilte
 
 ## LayoutPlugin (`LayoutPlugin`)
 
-`packages/core/src/plugins/LayoutPlugin.ts:74` — opt-in `@pixi/layout` integration.
-Loaded in `preInitialize` only when `config.useLayout` is true.
+`packages/core/src/plugins/LayoutPlugin.ts:74` — the `@pixi/layout` integration.
+Loaded in `preInitialize` for every app; there is no option to turn it off.
 
 **Interface.** None beyond `initialize`. Its whole job is the side effect of importing
-`@pixi/layout` (+ its devtools) and setting `Layout.defaultStyle` (`:105`):
+`@pixi/layout` (+ its devtools, in dev only) and setting `Layout.defaultStyle` (`:105`):
 containers `auto`-sized with `gap: 0`, leaves `intrinsic` with `flexShrink: 1`, shared
 defaults of `transformOrigin: '50%'`, `objectPosition: 'center'`, `flexDirection: 'row'`,
 `alignContent: 'stretch'`, `flexWrap: 'nowrap'`, `overflow: 'visible'`.
 
 **Gotchas.** Not exported from `plugins/index.ts`, and not in `defaults.ts` — reach it
-via `app.getPlugin('LayoutPlugin')` if you need it at all. Caper's own `FlexContainer` /
-`UICanvas` are independent of this plugin; enabling it changes the defaults for
-`container.layout` on **every** Pixi container, so turning it on mid-project can shift
-existing layouts. Defaults are set at initialize time, so anything reading
+via `app.getPlugin('LayoutPlugin')` if you need it at all. `FlexContainer`,
+`UICanvas` and `Input` need it. The defaults apply to `container.layout` on **every** Pixi
+container, not just Caper's. Defaults are set at initialize time, so anything reading
 `Layout.defaultStyle` before `preInitialize` sees the library defaults.
 
 ---

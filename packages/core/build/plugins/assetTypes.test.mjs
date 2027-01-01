@@ -170,6 +170,27 @@ describe('tps frames', () => {
   });
 });
 
+describe('textures', () => {
+  it('types an image whose first src is .avif', async () => {
+    // Regression: with `compression.avif` on, AssetPack's src order is not
+    // fixed, so an image can list its .avif first — and it fell out of the union.
+    const types = await generateFrom(
+      {
+        bundles: [
+          {
+            name: 'kenney',
+            assets: [{ alias: ['bg_layer1', 'bg_layer1.png'], src: ['bg_layer1@0.5x.avif', 'bg_layer1.webp'] }],
+          },
+        ],
+      },
+      {},
+    );
+
+    expect(types).toMatch(/export type AssetTextures =[^;]*'bg_layer1'/);
+    expect(types).toMatch(/kenney: 'bg_layer1'/);
+  });
+});
+
 const noModelsManifest = {
   bundles: [
     { name: 'game', assets: [{ alias: ['game/wordmark'], src: 'wordmark.png' }] },

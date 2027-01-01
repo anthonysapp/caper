@@ -49,6 +49,19 @@ export interface CaperPWA {
   /** Show the stashed install prompt. Resolves null when there is nothing to show. */
   promptInstall: () => Promise<'accepted' | 'dismissed' | null>;
 }
+/**
+ * `autoUpdate: false`: nothing walks the tree each frame; `FlexContainer` and `UICanvas`
+ * ask for a layout when they change. That needs `throttle: 0`. The throttle is one timer
+ * shared by every container, so with a delay only the first of several refreshes in a
+ * row measures its children, and nothing comes back later to fix the others.
+ */
+export const LAYOUT_OPTIONS = {
+  autoUpdate: false,
+  enableDebug: false,
+  debugModificationCount: 0,
+  throttle: 0,
+};
+
 interface CaperGlobal {
   APP_NAME: string;
   APP_VERSION: string | number;
@@ -185,28 +198,19 @@ export async function create(
     config.resizeTo = el;
   }
 
-  if (config.useLayout) {
-    config.layout = {
-      // @ts-expect-error some config stuff isn't typed right in @pixi/layout
-      autoUpdate: false,
-      enableDebug: false,
-      debugModificationCount: 0,
-      throttle: 100,
-    };
-  }
+  // @ts-expect-error some config stuff isn't typed right in @pixi/layout
+  config.layout = LAYOUT_OPTIONS;
 
   config.container = el;
   const ApplicationClass = config.application || Application;
   const instance = new ApplicationClass();
   await instance.initialize(config, el);
 
-  if (config.useLayout) {
-    instance.stage.layout = {
-      position: 'absolute',
-      width: '100%',
-      height: '100%',
-    };
-  }
+  instance.stage.layout = {
+    position: 'absolute',
+    width: '100%',
+    height: '100%',
+  };
 
   // ensure all plugins are initialized
   // run framework post-init: the plugin loop + core wiring, then the user hook

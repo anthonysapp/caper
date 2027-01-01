@@ -2,7 +2,7 @@ import { defineDemo } from '@/shell/demo';
 import DemoScene, { type StageLabel } from '@/shell/DemoScene';
 import { Front } from '@/theme';
 import { FONT_BODY, FONT_CODE } from '@/utils/Constants';
-import { type Container, defineScene, Input, type InputProps, type ScrollBox, type Size } from '@caperjs/core';
+import { type Container, defineScene, type FocusOverlayOptions, Input, type InputProps, type ScrollBox, type Size } from '@caperjs/core';
 import type { Graphics, Text } from 'pixi.js';
 
 export const scene = defineScene({
@@ -34,8 +34,8 @@ const overlaySettings = {
   activeFilter: ['mobile', 'touch'] as ('mobile' | 'touch')[],
   marginTop: 60,
   scale: 2.5,
-  backing: { active: true, color: Front.deepBrine },
-};
+  backing: { active: true, options: { color: Front.deepBrine } },
+} satisfies Partial<FocusOverlayOptions>;
 
 /** Shared look: a Label pill with an Ink edge, Ink text, Caper selection. */
 const base: Partial<InputProps> = {
@@ -117,7 +117,7 @@ export default class UIInputScene extends DemoScene {
         regex: /^1?-?\(?([2-9][0-9]{2})\)?[-. ]?([2-9][0-9]{2})[-. ]?([0-9]{4})$/,
         error: {
           input: { fill: Front.tomato },
-          bg: { fill: Front.label, stroke: { width: 3, color: Front.tomato } },
+          bg: { fill: { color: Front.label }, stroke: { width: 3, color: Front.tomato } },
         },
       }),
       'TEL',
