@@ -86,18 +86,25 @@ const tests = {
     };
     await tap(1);
     assert.equal(await catches(), "none");
-    // A click within a second of a real touch belongs to that touch.
-    await page.waitForTimeout(700);
     await press(page, "Play");
     await page.waitForTimeout(700);
     await press(page, "Play");
     await page.waitForTimeout(100);
     assert.equal(await catches(), "auto");
     for (const play of [4, 5, 6]) await tap(play);
+    // Playwright's taps are faster than any finger. This one is not.
+    await button(page, "Play").evaluate(async (element) => {
+      const send = (type) => element.dispatchEvent(new PointerEvent(type, { pointerType: "touch", bubbles: true }));
+      send("pointerdown");
+      await new Promise((done) => setTimeout(done, 60));
+      send("pointerup");
+      element.click();
+    });
     assert.equal(await catches(), "none");
+    await tap(8);
     // A touch on the button that has the focus of the keyboard.
     await button(page, "Play").focus();
-    await tap(7);
+    await tap(9);
   },
 
   "a press by the iPhone's screen reader counts once: it touches the game, and then clicks the button": async (page) => {
@@ -115,6 +122,7 @@ const tests = {
       });
     for (const play of [1, 2, 3]) {
       await pressLikeIPhone("Play");
+      if (play === 1) assert.equal(await button(page, "Volume").evaluate((element) => element.style.pointerEvents), "auto");
       assert.equal((await state(page)).play, play);
       await page.waitForTimeout(300);
     }

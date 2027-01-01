@@ -45,6 +45,10 @@ export type PageButtonsHost = {
 const POINTER_EVENTS = ['pointerdown', 'pointermove', 'pointerup', 'pointercancel'] as const;
 /** The click of a tap comes within this time after the finger is up, in milliseconds. */
 const TAP_TIME = 1000;
+/** No finger is this fast, in milliseconds. The iPhone's screen reader is. */
+const SHORTEST_TAP = 20;
+/** The iPhone's screen reader touches and clicks in one go: well within this time, in milliseconds. */
+const SAME_PRESS = 100;
 
 /**
  * Keeps Pixi's page buttons truthful.
@@ -73,10 +77,12 @@ export class PageButtons {
   /** Each open popup, where the focus was before it, and whether the focus went in. */
   private _popups = new Map<Container, { from?: Control; entered: boolean }>();
   private _unnamed = new WeakSet<Container>();
-  /** When the buttons stop to catch a touch: never from a press by a screen reader on, until a real mouse or finger. */
-  private _catchUntil = -Infinity;
+  /** True when the page buttons catch a touch: from a press by a screen reader on, until a real mouse or finger. */
+  private _catching = false;
+  private _catchTimer?: ReturnType<typeof setTimeout>;
   private _pointerTime = -Infinity;
-  /** What the last touch hit in the game, and everything around it. Empty when a page button caught the touch. */
+  private _downTime = -Infinity;
+  /** What a touch hit in the game a moment ago, and everything around it. */
   private _touched: Container[] = [];
   private _place = { x: 0, y: 0, transform: '' };
 
@@ -129,6 +135,7 @@ export class PageButtons {
     this._layer.parentNode?.removeEventListener('blur', this._onFieldBlur, true);
     window.removeEventListener('keyup', this._onKeyUp, true);
     for (const type of POINTER_EVENTS) window.removeEventListener(type, this._onPointer, true);
+    clearTimeout(this._catchTimer);
     this._pixi.setAccessibilityEnabled(false);
   }
 
@@ -233,7 +240,7 @@ export class PageButtons {
       'tabindex',
       !isStop ? null : control.enabled === false || control.focusEnabled === false ? '-1' : '0',
     );
-    setStyle(div, 'pointerEvents', this._pointerEvents());
+    setStyle(div, 'pointerEvents', this._catching ? 'auto' : 'none');
     // Otherwise it is wider than its control: a browser gives a button room around its text.
     setStyle(div, 'padding', '0px');
     setStyle(div, 'overflow', 'hidden');
@@ -399,35 +406,34 @@ export class PageButtons {
     if (!cancelled) this._release(control);
   };
 
-  private _pointerEvents(): 'auto' | 'none' {
-    return performance.now() < this._catchUntil ? 'auto' : 'none';
-  }
-
   /** Does not wait for the next frame: the game may be paused, and the next touch may be faster. */
-  private _catch(until: number): void {
-    this._catchUntil = until;
-    for (const { _accessibleDiv: div } of this._pixi._children)
-      if (div) setStyle(div, 'pointerEvents', this._pointerEvents());
+  private _catch(catching: boolean): void {
+    clearTimeout(this._catchTimer);
+    this._catching = catching;
+    for (const { _accessibleDiv: div } of this._pixi._children) {
+      if (div) setStyle(div, 'pointerEvents', catching ? 'auto' : 'none');
+    }
   }
 
   private _onPointer = (event: PointerEvent): void => {
     const { type, pointerType, timeStamp } = event;
-    if (pointerType !== 'touch' && pointerType !== 'pen') {
-      // Android's screen reader presses like a mouse that never moved.
-      if (type !== 'pointermove') return;
-      this._pointerTime = timeStamp;
-      this._catch(0);
-      return;
-    }
+    const finger = pointerType === 'touch' || pointerType === 'pen';
+    // Android's screen reader presses like a mouse that never moved.
+    if (!finger && type !== 'pointermove') return;
     this._pointerTime = timeStamp;
-    if (type === 'pointerdown') {
+    if (!finger) {
+      this._catch(false);
+    } else if (type === 'pointerdown') {
+      this._downTime = timeStamp;
       // The game does not see a touch on a page button. The button keeps it until the click.
       const caught = !!(event.composedPath()[0] as { container?: Control }).container;
-      this._touched = caught ? [] : this._hit(event);
-      this._catch(caught ? Infinity : 0);
-    } else if (type !== 'pointermove' && this._catchUntil === Infinity) {
+      const touched = caught ? [] : this._hit(event);
+      this._touched = touched;
+      setTimeout(() => this._touched === touched && (this._touched = []), SAME_PRESS);
+      this._catch(caught);
+    } else if (type !== 'pointermove' && this._catching) {
       // No click comes after a drag.
-      this._catch(timeStamp + TAP_TIME);
+      if (timeStamp - this._downTime >= SHORTEST_TAP) this._catchTimer = setTimeout(() => this._catch(false), TAP_TIME);
     }
   };
 
@@ -447,13 +453,13 @@ export class PageButtons {
   private _onClick = (event: MouseEvent): void => {
     event.preventDefault();
     event.stopPropagation();
-    const tapped = event.timeStamp - this._pointerTime <= TAP_TIME;
-    const touched = tapped ? this._touched : [];
-    this._touched = [];
-    this._catch(tapped ? 0 : Infinity);
     const control = controlOf(event);
+    const tapped = event.timeStamp - this._pointerTime <= TAP_TIME;
     // The iPhone's screen reader touches the middle of the button first, and then clicks it. The game had the touch.
-    if (control && touched.includes(control)) return;
+    const counted = !!control && this._touched.includes(control);
+    this._touched = [];
+    this._catch(!tapped || counted || this._pointerTime - this._downTime < SHORTEST_TAP);
+    if (counted) return;
     if (!control || !this._canPress(control)) return;
     control._accessibleDiv?.focus({ preventScroll: true });
     this._enter(control);

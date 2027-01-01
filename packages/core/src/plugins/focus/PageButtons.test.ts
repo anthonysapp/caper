@@ -155,7 +155,7 @@ describe('names and state', () => {
   });
 
   it('lets a finger find the buttons while a screen reader is in use', () => {
-    vi.useFakeTimers({ toFake: ['performance'], now: 10_000 });
+    vi.useFakeTimers({ toFake: ['performance', 'setTimeout', 'clearTimeout'], now: 10_000 });
     const { events } = plain('Play');
     frame();
     const point = (type: string, pointerType: string) =>
@@ -178,6 +178,7 @@ describe('names and state', () => {
     vi.advanceTimersByTime(1000);
     events.length = 0;
     point('pointerdown', 'touch');
+    vi.advanceTimersByTime(80);
     point('pointerup', 'touch');
     vi.advanceTimersByTime(900);
     point('pointerdown', 'touch');
@@ -192,9 +193,11 @@ describe('names and state', () => {
 
     readerPress();
     point('pointerdown', 'touch');
+    vi.advanceTimersByTime(80);
     point('pointercancel', 'touch');
     vi.advanceTimersByTime(1100);
-    expect(catches()).toBe('none');
+    // At once, because a paused game draws no frame.
+    expect(button('Play').style.pointerEvents).toBe('none');
 
     readerPress();
     expect(catches()).toBe('auto');
@@ -284,6 +287,23 @@ describe('a press', () => {
     touch(20);
     button('Play').click();
     expect(play.events).not.toContain('click');
+    // From now on a finger finds the buttons, so the next touch is on the button and not in the game.
+    expect(button('Play').style.pointerEvents).toBe('auto');
+    for (const type of ['pointerdown', 'pointerup']) {
+      button('Quit').dispatchEvent(new PointerEvent(type, { pointerType: 'touch', bubbles: true }));
+    }
+    button('Quit').click();
+    expect(quit.events.filter((type) => type === 'click')).toHaveLength(1);
+    expect(button('Play').style.pointerEvents).toBe('auto');
+    quit.events.length = 0;
+    // A press that only comes a moment later is another one.
+    vi.useFakeTimers();
+    touch(20);
+    vi.advanceTimersByTime(200);
+    button('Play').click();
+    vi.useRealTimers();
+    expect(play.events.filter((type) => type === 'click')).toHaveLength(1);
+    play.events.length = 0;
     // This one went to something else, for example because the control is covered.
     touch(20);
     button('Quit').click();
