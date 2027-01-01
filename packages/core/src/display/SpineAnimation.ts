@@ -1,5 +1,5 @@
 import { type AnimationStateListener, type Event, type TrackEntry } from '@esotericsoftware/spine-core';
-import type { SpineProps } from '../mixins/factory/props';
+import type { SpineAnimationProps } from '../mixins/factory/props';
 import { Factory } from '../mixins/factory/Factory';
 import { WithLifecycle } from '../mixins/lifecycle';
 import { WithSignals } from '../mixins/signals';
@@ -58,7 +58,7 @@ export class SpineAnimation<ANames extends string = string> extends _SpineAnimat
     return -1;
   }
 
-  public constructor(props?: Partial<SpineProps>) {
+  public constructor(props?: Partial<SpineAnimationProps>) {
     super();
     bindAllMethods(this);
     // Wire up the shared lifecycle (adds the 'added' / 'removed' listeners).

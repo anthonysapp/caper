@@ -84,7 +84,11 @@ const animatedFields: { sheet: string; texturePrefix: string; autoPlay: boolean;
 host.add.animatedSprite({ ...animatedFields, animationSpeed: 0.2, label: 'walker' });
 // @ts-expect-error
 host.add.animatedSprite({ autoPly: true });
-host.add.animatedSprite({ pivot: 0.5, paused: true, speed: 2 });
+host.add.animatedSprite({ pivot: 0.5, anchor: 0.5, paused: true, speed: 2 });
+// @ts-expect-error Use the onAnimationLoop signal.
+host.add.animatedSprite({ onLoop: () => {} });
+// @ts-expect-error The frames come from \`animations\`.
+host.add.animatedSprite({ textures: [] });
 
 const graphicsFields: { label: string; eventMode: 'static'; tint: number; angle: number; accessibleTitle: string } = {
   label: 'shape',
@@ -208,6 +212,13 @@ const spineAnimationFields: { data: string; animationName: string; paused: boole
 host.add.spineAnimation({ ...spineAnimationFields, loop: true, label: 'spine' });
 // @ts-expect-error
 host.add.spineAnimation({ datta: 'hero' });
+host.add.spine({ data: 'hero', roundPixels: true });
+// @ts-expect-error Only a SpineAnimation can be paused.
+host.add.spine({ paused: true });
+// @ts-expect-error A spine has no anchor.
+host.add.spine({ anchor: 0.5 });
+// @ts-expect-error A spine has no anchor.
+host.add.spineAnimation({ anchor: 0.5 });
 `;
   const host = ts.createCompilerHost(parsed.options);
   const getSourceFile = host.getSourceFile.bind(host);

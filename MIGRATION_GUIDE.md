@@ -9,10 +9,16 @@ nothing. Now TypeScript stops it and suggests the right name. Only types changed
 
 - Your own field on an object: set it after you create the object.
 - `cacheAsTexture` and `setMask` are methods: call them on the object.
-- `autoResize`, `autoUpdate` and `priority` never did anything on `flexContainer` and `uiCanvas`. Remove them.
+- These never did anything, so remove them: `autoResize`, `autoUpdate` and `priority` on `flexContainer` and `uiCanvas`,
+  `defaultAnimation` on `animatedSprite` (use `animation`), `paused` on `spine` (`spineAnimation` has it), and
+  `resolution` on `bitmapText`.
+- `onLoop`, `onComplete` and `onFrameChange` on `animatedSprite` were replaced by Caper when you added the sprite. Connect
+  to `onAnimationLoop`, `onAnimationComplete` and `onAnimationFrameChange`.
+- `anchor` on `spine` and `spineAnimation` threw. Use `pivot`.
 
-**Options that were ignored now work:** `autoLayoutChildren` on `add.uiCanvas`, `textureStyle` on `add.text` and
-`add.htmlText`, `style.fill` on an `Input` after its error is gone, and `fontName` for captions.
+**Options that were ignored now work:** `autoLayoutChildren` on `add.uiCanvas`, `anchor` on `add.animatedSprite`,
+`textureStyle` on `add.text` and `add.htmlText`, a number or an array as `tilePosition` and `tileScale`, `style.fill` on an
+`Input` after its error is gone, and `fontName` for captions. `add.sprite({ texture })` no longer logs a missing asset.
 
 **Captions no longer look for a font file.** They always showed Arial, because `fontName` was ignored and the build put
 the font in the wrong folder. Arial is now the documented default. The font that came with Caper is gone: it had no

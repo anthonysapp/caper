@@ -14,6 +14,7 @@ import {
   TextOptions,
   TextStyleOptions,
   TilingSpriteOptions,
+  ViewContainerOptions,
 } from 'pixi.js';
 import type { ContainerConfig } from '../../display/Container';
 import type { ParticleContainerConfig } from '../../display/ParticleContainer';
@@ -174,7 +175,19 @@ export interface AnimatedSpriteAnimationProps {
 
 export interface AnimatedSpriteProps
   extends AbstractProps,
-    Omit<AnimatedSpriteOptions, keyof ContainerOptions | 'anchor' | 'autoUpdate' | 'autoPlay' | 'animationSpeed'>,
+    Omit<
+      AnimatedSpriteOptions,
+      | keyof ContainerOptions
+      | 'anchor'
+      | 'autoUpdate'
+      | 'autoPlay'
+      | 'animationSpeed'
+      // Caper sets these itself: frames come from `animations`, and each callback has a signal (`onAnimationLoop`, ...).
+      | 'textures'
+      | 'onComplete'
+      | 'onLoop'
+      | 'onFrameChange'
+    >,
     ScaleProps,
     PositionProps,
     PivotProps,
@@ -186,7 +199,6 @@ export interface AnimatedSpriteProps
   animations: { [animationName: string]: Partial<AnimatedSpriteAnimationProps> };
   autoPlay: boolean;
   autoUpdate: boolean;
-  defaultAnimation: string;
   reversible: boolean;
   animationSpeed: number;
   startIndex: number;
@@ -283,14 +295,20 @@ export interface FlexContainerProps extends PlainContainerProps, FlexContainerCo
 export interface UICanvasFactoryProps extends PlainContainerProps, UICanvasProps {}
 
 // spine
-export interface SpineProps extends AbstractProps, ScaleProps, PositionProps, PivotProps, VisibilityProps, LayoutProps {
+interface _SpineProps extends AbstractProps, ScaleProps, PositionProps, PivotProps, VisibilityProps, LayoutProps {
   data: SpineAsset;
   autoUpdate: boolean;
   animationName: string;
   trackIndex: number;
   loop: boolean;
+}
+
+export interface SpineProps extends _SpineProps, Omit<ViewContainerOptions, keyof ContainerOptions> {
+  roundPixels: boolean;
+}
+
+export interface SpineAnimationProps extends _SpineProps {
   paused: boolean;
-  anchor: PointLike;
 }
 
 interface _ButtonProps
