@@ -1,5 +1,5 @@
 import type { DestroyOptions, PointerEvents } from 'pixi.js';
-import { Container, FederatedEvent } from 'pixi.js';
+import { Container } from 'pixi.js';
 import type { Constructor, PointLike } from '../utils';
 
 import { Application } from '../core/Application';
@@ -21,10 +21,11 @@ export function Focusable<TBase extends Constructor<Container>>(Base: TBase): TB
     focusEnabled = true;
     tabIndex = 0;
     // pixi accessibility options
-    accessible = false;
+    /** Screen readers and the Tab key find the control. Set it to false for one that only looks like a control. */
+    accessible = true;
     accessibleType: keyof HTMLElementTagNameMap | undefined = 'button';
-    accessibleTitle = 'Focusable';
-    accessibleHint = 'Press enter to focus';
+    accessibleTitle = '';
+    accessibleHint = '';
     accessiblePointerEvents: PointerEvents = 'auto';
     accessibleChildren = true;
     // signals
@@ -33,14 +34,10 @@ export function Focusable<TBase extends Constructor<Container>>(Base: TBase): TB
     onFocusOut = new Signal<(focusable: IFocusable) => void>();
     onBlur = new Signal<(focusable: IFocusable) => void>();
 
-    private _eventsDisabled: boolean = false;
-    private _lastUntypedClick: FederatedEvent | undefined;
-
     constructor(...args: any[]) {
       super(...args);
       this.eventMode = 'static';
       this.on('mouseover', this._onMouseOver);
-      this.on('mousedown', this._onMouseDown);
       this.on('click', this._handleClick);
       this.on('tap', this._handleClick);
     }
@@ -51,7 +48,6 @@ export function Focusable<TBase extends Constructor<Container>>(Base: TBase): TB
 
     public destroy(options?: DestroyOptions): void {
       this.off('mouseover', this._onMouseOver);
-      this.off('mousedown', this._onMouseDown);
       this.off('click', this._handleClick);
       this.off('tap', this._handleClick);
       super.destroy(options);
@@ -95,36 +91,16 @@ export function Focusable<TBase extends Constructor<Container>>(Base: TBase): TB
     }
 
     protected _onMouseOver(_e: MouseEvent) {
-      this.app.focus.setFocus(this);
+      // A control can come to lie under a mouse that rests. That must not take the focus from a player
+      // who uses the keyboard. When the mouse really moves, the keyboard is no longer active.
+      if (!this.app.focus.keyboardActive) this.app.focus.setFocus(this);
     }
 
-    protected _onMouseDown(e: FederatedEvent) {
-      this._maybeEmit('pointerdown', e);
-    }
-
-    protected _handleClick(e: FederatedEvent) {
-      if (!e.type) {
-        // Pixi's accessibility layer sends one untyped event as both 'click' and 'tap'.
-        if (e === this._lastUntypedClick) return;
-        this._lastUntypedClick = e;
-        // Events can be recycled, so the next press may be this same object.
-        queueMicrotask(() => {
-          this._lastUntypedClick = undefined;
-        });
-      }
+    protected _handleClick() {
       this.click();
     }
 
     protected _handleKeyUp(_e: KeyboardEvent) {}
-
-    private _maybeEmit(type: string, e: FederatedEvent) {
-      if (this._eventsDisabled || e.type) {
-        return;
-      }
-      this._eventsDisabled = true;
-      this.emit(type, { type });
-      this._eventsDisabled = false;
-    }
   } as unknown as TBase & Constructor<IFocusable>;
 }
 

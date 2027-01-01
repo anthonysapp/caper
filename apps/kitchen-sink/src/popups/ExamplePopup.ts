@@ -45,9 +45,7 @@ export class ExamplePopup extends Popup implements IPopup {
       {
         x: 50,
         y: 80,
-        accessibleTitle: 'Popup text',
-        accessibleType: 'div',
-        accessibleHint: this.config.data?.title ?? 'Example' + ' Popup',
+        accessibleType: 'p',
       },
     );
 
@@ -55,8 +53,7 @@ export class ExamplePopup extends Popup implements IPopup {
       x: this.panel.width - 44,
       y: 12,
     });
-    this.closeButton.accessibleTitle = 'Close button';
-    this.closeButton.accessibleHint = 'Click to close popup';
+    this.closeButton.accessibleTitle = 'Close';
 
     this.firstFocusableEntity = this.closeButton;
     this.app.focus.add(this.title, this.id, false);

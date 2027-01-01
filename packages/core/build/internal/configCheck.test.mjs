@@ -106,7 +106,7 @@ describe('checkConfig', () => {
       ["plugins: ['no-such-plugin']", 'no-such-plugin'],
       ["assets: { preload: { bundels: ['a'] } }", 'bundels', true],
       ["logger: 'loud'", 'loud'],
-      ['focus: { usePixiAcessibility: true }', 'usePixiAcessibility', true],
+      ['accessibilty: false', 'accessibilty', true],
       ['data: { initail: {} }', 'initail', true],
       ["splash: { hideWhen: 'never-ever' }", 'never-ever'],
       ['input: { contrlos: {} }', 'contrlos', true],
@@ -122,13 +122,15 @@ describe('checkConfig', () => {
     expect(formatConfigErrors(errors)).toMatch(/^caper\.config\.ts has 12 mistake\(s\):\n  caper\.config\.ts:\d+:\d+  /);
   });
 
-  it('requires id and explains the removed useLayout option', () => {
+  it('requires id and explains the removed options', () => {
     game(imports + "defineConfig({ defaultScene: 'start' });\n" +
-      "defineConfig({ id: 'x', useLayout: true });\n");
+      "defineConfig({ id: 'x', useLayout: true });\n" +
+      "defineConfig({ id: 'x', focus: { usePixiAccessibility: true } });\n");
     const errors = checkConfig(root);
-    expect(errors).toHaveLength(2);
+    expect(errors).toHaveLength(3);
     expect(errors[0].message).toContain('id');
     expect(errors[1].message).toBe('Layout is always on now. Delete this line.');
+    expect(errors[2].message).toContain('accessibility: false');
   });
 
   it('accepts Pixi options and honors ts-expect-error', () => {

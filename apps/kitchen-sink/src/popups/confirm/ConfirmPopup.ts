@@ -66,8 +66,7 @@ export default class ConfirmPopup extends Popup implements IPopup {
       x: panelWidth - 44,
       y: 12,
     });
-    this.closeBtn.accessibleTitle = 'Close button';
-    this.closeBtn.accessibleHint = 'Click to close popup';
+    this.closeBtn.accessibleTitle = 'Close';
 
     this.confirmBtn = this.window.add.existing(new ConfirmButton('Confirm', 0x4caf50), {
       x: panelWidth / 2 - 170,
@@ -79,7 +78,7 @@ export default class ConfirmPopup extends Popup implements IPopup {
     });
 
     this.firstFocusableEntity = this.confirmBtn;
-    this.app.focus.add(this.cancelBtn, this.id, false);
+    this.app.focus.add([this.cancelBtn, this.closeBtn], this.id, false);
 
     if (this.backing) {
       this.backing.alpha = 0;

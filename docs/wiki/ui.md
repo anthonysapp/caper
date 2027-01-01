@@ -91,7 +91,8 @@ be an action object or callback. Explicit `actions.click` wins. Pixi
 `onKeyboardEvent`, `onDestroy` (`Button.ts:100-110`, `IButton.ts:30-49`).
 Public state: `isDown`, `isOver`, `enabled` (get/set — swaps texture and
 toggles `focusEnabled`), `view` (the underlying `Sprite`), `textLabel`
-(getter). `addIsDownCallback(id, fn)`/`removeIsDownCallback(id)` register
+(getter). Screen readers and Tab find every `Button` and `Input`, unless
+`accessible` is `false`. `addIsDownCallback(id, fn)`/`removeIsDownCallback(id)` register
 a per-tick callback that fires every frame the button is held down
 (`Button.ts:302-309, 455-472`).
 
@@ -146,6 +147,9 @@ is generic-typed (`Popup<T>`) and flows from the `show()` call site.
 `afterShow()` auto-focuses `firstFocusableEntity` if the subclass sets it
 (`Popup.ts:181-186`). Each popup gets its own focus layer keyed by `id`
 (`app.focus.addFocusLayer`/`removeFocusLayer`, `Popup.ts:143, 147, 206`).
+While a popup is up, its controls are the only ones of the game that screen
+readers and the Tab key find, from the end of its entrance. Add every button
+of the popup to its layer, the close button too.
 
 **Toast / Toaster** — `packages/core/src/ui/Toast.ts:143` /
 `packages/core/src/ui/Toaster.ts:85`. Construct a `Toaster` via
@@ -259,12 +263,9 @@ already declared its own layout.
 
 - **Never identify a Pixi event by object identity across tasks.** Pixi pools
   its `FederatedEvent`s (`EventBoundary`: `clonePointerEvent` -> dispatch ->
-  `freeEvent`), so consecutive clicks arrive as the *same object*. `Button`
-  dedupes the accessibility click+tap pair (one instance dispatched twice,
-  synchronously) via `_lastClickEvent`, and must forget it in a microtask
-  (`Button.ts` `handleClick`). Holding it longer (shipped 2026-08-02 to
-  0.7.1) swallowed every click after a button's first and left `isDown` stuck
-  `true`. Guarded by the "recycles one pooled event object" test in
+  `freeEvent`), so consecutive clicks arrive as the *same object*. A check of
+  this kind in `Button` (shipped 2026-08-02 to 0.7.1) swallowed every click
+  after a button's first and left `isDown` stuck `true`. Guarded by the "recycles one pooled event object" test in
   `ui/Button.test.ts`.
 - **Z-order goes through `reorderElement` / `bringToFront` / `sendToBack`** —
   the sanctioned reorder path, sibling to `addElement`/`removeElement`. Each

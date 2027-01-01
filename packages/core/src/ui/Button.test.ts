@@ -39,7 +39,9 @@ describe('Button shortcuts', () => {
       expect(addLabel).toHaveBeenCalledTimes(3);
       for (const button of buttons) {
         expect((button as any).config.actions.click).toEqual({ id: 'play' });
+        expect(button.accessible).toBe(true);
       }
+      expect(parent.add.button({ ...config, accessible: false }).accessible).toBe(false);
     } finally {
       addLabel.mockRestore();
       if (layout) Object.defineProperty(Button.prototype, 'layout', layout);
@@ -99,6 +101,18 @@ function makeButton() {
 }
 
 describe('Button press-state machine', () => {
+  it('reports a release inside when the focus was dropped just before the press', () => {
+    const button = makeButton();
+    const [onUp, onUpOutside] = [vi.fn(), vi.fn()];
+    button.onUp.connect(onUp);
+    button.onUpOutside.connect(onUpOutside);
+    (button as any).handlePointerDown({ pointerId: 1 });
+    (button as any).handlePointerUp({ pointerId: 1 });
+    window.dispatchEvent(Object.assign(new Event('pointerup'), { pointerId: 1 }));
+    expect(onUp).toHaveBeenCalledOnce();
+    expect(onUpOutside).not.toHaveBeenCalled();
+  });
+
   it('recovers from a press that is disabled mid-press', () => {
     const button = makeButton();
     const onDown = vi.fn();
@@ -210,20 +224,6 @@ describe('Button press-state machine', () => {
     expect(onClick).toHaveBeenCalledTimes(1);
   });
 
-  it('fires onClick exactly once for a single accessibility activation delivered as click+tap', () => {
-    const button = makeButton();
-    const onClick = vi.fn();
-    button.onClick.connect(onClick);
-
-    // AccessibilitySystem dispatches ONE shared FederatedEvent instance as both
-    // 'click' and 'tap' — Button connects both to handleClick.
-    const a11yEvent = { type: 'click' };
-    (button as any).handleClick(a11yEvent);
-    (button as any).handleClick(a11yEvent);
-
-    expect(onClick).toHaveBeenCalledTimes(1);
-  });
-
   it('suppresses a cancelled pointer-driven click even without a prior press in this test', () => {
     const button = makeButton();
     const onClick = vi.fn();
@@ -255,8 +255,7 @@ describe('Button press-state machine', () => {
 
     // EventBoundary.mapPointerUp takes its 'click' event from a pool
     // (clonePointerEvent -> dispatch -> freeEvent), so consecutive clicks arrive as
-    // the SAME object. Identity alone must not make the second press look like the
-    // accessibility click+tap duplicate.
+    // the SAME object. That must not make the second press look like the first one.
     const pooledClick = { type: 'click', pointerId: 1 };
     for (let press = 0; press < 3; press++) {
       (button as any).handlePointerDown({ type: 'pointerdown', pointerId: 1 });

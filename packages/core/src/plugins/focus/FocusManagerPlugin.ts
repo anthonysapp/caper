@@ -7,13 +7,12 @@ import type { IPlugin } from '../Plugin';
 import { Plugin } from '../Plugin';
 import type { IFocusOutliner } from './FocusOutliner';
 import { FocusOutliner, FocusOutlinerConfig } from './FocusOutliner';
+import { PageButtons } from './PageButtons';
 
 /** Keyboard and gamepad focus routing and focus ring display. */
 export type FocusManagerPluginOptions = {
   /** Focus ring implementation or its settings. @default new FocusOutliner() */
   outliner: IFocusOutliner | Partial<FocusOutlinerConfig> | typeof FocusOutliner;
-  /** Mirror focus targets into Pixi's DOM accessibility layer. @default false */
-  usePixiAccessibility: boolean;
 };
 
 export interface IFocusable extends Container {
@@ -60,6 +59,8 @@ export interface IFocusLayer {
   lastFocusable: IFocusable | null;
   current: boolean;
   availableFocusables: IFocusable[];
+  /** Every control of the layer in order, with the ones that cannot take the focus now. */
+  readonly focusables: readonly IFocusable[];
 
   setCurrentFocusable(focusable: IFocusable | null): IFocusable | null;
 
@@ -97,6 +98,10 @@ class FocusLayer implements IFocusLayer {
     this.setCurrent();
   }
 
+  public get focusables(): readonly IFocusable[] {
+    return this._focusables;
+  }
+
   public get availableFocusables(): IFocusable[] {
     return this._focusables.filter((f) => f.focusEnabled);
   }
@@ -107,10 +112,6 @@ class FocusLayer implements IFocusLayer {
         this.defaultFocusable = this._focusables[0];
       }
       this.sortFocusables();
-    } else {
-      for (let i = 0; i < this._focusables.length; i++) {
-        this._focusables[i].accessible = false;
-      }
     }
   }
 
@@ -123,6 +124,7 @@ class FocusLayer implements IFocusLayer {
 
   public addFocusable(focusable: IFocusable, isDefault: boolean = false): void {
     this._focusables.push(focusable);
+    focusable.accessible = true;
     if (isDefault) {
       this.defaultFocusable = focusable;
     }
@@ -155,7 +157,6 @@ class FocusLayer implements IFocusLayer {
 
   public sortFocusables() {
     for (let i = 0; i < this._focusables.length; i++) {
-      this._focusables[i].accessible = this._current;
       this._focusables[i].tabIndex = this._current ? Math.max(i, 1) + 1 : -1;
       if (this._focusables[i] === this.defaultFocusable) {
         this._focusables[i].tabIndex = this._current ? 1 : -1;
@@ -233,6 +234,8 @@ export interface IFocusManagerPlugin extends IPlugin {
   readonly currentLayer: IFocusLayer | undefined;
   readonly currentLayerId: string | number | null;
   readonly active: boolean;
+  /** True while the player uses the keyboard or a screen reader in the game, and not in a form next to it. */
+  readonly keyboardActive: boolean;
   readonly layers: Map<string | number, IFocusLayer>;
 
   onFocusManagerActivated: Signal<() => void>;
@@ -288,6 +291,8 @@ export class FocusManagerPlugin extends Plugin<FocusManagerPluginOptions> implem
   private _focusOutliner: IFocusOutliner;
   private _focusTarget: IFocusable | null = null;
   private _keyboardActive: boolean = false;
+  /** Real page buttons for the controls. Not there with `accessibility: false`. */
+  private _pageButtons: PageButtons | undefined;
   private _layers: Map<string | number, IFocusLayer> = new Map();
 
   public get layers(): Map<string | number, IFocusLayer> {
@@ -313,6 +318,10 @@ export class FocusManagerPlugin extends Plugin<FocusManagerPluginOptions> implem
     return this._active;
   }
 
+  get keyboardActive(): boolean {
+    return this._keyboardActive && !this._pageButtons?.isFocusElsewhere;
+  }
+
   private _enabled: boolean = true;
 
   get enabled() {
@@ -334,7 +343,6 @@ export class FocusManagerPlugin extends Plugin<FocusManagerPluginOptions> implem
   public initialize(_options: Partial<FocusManagerPluginOptions>, app: IApplication): void {
     bindMethods(this, 'removeAllFocusLayers', '_handleGlobalMouseMove', '_handleGlobalPointerDown');
     const options: Partial<FocusManagerPluginOptions> = app.config?.focus || {};
-    options.usePixiAccessibility = options.usePixiAccessibility ?? false;
     this._focusOutliner =
       typeof options?.outliner === 'function'
         ? new (options.outliner as Constructor<IFocusOutliner>)()
@@ -344,7 +352,7 @@ export class FocusManagerPlugin extends Plugin<FocusManagerPluginOptions> implem
 
     this.view.addChild(this._focusOutliner as unknown as Container);
 
-    this._updatePixiAccessibility();
+    this._setupPageButtons(app);
 
     this._setupKeyboardListeners();
     this._setupAppListeners();
@@ -352,6 +360,8 @@ export class FocusManagerPlugin extends Plugin<FocusManagerPluginOptions> implem
 
   public destroy(): void {
     this._removeGlobalListeners();
+    this._pageButtons?.destroy();
+    this._pageButtons = undefined;
     this.deactivate();
     this._focusOutliner.destroy();
     this._layers.clear();
@@ -501,6 +511,7 @@ export class FocusManagerPlugin extends Plugin<FocusManagerPluginOptions> implem
   public postInitialize(_app: IApplication): Promise<void> | void {}
 
   public clearFocus() {
+    if (this._focusTarget) this._pageButtons?.blur();
     this._setTarget(null);
   }
 
@@ -513,32 +524,31 @@ export class FocusManagerPlugin extends Plugin<FocusManagerPluginOptions> implem
     if (!this._enabled || (e.key !== 'Tab' && e.key !== 'Enter' && e.key !== ' ' && e.key !== 'Space')) {
       return;
     }
-    if (!this._options.usePixiAccessibility) {
-      // e.preventDefault();
-      if (e.key === 'Tab') {
-        e.preventDefault();
-        const layer = this._getCurrentLayer();
-        const focusables = layer?.availableFocusables;
-        if (!focusables) {
-          return;
-        }
-        if (!this._keyboardActive) {
-          this._activate();
-          this._setTarget(this._focusTarget || layer.currentFocusable || layer.defaultFocusable || null);
+    if (this._pageButtons) {
+      this._startFromTarget(e);
+      return;
+    }
+    if (e.key === 'Tab') {
+      e.preventDefault();
+      const layer = this._getCurrentLayer();
+      const focusables = layer?.availableFocusables;
+      if (!focusables) {
+        return;
+      }
+      if (!this._keyboardActive) {
+        this._activate();
+        this._setTarget(this._focusTarget || layer.currentFocusable || layer.defaultFocusable || null);
+      } else {
+        // check if we're on the last focusable
+        if (e.shiftKey) {
+          this._prev();
         } else {
-          // check if we're on the last focusable
-          if (e.shiftKey) {
-            this._prev();
-          } else {
-            this._next();
-          }
-        }
-      } else if (e.key === 'Enter' || e.key === ' ' || e.key === 'Space') {
-        if (this._focusTarget && this._focusTarget.isFocused) {
-          // @ts-expect-error event assignment
-          this._focusTarget.emit('pointerdown', { type: 'pointerdown' });
+          this._next();
         }
       }
+    } else if (this._focusTarget && this._focusTarget.isFocused) {
+      // @ts-expect-error event assignment
+      this._focusTarget.emit('pointerdown', { type: 'pointerdown' });
     }
   }
 
@@ -546,14 +556,11 @@ export class FocusManagerPlugin extends Plugin<FocusManagerPluginOptions> implem
     if (!this._enabled || (e.key !== 'Enter' && e.key !== ' ' && e.key !== 'Space')) {
       return;
     }
-    if (!this._options.usePixiAccessibility) {
-      // e.preventDefault();
-      if (this._focusTarget && this._focusTarget.isFocused) {
-        // @ts-expect-error event assignment
-        this._focusTarget?.emit('click', { type: 'click', originalEvent: e });
-        // @ts-expect-error event assignment
-        this._focusTarget?.emit('pointerup', { type: 'pointerup', originalEvent: e });
-      }
+    if (this._focusTarget && this._focusTarget.isFocused) {
+      // @ts-expect-error event assignment
+      this._focusTarget?.emit('click', { type: 'click', originalEvent: e });
+      // @ts-expect-error event assignment
+      this._focusTarget?.emit('pointerup', { type: 'pointerup', originalEvent: e });
     }
   }
 
@@ -616,26 +623,57 @@ export class FocusManagerPlugin extends Plugin<FocusManagerPluginOptions> implem
     globalThis.document.addEventListener('mousemove', this._onMouseMove, true);
   }
 
-  private _updatePixiAccessibility() {
-    // @ts-expect-error _div is protected
-    if (this.app.renderer.accessibility?._div) {
-      // @ts-expect-error _div is protected
-      this.app.renderer.accessibility._div.setAttribute('id', 'pixi-accessibility');
+  private _setupPageButtons(app: IApplication) {
+    if (app.config.accessibility !== false && app.renderer.accessibility) {
+      this._pageButtons = new PageButtons(app, {
+        focusables: () => this._getCurrentLayer()?.focusables ?? [],
+        unreachable: () => this._getUnreachable(),
+        shows: (control) => this._enabled && isFocusable(control),
+        byKeys: () => this.keyboardActive,
+        enter: (control) => this._enterControl(control),
+        leave: () => this._focusTarget && this._setTarget(null),
+      });
+      return;
     }
-    if (!this._options.usePixiAccessibility) {
-      // @ts-expect-error _div is protected
-      if (this.app.renderer.accessibility?._div) {
-        // @ts-expect-error _div is protected
-        this.app.renderer.accessibility._div.setAttribute('disabled', 'disabled');
-      }
-      this.app.renderer.accessibility?.destroy();
-      globalThis.addEventListener('keydown', this._onKeyDown, false);
-      globalThis.addEventListener('keyup', this._onKeyUp, false);
+    // Without page buttons, the focus manager follows the keys itself.
+    app.renderer.accessibility?.destroy();
+    window.addEventListener('keyup', this._onKeyUp, false);
+  }
+
+  /** The player moved to a page button, with the keyboard or a screen reader. */
+  private _enterControl(control: Container): void {
+    this._activate();
+    if (!this._enabled) return;
+    if (!isFocusable(control)) {
+      if (this._focusTarget) this._setTarget(null);
+    } else if (this._focusTarget !== control || !control.isFocused) {
+      this._setTarget(control);
     }
+  }
+
+  /** The first Tab goes to the control that the game or the player was at, not to the first one of the page. */
+  private _startFromTarget(e: KeyboardEvent) {
+    const target = this._focusTarget || this._getCurrentLayer()?.currentFocusable;
+    const at = document.activeElement;
+    const isNowhere = !at || at === document.body || at === this.app.canvas;
+    if (e.key !== 'Tab' || e.shiftKey || e.defaultPrevented || !isNowhere || !target?.focusEnabled) return;
+    if (!this._pageButtons?.has(target)) return;
+    e.preventDefault();
+    this._activate();
+    this._setTarget(target);
   }
 
   private _getCurrentLayer(): IFocusLayer | null {
     return this._currentLayerId != null ? this._layers.get(this._currentLayerId) || null : null;
+  }
+
+  /** The controls that are only in other layers than the current one. */
+  private _getUnreachable(): Set<Container> {
+    const current = this._getCurrentLayer();
+    const controls = new Set<Container>();
+    this._layers.forEach((layer) => layer !== current && layer.focusables.forEach((f) => controls.add(f)));
+    current?.focusables.forEach((f) => controls.delete(f));
+    return controls;
   }
 
   private _removeTopLayer() {
@@ -664,35 +702,26 @@ export class FocusManagerPlugin extends Plugin<FocusManagerPluginOptions> implem
     if (oldFocusTarget && this._active) {
       this._clearFocusTarget(oldFocusTarget);
     }
-    if (this.app.renderer.accessibility.isActive || this._keyboardActive) {
+    if (this.keyboardActive) {
       if (this._focusTarget) {
         if (!this._active) {
           this._active = true;
         }
-        if (this._options.usePixiAccessibility && !this._focusTarget._accessibleDiv) {
-          this.app.renderer.accessibility.postrender();
-        }
 
-        if (this._options.usePixiAccessibility) {
-          this.app.ticker.addOnce(() => {
-            this._focusTarget?._accessibleDiv?.focus();
-          });
-        }
-
-        if (layer?.hasFocusable(focusTarget)) {
+        const isInLayer = layer?.hasFocusable(focusTarget) ?? false;
+        if (isInLayer || (this._focusTarget.accessible && !this._getUnreachable().has(this._focusTarget))) {
           // call focusIn on the focusable
-          if (this._focusTarget) {
-            this._focusTarget.focusIn();
-            this._focusTarget.isFocused = true;
-            this._focusTarget.onFocusIn.emit(this._focusTarget);
-            layer.setCurrentFocusable(this._focusTarget);
-            this._updateOutliner();
-          }
+          this._focusTarget.focusIn();
+          this._focusTarget.isFocused = true;
+          this._focusTarget.onFocusIn.emit(this._focusTarget);
+          if (isInLayer) layer!.setCurrentFocusable(this._focusTarget);
+          this._updateOutliner();
+          this._pageButtons?.focus(this._focusTarget);
         } else {
           Logger.warn(
             `The focusable`,
             focusTarget,
-            `does not exist on the current focus layer: ${this._currentLayerId}`,
+            `cannot take the focus: it is in another layer than the current one (${this._currentLayerId}), or not accessible.`,
           );
         }
       } else {
@@ -730,17 +759,15 @@ export class FocusManagerPlugin extends Plugin<FocusManagerPluginOptions> implem
 
   private _addGlobalListeners() {
     globalThis.document.addEventListener('mousemove', this._handleGlobalMouseMove);
-    globalThis.document.addEventListener('pointerdown', this._handleGlobalPointerDown);
+    // Before the game gets the touch: a button that loses the focus lets go of the press on it.
+    globalThis.document.addEventListener('pointerdown', this._handleGlobalPointerDown, true);
   }
 
   private _removeGlobalListeners() {
     globalThis.document.removeEventListener('mousemove', this._handleGlobalMouseMove);
-    globalThis.document.removeEventListener('pointerdown', this._handleGlobalPointerDown);
-    // keydown is added by _setupKeyboardListeners (window) and again, when pixi
-    // accessibility is off, by _updatePixiAccessibility (globalThis)
+    globalThis.document.removeEventListener('pointerdown', this._handleGlobalPointerDown, true);
     window.removeEventListener('keydown', this._onKeyDown, false);
-    globalThis.removeEventListener('keydown', this._onKeyDown, false);
-    globalThis.removeEventListener('keyup', this._onKeyUp, false);
+    window.removeEventListener('keyup', this._onKeyUp, false);
     // capture-phase listener added by _activate()
     globalThis.document.removeEventListener('mousemove', this._onMouseMove, true);
   }
@@ -761,11 +788,8 @@ export class FocusManagerPlugin extends Plugin<FocusManagerPluginOptions> implem
     if (this._active) {
       this.deactivate();
     }
-    if (this.app.renderer.accessibility.isActive || this._keyboardActive) {
-      // @ts-expect-error _deactivate is protected
-      this.app.renderer.accessibility._deactivate();
-      this._deactivate();
-    }
+    this._pageButtons?.blur();
+    this._deactivate();
   }
 
   private _setupAppListeners(): void {
@@ -779,4 +803,8 @@ export class FocusManagerPlugin extends Plugin<FocusManagerPluginOptions> implem
       this._focusOutliner.clear();
     }
   }
+}
+
+function isFocusable(control: Container): control is IFocusable {
+  return 'focusIn' in control;
 }

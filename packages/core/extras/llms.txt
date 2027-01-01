@@ -515,6 +515,7 @@ Fix the line it names. `// @ts-expect-error` above a line skips it.
 | `input?: { controls }` | Input bindings (from `defineControls`). |
 | `gesture?: Partial<GesturePluginOptions>` | Pinch and pan: which pointers, and how far before one starts. |
 | `focus?: { outliner? }` | Focus subsystem (keyboard/gamepad nav). |
+| `accessibility?: boolean` | Real page buttons for screen readers and the Tab key. On by default. See §12.4. |
 | **Sound and text** | |
 | `useVoiceover?: boolean` | Enable VO + captions subsystem. |
 | `captions?: CaptionsOptions` | Closed-captions config. |
@@ -1389,7 +1390,7 @@ class MyThing extends Focusable(Interactive(Container)) {}
 | `WithSignals` | `signalConnections` collection; `addSignalConnection(c)`; auto-disconnect on `destroy()`. Use `connectAction(...)` for action-scoped connections. |
 | `Factory(extensions?)` | `this.add.*` / `this.make.*`. See §6. |
 | `Interactive` | Pointer-event signals: `onInteraction('pointerdown' | 'pointerup' | 'pointerover' | 'pointerout' | 'pointerupoutside' | 'pointermove').connect(cb)`. |
-| `Focusable` | Participates in keyboard/gamepad focus stack. Works with `app.focus`. |
+| `Focusable` | Makes a control of your own class: keyboard focus, and found by screen readers. Works with `app.focus`. See §12.4. |
 
 **Source references:** [src/signals/Signal.ts](../src/signals/Signal.ts),
 [src/store/Store.ts](../src/store/Store.ts),
@@ -1397,6 +1398,38 @@ class MyThing extends Focusable(Interactive(Container)) {}
 [src/mixins/signals.ts](../src/mixins/signals.ts),
 [src/mixins/interaction.ts](../src/mixins/interaction.ts),
 [src/mixins/focus.ts](../src/mixins/focus.ts).
+
+### 12.4 Keyboard and screen readers
+
+Caper puts a real but invisible button in the page for every `Button`, every `Input`, every object made with
+`Focusable`, and every other object with `accessible = true`. Screen readers list them, Tab moves between them, and
+Enter, Space or a screen reader press works like a click. You do not have to register anything.
+
+```ts
+this.add.button({ textures: { default: 'play' }, accessibleTitle: 'Play' });
+this.add.button({ textures: { default: 'leaf' }, accessible: false }); // only a picture: leave it out
+```
+
+- **Name every control.** A control with visible text already has a name. A picture needs `accessibleTitle`. In dev,
+  Caper warns about a control without one.
+- `accessibleTitle` is the name ("Sound: on"), without the word "button". `accessibleHint` is an extra description.
+  Leave it out when it only repeats the name.
+- An `Input` is named after its placeholder. What the player types is never part of a name.
+- Change the name when the state changes: `button.accessibleTitle = 'Sound: off'`.
+- Set `enabled = false` on a button that cannot be used now. It stays in the list and is read as unavailable.
+- The Tab order is the order in which the objects were added to the scene.
+- While a popup is up, only its controls are listed.
+- Use a focus layer (`app.focus.addFocusLayer`, `app.focus.add`) for another Tab order. The controls of the other
+  layers are not listed. The ones that are in no layer always are.
+- For a menu of your own that is not a popup, set `accessibleChildren = false` on the container of the game while the
+  menu is open. Nothing in it is listed then.
+- Hide what the player cannot use with `visible = false`: it leaves the list. A control that is only off the screen
+  stays in it, so that a long list can be reached to its end. Scroll to such a control in its `onFocusIn` signal.
+- For text that is not a control, set `accessible = true` and `accessibleType = 'p'`.
+- Enter and Space do not reach your own shortcuts while a page button has the focus. Other keys do.
+- `app.focus.keyboardActive` is true while the player uses the keyboard or a screen reader. Use it to show key hints.
+- `accessibility: false` in the config turns all of this off. Tab then only visits the controls of the current focus
+  layer, so add them to one.
 
 ---
 

@@ -148,11 +148,19 @@ export interface IApplicationOptions extends ApplicationOptions {
    */
   gesture?: Partial<GesturePluginOptions>;
   /**
-   * Sets focus outlines and Pixi accessibility support.
-   * @default { outliner: FocusOutliner, usePixiAccessibility: false }
+   * Sets the outline drawn around the control that has the focus.
+   * @default { outliner: FocusOutliner }
    * @example focus: { outliner: { color: 0xffcc00, lineWidth: 4 } }
    */
   focus: Partial<FocusManagerPluginOptions>;
+  /**
+   * Gives each Button, Input and other Focusable, and each object with accessible = true, a real but invisible button
+   * in the page, so screen readers and the Tab key work. Names come from accessibleTitle, or else the visible text.
+   * To leave one control out, set accessible: false on it.
+   * @default true
+   * @example accessibility: false
+   */
+  accessibility?: boolean;
 
   // ---- Sound and text ----
   /**
