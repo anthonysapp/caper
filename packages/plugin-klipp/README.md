@@ -40,6 +40,7 @@ Two things to know before you install:
 ```ts
 // caper.config.ts
 export default defineConfig({
+  id: 'my-game',
   plugins: ['3d', 'klipp'],
 });
 ```

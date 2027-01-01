@@ -8,8 +8,11 @@ import { Plugin } from '../Plugin';
 import type { IFocusOutliner } from './FocusOutliner';
 import { FocusOutliner, FocusOutlinerConfig } from './FocusOutliner';
 
+/** Keyboard and gamepad focus routing and focus ring display. */
 export type FocusManagerPluginOptions = {
+  /** Focus ring implementation or its settings. @default new FocusOutliner() */
   outliner: IFocusOutliner | Partial<FocusOutlinerConfig> | typeof FocusOutliner;
+  /** Mirror focus targets into Pixi's DOM accessibility layer. @default false */
   usePixiAccessibility: boolean;
 };
 

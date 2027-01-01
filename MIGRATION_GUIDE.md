@@ -7,11 +7,22 @@ Breaking changes between Caper versions, newest first. Each entry says what chan
 **The `useLayout` option is gone. Layout is always on.** `FlexContainer`, `UICanvas` and `Input` need it,
 and the app template already turned it on.
 
-- Delete `useLayout` from `caper.config.ts`. Until you do, the dev server and `tsc` point at the line. (`tsc` suggests
-  `layout` instead. Ignore that.)
+- Delete `useLayout` from `caper.config.ts`. Until you do, the dev server, `vite build` and `tsc` point at the line.
 - A game that never used layout now downloads about 60 KB more (compressed).
 - Two rows refreshed at the same moment now both measure their text. Before, the second one could stay squashed.
   If you added a delay or a second `updateLayout()` to work around that, remove it.
+
+**`caper.config.ts` is now checked, and a mistake fails the build.** A typo, a wrong value, an unknown scene or plugin
+id, or a wrong plugin option shows up in the dev server and stops `vite build`. Both name the line.
+
+- `id` is now required in `defineConfig`, and a bare `export default { ... }` must be wrapped in `defineConfig({ ... })`.
+- Plugin options are typed from the plugin's `initialize`, where they used to accept anything.
+- `scenes`, `sceneImportList`, `scenesLocation` and `container` never did anything here, and are now marked deprecated.
+- Only this one file is checked, not the rest of the app. To let a line through, put `// @ts-expect-error` above it.
+- The check needs a `tsconfig.json` next to the config. Without one it is skipped.
+
+**Caper's build warnings and errors now print.** They were silenced by mistake. If a build shows a new `[caper]` or
+`Caper asset types` line, the problem was already there.
 
 **A paused game stays paused when its tab comes back.** After `app.pause()`, hiding and showing the tab no
 longer restarts sound and timers. `app.audio.paused` now says only whether the game paused the sound. It is no

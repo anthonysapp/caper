@@ -102,16 +102,26 @@ export type BundleTypes =
 
 export type AssetTypes = string | string[] | UnresolvedAsset | UnresolvedAsset[] | AssetLike | AssetLike[];
 
+/** Asset pipeline settings: manifest, Pixi Assets init, and load queues. */
 export type AssetLoadingOptions = {
+  /** Asset manifest URL, object, or async loader passed to `Assets.init`. @default './assets.json' */
   manifest?: AssetsManifest | Promise<AssetsManifest> | string | (() => Promise<any>);
+  /** Extra options for `Assets.init` (`basePath` defaults to `'./assets'` when omitted). */
   initOptions?: Partial<AssetInitOptions>;
+  /** Pixi Assets resolver preferences merged with built-in defaults (`preferWorkers`, `crossOrigin`). */
   assetPreferences?: Partial<AssetsPreferences>;
+  /** Assets that block boot until `loadRequired` finishes. */
   preload?: {
+    /** Individual assets or aliases loaded before the app continues. */
     assets?: AssetTypes;
+    /** Bundles loaded before the app continues. */
     bundles?: BundleTypes;
   };
+  /** Assets queued for low-priority background loading after boot. */
   background?: {
+    /** Individual assets or aliases for `Assets.backgroundLoad`. */
     assets?: AssetTypes;
+    /** Bundles for `Assets.backgroundLoadBundle`. */
     bundles?: BundleTypes;
   };
 };

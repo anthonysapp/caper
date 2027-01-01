@@ -113,6 +113,17 @@ type AppSceneClasses = {
   "ui-toaster": typeof import('@/scenes/ui/UIToasterScene').default;
 };
 
+type AppPluginClasses = {
+  "3d": typeof import('@caperjs/plugin-3d').default;
+  "crunch": typeof import('@caperjs/plugin-crunch').default;
+  "firebase": typeof import('@caperjs/plugin-firebase').default;
+  "klipp": typeof import('@caperjs/plugin-klipp').default;
+  "google-analytics": typeof import('@caperjs/plugin-google-analytics').default;
+  "rive": typeof import('@caperjs/plugin-rive').default;
+  "tauri": typeof import('@caperjs/plugin-tauri').default;
+  "test": typeof import('@/plugins/test/TestPlugin').default;
+};
+
 type AppPopupClasses = {
   "example": typeof import('@/popups/ExamplePopup').default;
   "confirm": typeof import('@/popups/confirm/ConfirmPopup').default;
@@ -161,6 +172,7 @@ declare module '@caperjs/core' {
     Popups: AppPopups;
     Entities: AppEntities;
     SceneClasses: AppSceneClasses;
+    PluginClasses: AppPluginClasses;
     PopupClasses: AppPopupClasses;
     EntityClasses: AppEntityClasses;
     UIs: AppUIs;

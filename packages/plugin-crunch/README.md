@@ -25,8 +25,9 @@ npm install @caperjs/physics-crunch
 ```typescript
 // in caper.config.ts
 defineConfig({
+  id: 'my-game',
   //... other config
-  plugins: ['crunch', { autoLoad: false }],
+  plugins: [['crunch', { autoLoad: false }]],
 });
 
 // in your scene file

@@ -1,15 +1,15 @@
 /**
- * The `virtual:caper-config` module plus everything that guards it: schema
- * validation of `caper.config.ts`, the build-time id/bundle/cycle checks, and the
+ * The `virtual:caper-config` module plus everything that guards it: TypeScript
+ * checking of `caper.config.ts`, the build-time id/bundle/cycle checks, and the
  * generated `caper-app.d.ts` that types scene ids, action names and data keys.
  *
- * The config is loaded through vite's own `ssrLoadModule` rather than imported,
- * so the project's TypeScript and path aliases resolve the same way they do for
- * the app itself.
+ * Config checking uses the project's TypeScript settings and generated types.
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { AST_NODE_TYPES, extractConfigReferences, findConfigObject, parse } from '../internal/ast.mjs';
+import { fileURLToPath } from 'node:url';
+import { Worker } from 'node:worker_threads';
+import { AST_NODE_TYPES, parse } from '../internal/ast.mjs';
 import {
   discoverEntities,
   discoverLocaleKeys,
@@ -18,7 +18,7 @@ import {
   discoverScenes,
   discoverUIs,
 } from '../internal/discovery.mjs';
-import { caperConfigSchema } from '../internal/schema.mjs';
+import { checkConfig, formatConfigErrors } from '../internal/configCheck.mjs';
 import { cwd, DTS_FILE_NAME, logger } from '../internal/util.mjs';
 import { runBuildTimeValidation } from '../internal/validate.mjs';
 
@@ -66,75 +66,52 @@ function invalidateListModules(server) {
   }
 }
 
-async function validateCaperConfig(server, root) {
-  if (!server || typeof server.ssrLoadModule !== 'function') return true;
+const configCheckWorker = path.join(path.dirname(fileURLToPath(import.meta.url)), '../internal/configCheck.worker.mjs');
+
+/** Run each TypeScript check in a worker of its own. A newer check stops the one before it. */
+export function createDevConfigChecker(server, root, workerFactory = (gameRoot) =>
+  new Worker(configCheckWorker, { workerData: { root: gameRoot } })) {
   const configPath = path.resolve(root, 'caper.config.ts');
-  if (!fs.existsSync(configPath)) return true;
+  let current;
+  let lastFailure;
 
-  // caper.config.ts pulls in @caperjs/core, which statically bundles
-  // @pixi/sound and GSAP. Both run browser-only top-level side effects
-  // during module init, which throw one after another under Vite SSR
-  // (Node, no DOM) and abort the whole ssrLoadModule — so config
-  // validation silently never runs. Install minimal stubs just for the
-  // duration of the load, and only for whichever globals aren't already
-  // defined (jsdom, a future Vite DOM environment, etc.).
-  //
-  // - document.createElement('audio').canPlayType: @pixi/sound's
-  //   utils/supported.mjs probes playable formats at module top level.
-  // - createElement(...).style: GSAP's CSSPlugin auto-registers at
-  //   import time and does `'transform' in tempDiv.style` on a div it
-  //   creates via document.createElement — needs a `style` object (any
-  //   object satisfies the `in` check; contents are never read here).
-  // - globalThis.window: @pixi/sound's WebAudioContext/SoundLibrary
-  //   singleton construction reads `window` at module top level.
-  const hadDocument = 'document' in globalThis;
-  const hadWindow = 'window' in globalThis;
-  if (!hadDocument) {
-    globalThis.document = {
-      createElement: () => ({ canPlayType: () => '', style: {} }),
-      addEventListener: () => {},
-      removeEventListener: () => {},
-    };
-  }
-  if (!hadWindow) {
-    globalThis.window = globalThis;
-  }
-
-  let mod;
-  try {
-    mod = await server.ssrLoadModule(configPath);
-  } catch {
-    // Config failed to load — the normal type-regen path already surfaces
-    // this error through the websocket overlay, so don't double-report.
-    return false;
-  } finally {
-    if (!hadDocument) delete globalThis.document;
-    if (!hadWindow) delete globalThis.window;
-  }
-  const cfg = mod.default;
-  if (!cfg) return true;
-
-  const result = caperConfigSchema.safeParse(cfg);
-  if (result.success) return true;
-
-  const issues = result.error.issues
-    .map((i) => `  - ${i.path.length ? i.path.join('.') : '(root)'}: ${i.message}`)
-    .join('\n');
-  const message = `Invalid caper.config.ts:\n${issues}`;
-  logger.error(`[caper] ${message}`);
-
-  server.ws.send({
-    type: 'error',
-    err: {
-      message,
-      id: configPath,
-      plugin: 'vite-plugin-caper-config',
-    },
+  server.ws.on('connection', () => {
+    if (lastFailure) server.ws.send(lastFailure);
   });
-  return false;
-}
 
-// write a debounce function
+  return () => {
+    const previous = current;
+    current = undefined;
+    previous?.terminate();
+    // The page reloads when a check starts. Do not hand it the mistake that was just fixed.
+    lastFailure = undefined;
+    try {
+      const worker = workerFactory(root);
+      current = worker;
+      let failed = false;
+      worker.on('message', (errors) => {
+        if (worker !== current || errors.length === 0) return;
+        const message = formatConfigErrors(errors);
+        logger.error(`[caper] ${message}`);
+        lastFailure = {
+          type: 'error',
+          err: { message, id: configPath, plugin: 'vite-plugin-caper-config', stack: '' },
+        };
+        server.ws.send(lastFailure);
+      });
+      worker.on('error', (error) => {
+        failed = true;
+        if (worker !== current) return;
+        logger.warn(`[caper] Config check worker failed: ${error.message}`);
+      });
+      worker.on('exit', (code) => {
+        if (code !== 0 && !failed && worker === current) logger.warn(`[caper] Config check worker exited with code ${code}`);
+      });
+    } catch (error) {
+      logger.warn(`[caper] Config check worker failed: ${error.message}`);
+    }
+  };
+}
 
 export function caperConfigPlugin(isProject = true, manifestUrl = 'assets.json') {
   // vite's resolved project root. Everything below resolves against this rather
@@ -142,6 +119,9 @@ export function caperConfigPlugin(isProject = true, manifestUrl = 'assets.json')
   // a parent directory find the right caper.config.ts and src/ tree.
   let root = cwd;
   let publicDir;
+  let command;
+  let assetTypes;
+  let runDevCheck;
   const virtualModuleId = 'virtual:caper-config';
   const resolvedVirtualModuleId = '\0' + virtualModuleId;
 
@@ -306,6 +286,8 @@ export function caperConfigPlugin(isProject = true, manifestUrl = 'assets.json')
     };
 
     const sceneClassMap = buildClassMap(scenes);
+    const pluginClassMap = buildClassMap(plugins.filter((plugin) => plugin.isLocal ||
+      (plugin.hasTypes && pluginTypeImports(configObject, [plugin]).length > 0)));
     const popupClassMap = buildClassMap(popups);
     const entityClassMap = buildClassMap(entities);
     const uiClassMap = buildClassMap(uis);
@@ -387,6 +369,10 @@ type AppSceneClasses = {
 ${sceneClassMap}
 };
 
+type AppPluginClasses = {
+${pluginClassMap}
+};
+
 type AppPopupClasses = {
 ${popupClassMap}
 };
@@ -417,6 +403,7 @@ declare module '@caperjs/core' {
     Popups: AppPopups;
     Entities: AppEntities;
     SceneClasses: AppSceneClasses;
+    PluginClasses: AppPluginClasses;
     PopupClasses: AppPopupClasses;
     EntityClasses: AppEntityClasses;
     UIs: AppUIs;
@@ -429,7 +416,7 @@ declare module '@caperjs/core' {
     };
   }
 
-  async function build(msg = `Building ${DTS_FILE_NAME}`, server) {
+  async function build(msg = `Building ${DTS_FILE_NAME}`, server, shouldCheck = false) {
     logger.info(msg);
     const { types, error } = await generateTypes(server, root, publicDir);
 
@@ -452,13 +439,8 @@ declare module '@caperjs/core' {
     await fs.promises.mkdir(typesDir, { recursive: true });
     await fs.promises.writeFile(path.join(typesDir, DTS_FILE_NAME), types, 'utf-8');
 
-    // Dev-only: evaluate + validate the user's config through Vite's SSR
-    // module graph. Failures surface in the overlay with file:line detail.
-    // Prod builds skip this (no server).
-    if (server) {
-      await validateCaperConfig(server, root);
-      server.ws.send({ type: 'full-reload' });
-    }
+    if (shouldCheck) runDevCheck?.();
+    if (server) server.ws.send({ type: 'full-reload' });
   }
 
   return {
@@ -469,6 +451,8 @@ declare module '@caperjs/core' {
     configResolved(config) {
       publicDir = config.publicDir;
       root = config.root;
+      command = config.command;
+      assetTypes = config.plugins?.find((plugin) => plugin.name === 'vite-plugin-asset-types');
     },
     enforce: 'pre',
     resolveId(id) {
@@ -486,10 +470,17 @@ declare module '@caperjs/core' {
     },
     async buildStart() {
       if (!isProject) return;
-      await build('Generating types from caper.config.ts');
+      await build('Generating types from caper.config.ts', undefined, true);
+    },
+    async buildEnd(error) {
+      if (!isProject || command !== 'build' || error) return;
+      await assetTypes?.api?.generateTypes();
+      const errors = checkConfig(root);
+      if (errors.length > 0) throw new Error(formatConfigErrors(errors));
     },
     configureServer(server) {
       if (!isProject) return;
+      runDevCheck = createDevConfigChecker(server, root);
 
       const configPath = path.resolve(root, 'caper.config.ts');
       const scenesDir = path.resolve(root, 'src/scenes');
@@ -506,7 +497,8 @@ declare module '@caperjs/core' {
         const isEntity = file.startsWith(entitiesDir);
         const isUI = file.startsWith(uisDir);
         const isLocale = file.startsWith(localesDir);
-        const isConfig = file === configPath;
+        const isConfig = file === configPath ||
+          (path.dirname(file) === path.resolve(root) && /^tsconfig.*\.json$/.test(path.basename(file)));
 
         if (!isScene && !isPlugin && !isPopup && !isEntity && !isUI && !isLocale && !isConfig) return;
 
@@ -524,7 +516,7 @@ declare module '@caperjs/core' {
                     ? 'Locale file changed'
                     : 'Config file changed';
         invalidateListModules(server);
-        await build(`${msg}, regenerating types...`, server);
+        await build(`${msg}, regenerating types...`, server, true);
       };
 
       server.watcher.add(configPath);

@@ -12,7 +12,8 @@ import { createLogger } from 'vite';
 export const env = process.env.NODE_ENV;
 export const cwd = process.cwd();
 
-export const logger = createLogger('caper-config');
+/** Prints warnings and errors only. The argument is a log level, not a name. */
+export const logger = createLogger('warn');
 
 export const DTS_FILE_NAME = 'caper-app.d.ts';
 export const ASSET_DTS_FILE_NAME = 'caper-assets.d.ts';

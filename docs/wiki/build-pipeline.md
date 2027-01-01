@@ -18,8 +18,8 @@ ordering, config merging and precedence are Vite's rules rather than Caper's
 Three seams organise the folder. **`index.mjs` + `defaults.mjs`** are the
 composition root and the Vite config Caper contributes as *defaults*, never
 overrides. **`internal/`** holds pure-ish helpers with no Vite plugin objects in
-them — source parsing, filesystem discovery, path constants, schema, validation —
-and must never import from `plugins/` (`internal/manifest.mjs:5` records why: that
+them: source parsing, filesystem discovery, path constants, and validation. They
+must never import from `plugins/` (`internal/manifest.mjs:5` records why: that
 dependency once ran backwards and hid a missing import until a real production build
 failed). **`plugins/`** holds the Vite adapters, each thin: capture `config.root` in
 `configResolved`, delegate to `internal/`.
@@ -51,18 +51,18 @@ Then plain `vite` / `vite build`. There is no `caper build` command.
 | `pwa` | `vite-plugin-pwa` options merged over Caper's PWA defaults. Absent means no service worker. Two sub-keys are Caper's own, stripped before the plugin sees them: `autoRegister` (default `true`) and `update` — `'prompt'` (default, DOM banner), `'auto'` (reload immediately), `'manual'` (no UI; the game listens to `app.onPwaUpdateAvailable`). The web manifest's `orientation` defaults to `caper.config.ts`'s `orientation` (else `'any'`); `pwa.manifest.orientation` still wins. |
 | `solid` | `true` compiles `.tsx` with `@caperjs/solid`'s Solid JSX plugin. Absent or `false` imports nothing. An object forwards `include` (default `['**/*.tsx']`). See [Solid JSX](#solid-jsx). |
 
-**`caper.config.ts`** is the app's runtime config, validated by a Zod schema
-(`internal/schema.mjs:20` — `.loose()` at the top level, so unknown keys pass, but
-known keys are typed). It is read **three different ways** and each matters:
-AST-parsed at `caper()` construction time for boolean build flags
+**`caper.config.ts`** is the app's runtime config. TypeScript checks it against the
+real option types from `@caperjs/core` in dev and production builds (see
+[Config type checking](#config-type-checking)). It is read **three different ways**
+and each matters: AST-parsed at `caper()` construction time for boolean build flags
 (`internal/buildFlags.mjs:12`: `useWasm`, plus the `orientation` lock, read from
 `orientation: 'portrait'` or `orientation: { lock: 'portrait', ... }`, which becomes
 the PWA manifest's default `orientation`; the native CLI reads the same key through
-`readConfigOrientation`); AST-parsed on every dts
-regeneration to find `defineConfig` / `defineData` / `defineBreakpoints` / `actions`
-/ `contexts` / the `application` class (`plugins/caperConfig.mjs:142`); and actually
-*evaluated* via `server.ssrLoadModule` in dev only (`caperConfig.mjs:62`, see
-[The SSR stub](#the-ssr-stub)).
+`readConfigOrientation`); AST-parsed on every dts regeneration to find
+`defineConfig` / `defineData` / `defineBreakpoints` / `actions` / `contexts` / the
+`application` class (`plugins/caperConfig.mjs:142`); and loaded in the browser
+through `virtual:caper-config`, which re-exports `/caper.config.ts` for the
+runtime bundle.
 
 **Client types.** Apps add `"@caperjs/core/client"` to their tsconfig `types` array.
 That file (`packages/core/client.d.ts`) is three lines: `declare module
@@ -134,12 +134,11 @@ mode. `caper doctor` checks all three whenever the app depends on `@caperjs/soli
 | `internal/buildFlags.mjs` | Boolean flags read out of `caper.config.ts` before anything can execute it. |
 | `internal/discovery.mjs` | Crawls `SOURCE_DIRS`, parses each `.ts`, returns descriptor records for scenes / local plugins / npm plugins / popups / entities / UI / locale keys. |
 | `internal/manifest.mjs` | Reads AssetPack's `assets.json` and returns the bundle-name set. |
-| `internal/schema.mjs` | Zod schema for `caper.config.ts`. |
 | `internal/validate.mjs` | Cross-reference checks over discovery + config AST + manifest, plus `detectCycle`. All warnings, never errors. |
 | `plugins/runtime.mjs` | The `caper-runtime` virtual module, and the `transformIndexHtml` hook that injects it. |
 | `plugins/viewport.mjs` | Amends the app's `<meta name="viewport">` with `viewport-fit=cover`. |
 | `plugins/lists.mjs` | Five virtual-module plugins: `virtual:caper-{scenes,plugins,popups,entities,uis}`. |
-| `plugins/caperConfig.mjs` | `virtual:caper-config`, `caper-app.d.ts` generation, SSR validation, the dev watcher. |
+| `plugins/caperConfig.mjs` | `virtual:caper-config`, `caper-app.d.ts` generation, TypeScript config checking, the dev watcher. |
 | `plugins/assetTypes.mjs` | `caper-assets.d.ts` from the manifest; watches the manifest in dev. |
 | `plugins/pruneFallbacks.mjs` | Deletes png twins from a production `dist`, rewriting the manifest to match. |
 | `plugins/pwa.mjs` | PWA defaults, icon discovery, workbox strategy, and the runtime snippet appended to `caper-runtime`. |
@@ -161,12 +160,13 @@ asset trio, then config, then dev-helper, then PWA.
 3. `configResolved` captures `config.root` / `config.publicDir` in every plugin.
    `caperPwaDefaultsPlugin` runs `order: 'pre'` so it can mutate the PWA options
    object *before* `vite-plugin-pwa` snapshots it (`plugins/pwa.mjs:181`).
-4. `buildStart`: AssetPack starts in watch mode (`assetpack.mjs:246`);
-   `assetTypesPlugin` waits 500ms for the manifest then writes `caper-assets.d.ts`;
-   `caperConfigPlugin` discovers everything, validates, writes `caper-app.d.ts`.
-5. `configureServer`: the config plugin watches `caper.config.ts` and five source
-   dirs; the asset-types plugin watches the manifest; the dev-helper subscribes to
+4. `configureServer`: the config plugin watches `caper.config.ts`, the root `tsconfig*.json` files and the
+   source dirs; the asset-types plugin watches the manifest; the dev-helper subscribes to
    `caper:show-error`.
+5. `buildStart`: AssetPack starts in watch mode (`assetpack.mjs:246`);
+   `assetTypesPlugin` waits 500ms for the manifest then writes `caper-assets.d.ts`;
+   `caperConfigPlugin` discovers everything, writes `caper-app.d.ts`, then runs the
+   TypeScript config check; errors post to the Vite overlay.
 6. Browser requests `/`. `transformIndexHtml` (`order: 'pre'`) injects
    `viewport-fit=cover` and `<script type="module">import("caper-runtime")</script>`.
 7. `caper-runtime` loads, pulling the five virtual list modules and
@@ -176,12 +176,13 @@ asset trio, then config, then dev-helper, then PWA.
 
 **Production build** (`vite build`):
 
-1–3 as above (no server, so `validateCaperConfig` is skipped entirely).
+1–3 as above.
 4. `buildStart`: AssetPack runs once to completion (`assetpack.mjs:256`);
    `caper-app.d.ts` and `caper-assets.d.ts` are written.
 5. Rolldown bundles. `caper-globals` is external; GSAP gets its own chunk
    (`defaults.mjs:118`).
-6. `buildEnd`: asset types regenerated from the final manifest.
+6. `buildEnd`: asset types regenerated from the final manifest; the TypeScript
+   config check runs and fails the build on errors.
 7. `closeBundle`, `order: 'pre'`: `caper:prune-png-fallbacks` deletes png twins from
    `dist/assets` and rewrites `assets.json`. It must run before `vite-plugin-pwa`,
    which globs `dist` to build its precache list (`plugins/pruneFallbacks.mjs:118`).
@@ -190,10 +191,9 @@ asset trio, then config, then dev-helper, then PWA.
 
 **How things are found.** `internal/discovery.mjs` walks the directories in
 `SOURCE_DIRS` (`internal/paths.mjs:13`) and **parses** each `.ts` file rather than
-importing it. The reason is the same one behind the SSR stub: importing a project
-module pulls in `@caperjs/core`, whose `@pixi/sound` and GSAP dependencies run
-browser-only top-level side effects that throw under Node
-(`internal/ast.mjs:7`).
+importing it. Importing a project module pulls in `@caperjs/core`, whose
+`@pixi/sound` and GSAP dependencies run browser-only top-level side effects that
+throw under plain Node (`internal/ast.mjs:7`).
 
 A file qualifies when it has a **default-exported class**
 (`internal/ast.mjs:219`, three accepted forms). Metadata comes from
@@ -261,43 +261,32 @@ plugin does the same on manifest change (`assetTypes.mjs:392`), and AssetPack's
 watcher sends one per completed rebuild batch (`assetpack.mjs:252`), because Vite
 does not reload for changes under `publicDir`.
 
-## The SSR stub
+## Config type checking
 
-**Why it exists.** `validateCaperConfig` (`plugins/caperConfig.mjs:26`) is the one
-place that *executes* the app's config rather than parsing it, via
-`server.ssrLoadModule` — that way the project's TypeScript and path aliases resolve
-exactly as they do for the app itself.
+**Why TypeScript.** `caper.config.ts` should match the same types the runtime uses
+(`IApplicationOptions` and the generated `AppTypeOverrides`). A separate runtime
+schema duplicated that surface and could drift. One TypeScript check keeps a single
+source of truth.
 
-But `caper.config.ts` imports `@caperjs/core`, whose built entry
-(`lib/caper.mjs` → `lib/registries-*.js`) bundles `@pixi/sound` and GSAP. Both run
-**browser-only top-level side effects** during module init, so the load throws under
-Vite SSR (Node, no DOM) and aborts — silently, since the `catch` returns `false`
-without reporting.
+**Dev.** After each `caper-app.d.ts` write (`buildStart` and every watched
+regeneration in `configureServer`), a worker typechecks `caper.config.ts` against the
+framework and generated types. Failures are sent over the dev websocket and show in
+Vite's error overlay with file and line detail.
 
-**How it works** (`caperConfig.mjs:47`):
+**Production.** The check waits until `buildEnd`, because asset ids are only known once
+the final manifest is written. Asset types are refreshed from it first, then TypeScript
+checks the config. Errors fail the build with a diagnostics block.
 
-1. Record whether `document` / `window` already exist on `globalThis`.
-2. Install a stub **only for whichever is missing** — never overwrite a real DOM
-   (jsdom, happy-dom, a future Vite DOM environment). `document.createElement()`
-   returns `{ canPlayType: () => '', style: {} }`: `canPlayType` satisfies
-   `@pixi/sound`'s `utils/supported.mjs` format probe, `style` satisfies GSAP
-   CSSPlugin's `'transform' in tempDiv.style` check (any object works — contents are
-   never read). `addEventListener` / `removeEventListener` are no-ops.
-   `globalThis.window = globalThis`, because `@pixi/sound`'s `WebAudioContext` /
-   `SoundLibrary` singletons read `window` at module top level.
-3. `await server.ssrLoadModule(configPath)`, then `finally`: delete whichever
-   globals this call installed.
+**`caper types`.** The CLI (`cli/types.mjs`) calls each plugin's `api.generateTypes()`
+only. It writes `caper-app.d.ts` and optionally `caper-assets.d.ts` but does not run
+the config typecheck. Use `vite` or `vite build` to validate config.
 
-**How to extend it.** When a new dependency adds a browser-only top-level side
-effect, the symptom is dev-mode config validation quietly not happening —
-`caper.config.ts` schema errors stop appearing in the overlay while everything else
-works. Reproduce it directly rather than guessing, with
-`node -e "import('.../node_modules/@caperjs/core/lib/caper.mjs')"`, read the thrown
-`ReferenceError`, and add the narrowest possible property to the stub object at
-`caperConfig.mjs:50`. Keep it minimal — the stub is a lie, and a richer lie is a
-worse one. This constraint is also recorded in the repo `CLAUDE.md`, and it is why
-`internal/ast.mjs` exists at all: build flags and discovery parse source instead of
-importing it, so they never need the stub.
+**Plain Node still cannot import the framework entry.** `@caperjs/core`'s built bundle
+runs browser-only top-level side effects in `@pixi/sound` and GSAP. That is why
+discovery and build flags still parse source with `internal/ast.mjs` instead of
+importing project files, and why utilities such as `isTauri` guard `window` reads.
+Smoke-test with `node -e "import('.../node_modules/@caperjs/core/lib/caper.mjs')"`
+when a new dependency adds another top-level browser probe.
 
 ## Asset pipeline
 
@@ -389,8 +378,8 @@ need the `seen` set) and spine `*.png.atlas`. A png is only dropped when a non-p
 `vite-plugin-assetpack.api.runOnce()`, `vite-plugin-caper-config.api.generateTypes()`
 and `vite-plugin-asset-types.api.generateTypes()`. The CLI reaches them through
 `vite.resolveConfig(...)` on the app's own `vite.config` (which runs `configResolved`,
-so the closures' `root`/`publicDir` are set). Keep hook behaviour and `api` behaviour
-identical when touching these.
+so the closures' `root`/`publicDir` are set). The CLI generates types without
+running the config check; only dev/build hooks run it.
 
 ## Native (Tauri)
 
@@ -441,7 +430,7 @@ import ships — and logs one info line explaining why.
 
 **Runtime flag.** `isTauri` (`src/utils/platform.ts`) is `true` when
 `'__TAURI_INTERNALS__' in window`, guarded by `typeof window !== 'undefined'`
-so it is safe to evaluate under the [SSR stub](#the-ssr-stub). Re-exported from
+so it is safe when `window` is undefined (SSR, tests). Re-exported from
 `@caperjs/core` the same way as `isTouch`/`isMobile`.
 
 **Game-surface CSS.** `extras/css/fullscreen.css` disables browser gestures
@@ -547,10 +536,10 @@ Say `src/systems`, ids typed as `AppSystems`:
 
 Symptoms and where to look:
 
-- **Schema errors never appear in the overlay, but the app runs.** `ssrLoadModule`
-  is throwing and being swallowed at `caperConfig.mjs:63` — almost always a new
-  browser-only top-level side effect in a dependency, see
-  [The SSR stub](#the-ssr-stub). Log inside that `catch` to see the real error.
+- **Config type errors never appear, but the app runs.** The worker may not have run
+  after the last `caper-app.d.ts` write, or diagnostics failed to reach the websocket.
+  Restart dev and confirm `src/types/caper-app.d.ts` exists. For silent production
+  misses, run `vite build` locally; `buildEnd` fails the build on config errors.
 - **`caper-app.d.ts` full of `/* … skipping augmentation. */`.** The AST parse
   failed. The comment says which case: empty file (a mid-save race), `ENOENT` (a
   delete/recreate save), or a real parse error. Only the last is a bug.

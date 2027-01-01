@@ -9,14 +9,10 @@ import { CaptionsRenderer } from './CaptionsRenderer';
 
 const isDebug = isDev;
 
-/**
- * Type definition for i18n dictionary.
- */
+/** Caption text entries keyed by id for one locale. */
 type CaptionsDict = Record<string, any>;
 
-/**
- * Type definition for i18n import list item.
- */
+/** One caption locale file entry in the import list. */
 type CaptionsImportListItem<T> = {
   id: string;
   namedExport?: string;
@@ -28,30 +24,41 @@ type CaptionsImportListItem<T> = {
 
 type CaptionRendererConstructor = new (owner: CaptionsPlugin) => ICaptionRenderer;
 
-/**
- * Type definition for i18n options.
- */
+/** On-screen captions overlay: fonts, layout, and locale files. */
 export type CaptionsOptions = {
+  /** Class that paints caption lines into the overlay. @default CaptionsRenderer */
   renderer: CaptionRendererConstructor;
+  /** Caption locale setting. Playback follows the i18n plugin's locale. @default 'en' */
   defaultLocale: string;
+  /** Caption locale modules or JSON paths (usually filled by the build). @default No files. */
   files: CaptionsImportListItem<CaptionsDict>[];
+  /** Bitmap font asset path for caption text. @default './caper/font/Sans.fnt' */
   fontFile: string;
+  /** Font family name inside the bitmap font. @default 'Sans' */
   fontName: string;
+  /** Scales caption line size relative to the font size. @default 1 */
   fontSizeMultiplier: number;
+  /** Max line width in pixels, or a 0–1 fraction of app width. @default 0.8 */
   maxWidth: number;
+  /** Caption text color (Pixi hex). @default 0xffffff */
   textColor: number;
+  /** Caption bar fill color (Pixi hex). @default 0x0 */
   backgroundColor: number;
+  /** Opacity of the caption bar background. @default 0.4 */
   backgroundAlpha: number;
+  /** Master switch for showing captions. @default true */
   enabled: boolean;
+  /** Draw the bar only as wide as the text, moved in from the edge by `distance`. Off, it spans the screen. @default false */
   floating: boolean;
+  /** Pixels between a floating bar and its screen edge. @default 0 */
   distance: number;
+  /** Insets around caption text inside the bar. @default { top: 20, left: 0, bottom: 20, right: 0 } */
   padding: Padding;
+  /** Screen edge the captions sit on. @default 'top' */
   position: 'top' | 'bottom';
 };
 
-/**
- * Default options for i18n module.
- */
+/** Default options for the captions plugin. */
 const defaultOptions: Partial<CaptionsOptions> = {
   renderer: CaptionsRenderer,
   defaultLocale: 'en',
@@ -79,9 +86,7 @@ function resolveMaxWidth(value: number, appWidth: number) {
   return value;
 }
 
-/**
- * Interface for i18n module.
- */
+/** Public API of the captions plugin. */
 export interface ICaptionsPlugin extends IPlugin {
   readonly locale: string;
   view: Container;
