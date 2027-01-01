@@ -2,7 +2,7 @@
 
 Breaking changes between Caper versions, newest first. Each entry says what changed and what to do.
 
-## Next release
+## 0.9.0
 
 **A misspelled option in `add.*` and `make.*` is a type error.** `this.add.sprite({ assset: 'hero' })` compiled and did
 nothing. Now TypeScript stops it and suggests the right name. This check does not change a running game. The options that
@@ -43,7 +43,7 @@ id, or a wrong plugin option shows up in the dev server and stops `vite build`. 
 - The check needs a `tsconfig.json` next to the config. Without one it is skipped.
 
 **Every control now has a real button in the page, for screen readers and the Tab key.** The buttons are invisible and
-ignore the mouse. They cover each `Button`, each `Input`, each object made with `Focusable`, and each other object with
+ignore the mouse. Tested with TalkBack on an Android emulator. Not yet tested with VoiceOver on a real iPhone. They cover each `Button`, each `Input`, each object made with `Focusable`, and each other object with
 `accessible = true`.
 
 - Delete `usePixiAccessibility` from `focus` in `caper.config.ts`. To turn the page buttons off, set
@@ -90,6 +90,8 @@ with `hud.make.*` to build the child.
 
 **New, all optional:**
 
+- `this.add.scrollBox({ width, height })` is a list that scrolls by drag, wheel and keyboard. Put its children on
+  `box.content`.
 - Buttons take `text: 'Play'` and `action: 'play'`, short for `textLabel` and `actions.click`. (`label` is still the debug name.)
 - `app.motion.reduced` turns off the shake, pulse and bob effects, and the shake of klipp's camera. It is off by default.
   Set it from your settings screen, or use `motion: { reduced: 'system' }` in the config to follow the player's device.
@@ -99,6 +101,7 @@ with `hud.make.*` to build the child.
 the game. Its types now come with `@caperjs/core/client`.
 
 **New commands, nothing to change.** `npx caper check` after an edit and `npx caper verify` before you call work done.
+`npx caper` alone lists every command, and `caper doctor --json` prints only JSON.
 `npx caper agent init --hooks` makes Claude Code, Codex, Cursor and Antigravity run them on their own.
 
 ## 0.8.0

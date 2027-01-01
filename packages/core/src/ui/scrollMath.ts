@@ -23,6 +23,6 @@ export function scrollToReveal(
   const inset = Math.max(0, padding);
   const start = childStart - inset;
   const end = childEnd - viewSize + inset;
-  // For a child larger than the view, every position between these two shows nothing but the child.
+  // For a child larger than the view, the start comes first: any position from its start to its end is fine.
   return Math.max(Math.min(start, end), Math.min(scroll, Math.max(start, end)));
 }
