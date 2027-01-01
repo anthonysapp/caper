@@ -60,10 +60,13 @@ required plugin is missing — it does not silently add B.
 
 ```ts
 // ✅ correct — both listed explicitly
-plugins: ['google-analytics', 'firebase']
+export default defineConfig({ id: 'my-game', plugins: ['google-analytics', 'firebase'] });
+```
 
+```ts
+// no-check: a wrong example
 // ❌ wrong — relying on transitive registration
-plugins: ['plugin-that-requires-firebase']  // bootstrap will throw
+export default defineConfig({ id: 'my-game', plugins: ['plugin-that-requires-firebase'] });  // bootstrap will throw
 ```
 
 Corollary: if you want to disable a plugin, remove it from `plugins: []`. Don't
@@ -78,9 +81,12 @@ that says what to change and where**. Do not fall back to defaults, do not
 return `null`, do not swallow exceptions.
 
 ```ts
+// no-check: a wrong example
 // ❌ wrong — silent fallback, user has no idea anything went wrong
 try { texture = Assets.get('hero'); } catch { texture = Texture.WHITE; }
+```
 
+```ts
 // ✅ correct — tell the user exactly what's broken and how to fix it
 const texture = Assets.get('hero');
 if (!texture) {
@@ -109,7 +115,10 @@ identity functions whose value is type inference + AST discoverability.
 // ✅ correct — AST walker picks this up; types flow through
 export const scene = defineScene({ id: 'menu', dynamic: true });
 export default class MenuScene extends Scene { /* ... */ }
+```
 
+```ts
+// no-check: a wrong example
 // ❌ wrong — static ignored by discovery; type narrowing broken
 export default class MenuScene extends Scene {
   static id = 'menu';
@@ -130,7 +139,10 @@ Sprite()` skips all of that.
 ```ts
 // ✅ correct
 this.hero = this.add.sprite({ asset: 'hero', anchor: 0.5, x: 100 });
+```
 
+```ts
+// no-check: a wrong example
 // ❌ wrong — no asset resolution, no layout integration, no factory behavior
 this.hero = new Sprite(Texture.from('hero.png'));
 this.addChild(this.hero);
@@ -319,6 +331,7 @@ testing use.
 Signature (from [src/core/create.ts](../src/core/create.ts)):
 
 ```ts
+// no-check: API signature sketch, without an implementation
 function create(
   config?: Partial<AppConfig>,
   domElement?: string | HTMLElement | Window,
@@ -420,6 +433,7 @@ const contexts = defineContexts(['default', 'game', 'menu', 'popup']);
 
 const actions = defineActions(contexts, {
   jump: { context: ['game'] },
+  move_left: { context: ['game'] },
   close: { context: ['menu', 'popup'] },
   show_popup: { context: '*' },            // any context
 });
@@ -526,7 +540,9 @@ Orientation overlay, customized or replaced:
 ```ts
 // shorthand: lock to portrait with the default overlay
 export default defineConfig({ id: 'my-game', orientation: 'portrait' });
+```
 
+```ts
 // object form: same lock, custom overlay
 export default defineConfig({
   id: 'my-game',
@@ -534,7 +550,9 @@ export default defineConfig({
   // also: background, color, fontFamily, className (style it in your CSS),
   // element: () => myOwnElement, or overlay: false to draw nothing and react yourself
 });
+```
 
+```ts
 // with overlay: false
 app.orientation.onMismatchChanged.connect((mismatched) => (mismatched ? app.pause() : app.resume()));
 ```
@@ -576,6 +594,7 @@ and are typed from its first parameter.
 ### 5.1 Class shape
 
 ```ts
+// no-check: lifecycle API signature sketch
 export class Scene<Props = void> extends Container implements IScene {
   public readonly id: string;
   public props: Props;                 // set before initialize() runs
@@ -745,6 +764,7 @@ Definition in [src/mixins/factory/const.ts](../src/mixins/factory/const.ts)
 Most methods auto-resolve these from a single props object:
 
 ```ts
+// no-check: property catalog, not an object literal
 {
   x, y, position,                     // PositionProps
   scale, scaleX, scaleY,              // ScaleProps
@@ -786,9 +806,13 @@ this.container.add.text({
 Add project-specific factories via `Factory(extensions)`:
 
 ```ts
-class MyContainer extends Factory({ customBadge: (props) => new Badge(props) }) {}
+import { Container, Factory, type FactoryMethods } from '@caperjs/core';
+
+class Badge extends Container { constructor(public label: string) { super(); } }
+type BadgeFactory = FactoryMethods & { customBadge: (label: string) => Badge };
+class MyContainer extends Factory<BadgeFactory>({ customBadge: (label: string) => new Badge(label) }) {}
 const c = new MyContainer();
-c.add.customBadge({ /* ... */ });
+c.add.customBadge('New');
 ```
 
 That adds the method to one class. To add a method to **every** container
@@ -814,6 +838,7 @@ Backed by `@pixi/layout`, which loads for every app. Signature at
 [src/ui/FlexContainer.ts](../src/ui/FlexContainer.ts).
 
 ```ts
+// no-check: option type catalog, not a factory call
 this.add.flexContainer({
   bindTo?: ContainerLike,               // bind size to another container
   bindToAppSize?: boolean,              // bind to app viewport
@@ -1331,17 +1356,17 @@ Common framework signals:
 See [src/store/Store.ts](../src/store/Store.ts).
 
 ```ts
-// Save to the firebase adapter
-await app.store.save('firebase', 'playerData', { score: 100 });
+// Save through a plugin that implements IStorageCapability, such as plugin-tauri
+await app.store.save('tauri', 'playerData', { score: 100 });
 
 // Load
-const data = await app.store.load('firebase', 'playerData');
+const data = await app.store.load('tauri', 'playerData');
 
 // Save to all storage-capable plugins
 await app.store.save('*', 'playerData', data);
 
 // Type-safe adapter lookup
-const firebase = app.store.getAdapter<IFirebasePlugin>('firebase');
+const adapter = app.store.getAdapter('tauri');
 
 // Error signal
 app.store.onError.connect(({ adapterId, operation, key, error }) => { /* ... */ });
@@ -1422,8 +1447,10 @@ npx caper add entity Car --3d   # src/entities/Car.ts, an Entity3D subclass
 
 ```ts
 // caper.config.ts
-plugins: ['3d'],                       // or ['3d', { options: { quality: 'low' } }]
+export default defineConfig({ id: 'my-game', plugins: ['3d'] });
+```
 
+```ts
 // any Scene. No import needed: caper-app.d.ts pulls the plugin's types in.
 const view = this.add.view3d({
   camera: { position: [0, 1.5, 4], lookAt: [0, 0, 0], fitAspect: 16 / 9 },
@@ -1466,7 +1493,9 @@ export default class Car extends Entity3D<{ color?: number }> {
     this.rotation.y += 0.02 * this.app.ticker.deltaTime;
   }
 }
+```
 
+```ts
 // in a scene
 const car = view.add.entity('car', { color: 0x4a90d9, x: -2, y: 0.3 });
 ```
@@ -1581,6 +1610,7 @@ app.i18n.t('home.title');          // ← typed
 Generated from AssetPack's `assets.json`:
 
 ```ts
+// no-check: generated union type sketch
 type AssetTextures = 'caper' | 'hero' | 'button/default' | /* ... */ ;
 type AssetTexturesIn<'game'> = /* textures in the 'game' bundle only */ ;
 type AssetAudio = 'music/main' | 'sfx/jump' | /* ... */ ;
@@ -1694,6 +1724,7 @@ Details: §5.3.
 const actions = defineActions(contexts, { jump: { context: ['game'] } });
 const controls = defineControls(actions, buttons, {
   keyboard: { down: { jump: 'Space' } },
+  touch: {},
 });
 ```
 
@@ -1726,8 +1757,8 @@ export const dataSchema = defineData({ score: 0 });
 app.data.set('score', 100);
 const s = app.data.get('score');   // typed: number
 
-// persist to firebase
-await app.store.save('firebase', 'playerData', app.data.get());
+// save through a plugin that can store data, such as plugin-tauri
+await app.store.save('tauri', 'playerData', app.data.get());
 ```
 
 Details: §4.4, §12.2.
@@ -1737,7 +1768,9 @@ Details: §4.4, §12.2.
 ```ts
 // src/locales/en.ts
 export default { 'home.title': 'Welcome', 'play': 'Play' };
+```
 
+```ts
 // usage
 this.add.text({ text: app.i18n.t('home.title') });
 await app.i18n.setLocale('fr');
@@ -1784,16 +1817,19 @@ Details: §7.1, §7.5.
 ### 15.14 Consume firebase
 
 ```ts
+import type { FirebasePlugin } from '@caperjs/plugin-firebase';
+
 // in a scene
-const firebase = this.app.getPlugin('firebase');
-await firebase.save('save-slot-1', { score: 100 });
-const data = await firebase.load('save-slot-1');
+const firebase = this.app.getPlugin<FirebasePlugin>('firebase');
+await firebase.save('playerData', { score: 100 }, 'save-slot-1');
+const data = await firebase.getDocumentById('playerData', 'save-slot-1');
 ```
 
-Via store facade (works with any storage adapter):
+Firebase is not part of the store facade. `app.store` takes any plugin that implements `IStorageCapability`, such as
+`plugin-tauri`:
 
 ```ts
-await this.app.store.save('firebase', 'save-slot-1', { score: 100 });
+await this.app.store.save('tauri', 'save-slot-1', { score: 100 });
 ```
 
 ---
@@ -1911,7 +1947,7 @@ in `caper.config.ts`, or env `VITE_CAPER_AUTOMATION=true` at build time. When on
 ```ts
 // in the main scene's initialize(), or wherever the game state lives
 this.app.automation?.registerStateGetter(() => this.store.snapshot());
-this.store.onChanged.connect((s) => this.app.automation?.notifyStateChanged(s));
+this.store.onChanged.connect((s: unknown) => this.app.automation?.notifyStateChanged(s));
 ```
 
 Keep the snapshot plain data (no display objects) so predicates stay cheap and
@@ -1933,6 +1969,7 @@ npx caper agent probe http://localhost:3000/ --action fire --until "s => s && s.
 Write your own only when you need more than actions + one predicate:
 
 ```ts
+// no-check: playwright is not installed here
 import { chromium } from 'playwright';
 const browser = await chromium.launch();   // headless; { headless: false } only when a human watches
 const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
@@ -2001,6 +2038,7 @@ pnpm add @caperjs/solid solid-js
 ```ts
 // vite.config.ts
 import { caper } from '@caperjs/core/vite';
+import { defineConfig } from 'vite';
 
 export default defineConfig({ plugins: [caper({ solid: true })] });
 ```

@@ -76,6 +76,7 @@ Then check behaviour live, cheapest first:
   Headless for checks; headed (`headless: false`) only when a human will watch.
 
   ```ts
+  // no-check: playwright is not installed here
   import { chromium } from 'playwright';
   const browser = await chromium.launch();               // isolated, throwaway profile
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
