@@ -91,7 +91,8 @@ be an action object or callback. Explicit `actions.click` wins. Pixi
 `onKeyboardEvent`, `onDestroy` (`Button.ts:100-110`, `IButton.ts:30-49`).
 Public state: `isDown`, `isOver`, `enabled` (get/set — swaps texture and
 toggles `focusEnabled`), `view` (the underlying `Sprite`), `textLabel`
-(getter). `addIsDownCallback(id, fn)`/`removeIsDownCallback(id)` register
+(getter). Screen readers and Tab find every `Button` and `Input`, unless
+`accessible` is `false`. `addIsDownCallback(id, fn)`/`removeIsDownCallback(id)` register
 a per-tick callback that fires every frame the button is held down
 (`Button.ts:302-309, 455-472`).
 

@@ -112,10 +112,6 @@ class FocusLayer implements IFocusLayer {
         this.defaultFocusable = this._focusables[0];
       }
       this.sortFocusables();
-    } else {
-      for (let i = 0; i < this._focusables.length; i++) {
-        this._focusables[i].accessible = false;
-      }
     }
   }
 
@@ -128,6 +124,7 @@ class FocusLayer implements IFocusLayer {
 
   public addFocusable(focusable: IFocusable, isDefault: boolean = false): void {
     this._focusables.push(focusable);
+    focusable.accessible = true;
     if (isDefault) {
       this.defaultFocusable = focusable;
     }
@@ -140,7 +137,6 @@ class FocusLayer implements IFocusLayer {
     const index = this._focusables.indexOf(focusable);
     if (index !== -1) {
       this._focusables.splice(index, 1);
-      focusable.accessible = false;
 
       if (this.currentFocusable === focusable) {
         this.currentFocusable = null;
@@ -161,7 +157,6 @@ class FocusLayer implements IFocusLayer {
 
   public sortFocusables() {
     for (let i = 0; i < this._focusables.length; i++) {
-      this._focusables[i].accessible = this._current;
       this._focusables[i].tabIndex = this._current ? Math.max(i, 1) + 1 : -1;
       if (this._focusables[i] === this.defaultFocusable) {
         this._focusables[i].tabIndex = this._current ? 1 : -1;
@@ -471,7 +466,7 @@ export class FocusManagerPlugin extends Plugin<FocusManagerPluginOptions> implem
       Logger.warn(`Layer with ID ${layerId} does not exist.`);
     }
     const nextLayerId = getPreviousMapEntry(this._layers, layerId)?.[0];
-    this._deleteLayer(layerId!);
+    this._layers.delete(layerId!);
     this._postDelete(nextLayerId);
   }
 
@@ -521,7 +516,7 @@ export class FocusManagerPlugin extends Plugin<FocusManagerPluginOptions> implem
   }
 
   public removeAllFocusLayers(): void {
-    for (const id of [...this._layers.keys()]) this._deleteLayer(id);
+    this._layers.clear();
     this._setTarget(null);
   }
 
@@ -632,8 +627,10 @@ export class FocusManagerPlugin extends Plugin<FocusManagerPluginOptions> implem
     if (app.config.accessibility !== false && app.renderer.accessibility) {
       this._pageButtons = new PageButtons(app, {
         focusables: () => this._getCurrentLayer()?.focusables ?? [],
+        unreachable: () => this._getUnreachable(),
+        shows: (control) => this._enabled && isFocusable(control),
         byKeys: () => this.keyboardActive,
-        enter: (control) => this._enterControl(control as IFocusable),
+        enter: (control) => this._enterControl(control),
         leave: () => this._focusTarget && this._setTarget(null),
       });
       return;
@@ -644,16 +641,14 @@ export class FocusManagerPlugin extends Plugin<FocusManagerPluginOptions> implem
   }
 
   /** The player moved to a page button, with the keyboard or a screen reader. */
-  private _enterControl(control: IFocusable): boolean {
+  private _enterControl(control: Container): void {
     this._activate();
-    if (!this._enabled) return false;
-    const isInLayer = this._getCurrentLayer()?.hasFocusable(control) ?? false;
-    if (!isInLayer) {
+    if (!this._enabled) return;
+    if (!isFocusable(control)) {
       if (this._focusTarget) this._setTarget(null);
     } else if (this._focusTarget !== control || !control.isFocused) {
       this._setTarget(control);
     }
-    return isInLayer;
   }
 
   /** The first Tab goes to the control that the game or the player was at, not to the first one of the page. */
@@ -662,7 +657,7 @@ export class FocusManagerPlugin extends Plugin<FocusManagerPluginOptions> implem
     const at = document.activeElement;
     const isNowhere = !at || at === document.body || at === this.app.canvas;
     if (e.key !== 'Tab' || e.shiftKey || e.defaultPrevented || !isNowhere || !target?.focusEnabled) return;
-    if (!target._accessibleDiv) return;
+    if (!this._pageButtons?.has(target)) return;
     e.preventDefault();
     this._activate();
     this._setTarget(target);
@@ -672,22 +667,23 @@ export class FocusManagerPlugin extends Plugin<FocusManagerPluginOptions> implem
     return this._currentLayerId != null ? this._layers.get(this._currentLayerId) || null : null;
   }
 
+  /** The controls that are only in other layers than the current one. */
+  private _getUnreachable(): Set<Container> {
+    const current = this._getCurrentLayer();
+    const controls = new Set<Container>();
+    this._layers.forEach((layer) => layer !== current && layer.focusables.forEach((f) => controls.add(f)));
+    current?.focusables.forEach((f) => controls.delete(f));
+    return controls;
+  }
+
   private _removeTopLayer() {
     const layerId = getLastMapEntry(this._layers)?.[0];
     const nextLayerId = getPreviousMapEntry(this._layers, layerId)?.[0];
     if (layerId === undefined) {
       return;
     }
-    this._deleteLayer(layerId);
-    this._postDelete(nextLayerId);
-  }
-
-  private _deleteLayer(layerId: string | number) {
-    const layer = this._layers.get(layerId);
     this._layers.delete(layerId);
-    // Its controls are no longer in the page, unless another layer has them too.
-    if (layer) layer.current = false;
-    this._getCurrentLayer()?.sortFocusables();
+    this._postDelete(nextLayerId);
   }
 
   private _postDelete(nextLayerId: string | number | undefined) {
@@ -712,21 +708,20 @@ export class FocusManagerPlugin extends Plugin<FocusManagerPluginOptions> implem
           this._active = true;
         }
 
-        if (layer?.hasFocusable(focusTarget)) {
+        const isInLayer = layer?.hasFocusable(focusTarget) ?? false;
+        if (isInLayer || (this._focusTarget.accessible && !this._getUnreachable().has(this._focusTarget))) {
           // call focusIn on the focusable
-          if (this._focusTarget) {
-            this._focusTarget.focusIn();
-            this._focusTarget.isFocused = true;
-            this._focusTarget.onFocusIn.emit(this._focusTarget);
-            layer.setCurrentFocusable(this._focusTarget);
-            this._updateOutliner();
-            this._pageButtons?.focus(this._focusTarget);
-          }
+          this._focusTarget.focusIn();
+          this._focusTarget.isFocused = true;
+          this._focusTarget.onFocusIn.emit(this._focusTarget);
+          if (isInLayer) layer!.setCurrentFocusable(this._focusTarget);
+          this._updateOutliner();
+          this._pageButtons?.focus(this._focusTarget);
         } else {
           Logger.warn(
             `The focusable`,
             focusTarget,
-            `does not exist on the current focus layer: ${this._currentLayerId}`,
+            `cannot take the focus: it is in another layer than the current one (${this._currentLayerId}), or not accessible.`,
           );
         }
       } else {
@@ -807,4 +802,8 @@ export class FocusManagerPlugin extends Plugin<FocusManagerPluginOptions> implem
       this._focusOutliner.clear();
     }
   }
+}
+
+function isFocusable(control: Container): control is IFocusable {
+  return 'focusIn' in control;
 }

@@ -29,7 +29,6 @@ export default class ScreenReaderScene extends BaseScene {
 
   public async initialize() {
     await super.initialize();
-    this.app.focus.addFocusLayer(this.id);
 
     this.status = this.add.text({
       style: { fontFamily: FONT_BODY, fontSize: 18, fill: CaperColors.text },
@@ -39,7 +38,7 @@ export default class ScreenReaderScene extends BaseScene {
     this.status.accessible = true;
     this.status.accessibleType = 'p';
 
-    const play = this.addButton('Play', () => this.count.play++);
+    this.addButton('Play', () => this.count.play++);
 
     const sound = this.addButton('Sound: on', () => {
       const label = sound.textLabel!;
@@ -68,14 +67,12 @@ export default class ScreenReaderScene extends BaseScene {
     name.accessibleTitle = 'Your name';
     this.controls.push(name);
 
-    const popup = this.addButton('Open popup', () => {
+    this.addButton('Open popup', () => {
       this.count.popup++;
       void this.app.popups.show('confirm');
     });
 
-    this.app.focus.add([play, sound, next, volume, name, popup], this.id);
-
-    // Not in a focus layer: `accessible = true` is enough.
+    // Buttons and text fields are controls by themselves. Any other object needs `accessible = true`.
     const plain = this.add.existing(
       new CaperButton({ text: 'Plain object', width: WIDTH, height: HEIGHT, onClick: () => this.press('plain') }),
     );

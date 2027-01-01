@@ -428,6 +428,8 @@ export class Input extends Focusable(Interactive(WithSignals(Container))) {
     // A screen reader says what the field is for. What the player typed never becomes its name.
     this.accessibleText = this.placeholder.text;
     this._inputContainer.accessibleChildren = false;
+    // The enlarged copy that shows while the player types is the same field.
+    if (isClone) this.accessible = false;
 
     this.input.eventMode = this.placeholder.eventMode = 'none';
 

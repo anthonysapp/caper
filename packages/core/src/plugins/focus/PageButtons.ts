@@ -1,5 +1,5 @@
-import type { Container, EventBoundary } from 'pixi.js';
-import { Circle, Ellipse, FederatedPointerEvent, HTMLText, Matrix, Polygon, Rectangle } from 'pixi.js';
+import type { Container, EventBoundary, Rectangle } from 'pixi.js';
+import { Bounds, FederatedPointerEvent, HTMLText, Matrix } from 'pixi.js';
 import type { IApplication } from '../../core';
 import { isDev, Logger } from '../../utils';
 
@@ -23,16 +23,21 @@ type PixiAccessibility = {
   _androidUpdateFrequency: number;
   _destroyTouchHook(): void;
   _updateAccessibleObjects(container: Container): void;
+  _capHitArea(box: Rectangle): void;
   setAccessibilityEnabled(enabled: boolean): void;
 };
 
 export type PageButtonsHost = {
   /** The controls of the current focus layer, in order. */
   focusables(): readonly Container[];
+  /** The controls of the other focus layers. They are not listed. */
+  unreachable(): ReadonlySet<Container>;
+  /** True when the focus manager shows the focus of this control. Other objects get the browser's outline. */
+  shows(control: Container): boolean;
   /** True while the player uses the keyboard or a screen reader. */
   byKeys(): boolean;
-  /** The player moved to this control. Returns true when it is in the current focus layer. */
-  enter(control: Container): boolean;
+  /** The player moved to this control. */
+  enter(control: Container): void;
   /** The player moved out of the game's controls. */
   leave(): void;
 };
@@ -52,7 +57,7 @@ export class PageButtons {
   private _current?: Control;
   /** The control that gets the focus as soon as its page button is there. */
   private _wanted?: Control;
-  /** The control outside the focus layer that was told the pointer is over it. */
+  /** The object that was told the pointer is over it, because the focus manager does not show its focus. */
   private _hovered?: Control;
   private _held?: { control: Control; key: string; cancelled: boolean };
   /** The controls that Pixi met in this frame, in the order of the scene. */
@@ -89,6 +94,7 @@ export class PageButtons {
       if (container.accessible && container.visible && container.accessibleChildren) this._scene.push(container);
       visit.call(this._pixi, container);
     };
+    this._pixi._capHitArea = (box) => this._keepInside(box);
     _app.renderer.runners.prerender.add(this);
     _app.renderer.runners.postrender.add(this);
 
@@ -120,6 +126,12 @@ export class PageButtons {
     while (at?.shadowRoot?.activeElement) at = at.shadowRoot.activeElement;
     if (!at || at === document.body || at === this._app.renderer.canvas) return false;
     return !at.contains(this._layer) && !this._layer.contains(at) && !this._ownerOf(at);
+  }
+
+  /** True when the player can move to this control now: it is in the page, and not behind a popup. */
+  has(control: Container): boolean {
+    const div = (control as Control)._accessibleDiv;
+    return !!div && div.style.display !== 'none';
   }
 
   /** Moves the focus of the page to this control, now or as soon as it has a page button. */
@@ -165,30 +177,34 @@ export class PageButtons {
   postrender(): void {
     if (!this._app.renderer.renderingToScreen) return;
     const popup = this._topPopup();
-    const layered = this._host.focusables();
+    const unreachable = this._host.unreachable();
+    const unnamed: Control[] = [];
     for (const control of this._pixi._children) {
       const div = control._accessibleDiv;
       if (!div) continue;
-      this._describe(control, div);
-      fitHitArea(control, div);
-      const hidden = popup !== undefined && !isInside(control, popup);
-      if (hidden && control === this._current) this.blur();
+      if (!this._describe(control, div) && !this._unnamed.has(control)) unnamed.push(control);
+      this._fitHitArea(control, div);
+      const hidden = (popup !== undefined && !isInside(control, popup)) || unreachable.has(control);
+      if (hidden && control === this._current) {
+        div.blur();
+        this._left();
+      }
       setStyle(div, 'display', hidden ? 'none' : '');
-      // Caper draws the outline for the focus layer. The browser draws it for the others.
-      setStyle(div, 'outline', layered.includes(control) ? 'none' : '');
+      setStyle(div, 'outline', this._host.shows(control) ? 'none' : '');
     }
-    this._sort(layered);
+    if (isDev && unnamed.length) {
+      for (const control of unnamed) this._unnamed.add(control);
+      Logger.warn('A screen reader has no name to say for these controls. Set their accessibleTitle.', ...unnamed);
+    }
+    this._sort(this._host.focusables());
     if (this._current && !this._current._accessibleDiv) this._left();
     this._enterPopup(popup);
     this._moveFocus();
   }
 
-  private _describe(control: Control, div: HTMLElement): void {
+  /** Returns the name of the control. */
+  private _describe(control: Control, div: HTMLElement): string {
     const name = control.accessibleTitle || control.accessibleText || control.accessibleHint || visibleText(control);
-    if (!name && isDev && !this._unnamed.has(control)) {
-      this._unnamed.add(control);
-      Logger.warn('This control has no name for a screen reader to say. Set its accessibleTitle.', control);
-    }
     if (div.tagName === 'BUTTON') {
       setAttribute(div, 'aria-label', name);
     } else if (div.textContent !== name) {
@@ -206,6 +222,39 @@ export class PageButtons {
       !isStop ? null : control.enabled === false || control.focusEnabled === false ? '-1' : '0',
     );
     setStyle(div, 'pointerEvents', 'none');
+    // Otherwise it is wider than its control: a browser gives a button room around its text.
+    setStyle(div, 'padding', '0px');
+    setStyle(div, 'overflow', 'hidden');
+    return name;
+  }
+
+  /** Pixi reads every hit area as an upright rectangle from its top left. This is where it really is. */
+  private _fitHitArea(control: Container, div: HTMLElement): void {
+    if (!control.hitArea) return;
+    const area = (control.hitArea as { getBounds?(): Rectangle }).getBounds?.();
+    // An area made by the game only says what is inside it, so the page button covers what is drawn.
+    const bounds = area ? new Bounds() : control.getBounds();
+    if (area) bounds.addRect(area, control.getGlobalTransform(new Matrix(), false));
+    const box = bounds.rectangle;
+    this._keepInside(box);
+    div.style.left = `${box.x}px`;
+    div.style.top = `${box.y}px`;
+    div.style.width = `${box.width}px`;
+    div.style.height = `${box.height}px`;
+  }
+
+  /**
+   * A control that is off the screen stays in the list, with its page button at the edge of the game. Further out,
+   * the browser would scroll the page to it, and the game would slide away.
+   */
+  private _keepInside(box: Rectangle): void {
+    const { width, height } = this._app.renderer.screen;
+    const right = Math.min(Math.max(box.x + box.width, 1), width);
+    const bottom = Math.min(Math.max(box.y + box.height, 1), height);
+    box.x = Math.min(Math.max(box.x, 0), width - 1);
+    box.y = Math.min(Math.max(box.y, 0), height - 1);
+    box.width = right - box.x;
+    box.height = bottom - box.y;
   }
 
   /** Puts the page buttons in the order of the scene, and the ones of the focus layer in the order of the layer. */
@@ -250,7 +299,7 @@ export class PageButtons {
     if (!state || state.entered || (this._app.popups.current as unknown) !== popup) return;
     if (!this._host.byKeys() || (this._current && isInside(this._current, popup))) {
       state.entered = true;
-    } else if (!this._wanted) {
+    } else if (!this._wanted || !isInside(this._wanted, popup)) {
       this._wanted = this._sorted.find((control) => isInside(control, popup) && control._accessibleDiv?.tabIndex === 0);
     }
   }
@@ -274,7 +323,8 @@ export class PageButtons {
   private _enter(control: Control): void {
     this._wanted = undefined;
     this._current = control;
-    this._hover(this._host.enter(control) ? undefined : control);
+    this._host.enter(control);
+    this._hover(this._host.shows(control) ? undefined : control);
   }
 
   private _left(): void {
@@ -285,7 +335,7 @@ export class PageButtons {
     this._host.leave();
   }
 
-  /** Lets a control outside the focus layer show its hover look while it has the focus. */
+  /** Lets an object that is not focusable show its hover look while it has the focus. */
   private _hover(control: Control | undefined): void {
     const before = this._hovered;
     if (before === control) return;
@@ -439,7 +489,11 @@ function setAttribute(div: HTMLElement, name: string, value: string | null): voi
   }
 }
 
-function setStyle(div: HTMLElement, name: 'display' | 'outline' | 'pointerEvents', value: string): void {
+function setStyle(
+  div: HTMLElement,
+  name: 'display' | 'outline' | 'overflow' | 'padding' | 'pointerEvents',
+  value: string,
+): void {
   if (div.style[name] !== value) div.style[name] = value;
 }
 
@@ -454,16 +508,4 @@ function visibleText(control: Container): string {
   };
   walk(control);
   return words.join(' ').replace(/\s+/g, ' ').trim();
-}
-
-/** Pixi reads every hit area as a rectangle from its top left. This is where the round ones really are. */
-function fitHitArea(control: Container, div: HTMLElement): void {
-  const area = control.hitArea;
-  if (!(area instanceof Circle || area instanceof Ellipse || area instanceof Polygon)) return;
-  const { x, y, width, height } = area.getBounds(new Rectangle());
-  const { a, d, tx, ty } = control.getGlobalTransform(new Matrix(), false);
-  div.style.left = `${tx + x * a}px`;
-  div.style.top = `${ty + y * d}px`;
-  div.style.width = `${width * a}px`;
-  div.style.height = `${height * d}px`;
 }

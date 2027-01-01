@@ -197,13 +197,13 @@ Plugin surface — the first ten are exposed as core functions, so they are call
 | `addFocusLayer(id?, setAsCurrent?, focusables?)` | id defaults to `layers.size`; re-adding an existing id warns and reuses it |
 | `removeFocusLayer(id?)` / `removeAllFocusLayers()` | no id removes the top layer and falls back to the previous one |
 | `setFocusLayer(id)`, `setLayerOrder(ids)` | switching a layer emits `onFocusLayerChange` and re-targets |
-| `add / addFocusable / remove / removeFocusable` | default to the current layer. Only the controls of the current layer have `accessible = true`; a control that is removed, or whose layer is not current, has `false` |
+| `add / addFocusable / remove / removeFocusable` | default to the current layer. Adding a control sets its `accessible` to `true`; after that a layer never changes it. A control that is only in other layers than the current one is not listed. A control in no layer always is |
 | `focus / setFocus / forceFocus / clearFocus / restart(reverse?)` | all funnel into `_setTarget` |
 | `enabled`, `active`, `currentLayer`, `layers`, `view` | `view` holds the `FocusOutliner` |
 | `keyboardActive` | true while the player uses the keyboard or a screen reader in the game. Hovering a control gives it the focus only when this is false |
 | signals | `onFocusManagerActivated`, `onFocusManagerDeactivated`, `onFocusLayerChange`, `onFocusChange` |
 
-**Page buttons** (default). Every control in a focus layer, and every other object with `accessible = true`, has a page button in the element with the class `caper-page-buttons`:
+**Page buttons** (default). Every visible object with `accessible = true` has a page button in the element with the class `caper-page-buttons`. `Focusable` objects, `Button` and `Input` among them, start with `true`, so they need no focus layer. `accessible: false` leaves one out. A layer is for another Tab order. Behind a menu that is not a popup, set `accessibleChildren = false` on the container of the game:
 
 | Part | Rule |
 | --- | --- |
@@ -211,7 +211,9 @@ Plugin surface — the first ten are exposed as core functions, so they are call
 | Hint | `accessibleHint` is the description (`title`) when there is also a name |
 | State | `enabled === false` gives `aria-disabled`; the button stays listed, but Tab skips it and a press does nothing |
 | Order | the order of the scene tree; the controls of a focus layer follow the order of the layer |
-| Popups | while a popup is up, only its own controls are listed. The focus goes in when the popup opens and back when it closes, if the player was using the keyboard or a screen reader |
+| Off screen | a control outside the screen stays in the list, so a long list can be reached to its end. Its page button lies at the edge of the game: further out, the browser would scroll the page to it. Scroll to the control in `onFocusIn`; hide a panel that is put away with `visible = false` |
+| Outline | the `FocusOutliner` draws it for every `Focusable`, in a layer or not. Other objects get the browser's outline |
+| Popups | while a popup is up, only its own controls are listed, and none while it comes in and goes out (`PopupManagerPlugin` sets its `accessibleChildren`). The focus goes in when the popup opens and back when it closes, if the player was using the keyboard or a screen reader |
 | Rest of the page | while a form or a chat box next to the game has the focus, the game never takes it |
 | Keys | the browser moves the focus with Tab, and Tab leaves the game after the last control, also in a popup. Enter and Space press the focused control and do not reach the game's own shortcuts. Everything else does, Ctrl+Enter too |
 | Press | the control gets the same events as a mouse press (`pointerdown`, `pointerup`, `click`, `pointertap` and the mouse ones), once. It is cancelled when the control is disabled, hidden or removed before the key is up |
@@ -233,7 +235,7 @@ A game that handles Tab itself (calls `preventDefault` on it) keeps it. A mouse 
 
 - `destroy()` calls `_removeGlobalListeners()`, which removes every `document`/`window`/`globalThis` `mousemove`/`keydown`/`keyup` handler the plugin attached (including the capture-phase one from `_activate()`), then destroys the outliner and chains `super.destroy()`.
 - `pnpm kitchen-sink:accessibility` tests the page buttons in a real browser, on the demo scene `screen-reader`. Use the same scene to test with a real screen reader.
-- The plugin registers `removeAllFocusLayers` on `app.scenes.onSceneChangeStart`, so every scene starts with zero layers; scenes must build their own.
+- The plugin registers `removeAllFocusLayers` on `app.scenes.onSceneChangeStart`, so every scene starts with zero layers. A scene that needs one must build its own.
 - `FocusOutliner.setFocusTarget` adds a ticker callback per target and only removes it in `clearFocusTarget`.
 - `layerId` may be `0` — code paths that test truthiness of the layer id (e.g. `currentLayer`, `FocusManagerPlugin.ts:301`) treat layer `0` as "no layer".
 - `ICoreFunctions.setFocus` is typed to return `IFocusable`; the implementation returns `void`.

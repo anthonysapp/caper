@@ -39,7 +39,9 @@ describe('Button shortcuts', () => {
       expect(addLabel).toHaveBeenCalledTimes(3);
       for (const button of buttons) {
         expect((button as any).config.actions.click).toEqual({ id: 'play' });
+        expect(button.accessible).toBe(true);
       }
+      expect(parent.add.button({ ...config, accessible: false }).accessible).toBe(false);
     } finally {
       addLabel.mockRestore();
       if (layout) Object.defineProperty(Button.prototype, 'layout', layout);

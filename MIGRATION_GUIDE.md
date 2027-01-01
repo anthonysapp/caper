@@ -43,17 +43,24 @@ id, or a wrong plugin option shows up in the dev server and stops `vite build`. 
 - The check needs a `tsconfig.json` next to the config. Without one it is skipped.
 
 **Every control now has a real button in the page, for screen readers and the Tab key.** The buttons are invisible and
-ignore the mouse. They cover each control in `app.focus` and each object with `accessible = true`.
+ignore the mouse. They cover each `Button`, each `Input`, each object made with `Focusable`, and each other object with
+`accessible = true`.
 
 - Delete `usePixiAccessibility` from `focus` in `caper.config.ts`. To turn the page buttons off, set
   `accessibility: false`.
+- `Button`, `Input` and `Focusable` objects now start with `accessible = true`, so you no longer have to add them to
+  `app.focus`. Set `accessible: false` on one that is only a picture.
+- A panel that waits outside the screen needs `visible = false`, or Tab finds its buttons.
 - Controls no longer start with the name "Focusable" and the hint "Press enter to focus". A control with visible text is
   named after it. Give the others an `accessibleTitle`. In dev, Caper warns about the ones you missed.
 - Tab now leaves the game after the last control, as on any web page. It used to go round. A game that handles Tab
   itself, and calls `preventDefault`, sees no change.
 - Enter and Space on a focused control no longer reach your own `keydown` listeners. Before, one press could do two
   things.
-- A control that you remove from a focus layer gets `accessible = false`, unless it is in the current layer too.
+- A control in a focus layer is only listed while that layer is the current one. When you take it out of the layer it is
+  listed again, so hide a closed menu with `visible = false`.
+- A focus layer does not hide the controls that are in no layer. Behind a menu of your own that is not a popup, set
+  `accessibleChildren = false` on the container of the game.
 
 **Caper's build warnings and errors now print.** They were silenced by mistake. If a build shows a new `[caper]` or
 `Caper asset types` line, the problem was already there.

@@ -178,6 +178,37 @@ const tests = {
     assert.equal(await active(page), "");
   },
 
+  "Tab reaches a control that is off the screen, and the page does not move": async (page) => {
+    const corner = () =>
+      page.evaluate(() => {
+        const { x, y } = globalThis.Caper.app.canvas.getBoundingClientRect();
+        return [x, y];
+      });
+    // Caper makes the game as large as its frame with the border, so with one it can always move a little.
+    await page.evaluate(() => (globalThis.Caper.app.canvas.parentElement.style.border = "0"));
+    await page.setViewportSize({ width: 1200, height: 900 });
+    await page.waitForTimeout(300);
+    const before = await corner();
+    for (const [x, y] of [[3000, 0], [0, 3000], [-3000, 0]]) {
+      await page.evaluate(
+        ([x, y]) => {
+          const scene = globalThis.Caper.app.scenes.currentScene;
+          const far = scene.add.container({ x, y, accessible: true, accessibleTitle: "Far away", eventMode: "static" });
+          far.add.graphics().rect(0, 0, 100, 40).fill(0xffffff);
+          globalThis.far = far;
+        },
+        [x, y],
+      );
+      await button(page, "Far away").waitFor({ state: "attached" });
+      await button(page, "Plain object").focus();
+      await page.keyboard.press("Tab");
+      await until(page, "Far away");
+      assert.deepEqual(await corner(), before, `control at ${x}, ${y}`);
+      await page.evaluate(() => globalThis.far.destroy());
+      await button(page, "Far away").waitFor({ state: "detached" });
+    }
+  },
+
   "the page buttons lie on top of the controls, wherever the game is on the page": async (page) => {
     for (const style of ["", "margin: 37px 0 0 53px", "position: absolute; left: 20px; top: 90px; transform: scale(0.5)"]) {
       await page.evaluate((style) => {

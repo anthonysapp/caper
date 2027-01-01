@@ -21,7 +21,8 @@ export function Focusable<TBase extends Constructor<Container>>(Base: TBase): TB
     focusEnabled = true;
     tabIndex = 0;
     // pixi accessibility options
-    accessible = false;
+    /** Screen readers and the Tab key find the control. Set it to false for one that only looks like a control. */
+    accessible = true;
     accessibleType: keyof HTMLElementTagNameMap | undefined = 'button';
     accessibleTitle = '';
     accessibleHint = '';

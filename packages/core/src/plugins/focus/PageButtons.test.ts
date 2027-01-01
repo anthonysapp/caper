@@ -119,12 +119,12 @@ describe('names and state', () => {
     expect(names()).toEqual(['Password']);
   });
 
-  it('warns once about a control without a name', () => {
+  it('warns once about the controls without a name', () => {
     const warn = vi.spyOn(Logger, 'warn').mockImplementation(() => {});
-    const { control } = plain('');
+    const unnamed = [plain('').control, plain('').control];
     frame();
     frame();
-    expect(warn).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('accessibleTitle'), control);
+    expect(warn).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('accessibleTitle'), ...unnamed);
     warn.mockRestore();
   });
 
@@ -157,6 +157,49 @@ describe('names and state', () => {
     frame();
     const { left, top, width, height } = button('Coin').style;
     expect([left, top, width, height]).toEqual(['80px', '30px', '40px', '40px']);
+  });
+
+  it('puts the hit area of a mirrored or turned control where it is, and uses what is drawn for a custom one', () => {
+    const [mirrored, turned, custom] = [plain('Mirrored').control, plain('Turned').control, plain('Custom').control];
+    for (const control of [mirrored, turned]) control.hitArea = new Rectangle(0, 0, 40, 20);
+    mirrored.position.set(100, 50);
+    mirrored.scale.x = -1;
+    turned.position.set(200, 50);
+    turned.angle = 90;
+    custom.hitArea = { contains: () => true };
+    custom.boundsArea = new Rectangle(0, 0, 40, 20);
+    custom.position.set(3000, 50);
+    frame();
+    const box = (name: string) => {
+      const { left, top, width, height } = button(name).style;
+      return [left, top, width, height].map((value) => Math.round(parseFloat(value)));
+    };
+    expect([box('Mirrored'), box('Turned'), box('Custom')]).toEqual([
+      [60, 50, 40, 20],
+      [180, 50, 20, 40],
+      [799, 50, 1, 20],
+    ]);
+  });
+
+  it('keeps a control that is off the screen in the list, at the edge, so that the page does not scroll to it', () => {
+    for (const [x, y] of [
+      [3000, 50],
+      [-3000, 50],
+      [100, 3000],
+      [780, 50],
+    ]) {
+      const { control } = plain(`${x},${y}`);
+      control.hitArea = new Rectangle(0, 0, 40, 40);
+      control.position.set(x, y);
+    }
+    frame();
+    const box = ({ style }: HTMLElement) => [style.left, style.top, style.width, style.height].map(parseFloat);
+    expect(buttons().map(box)).toEqual([
+      [799, 50, 1, 40],
+      [0, 50, 1, 40],
+      [100, 599, 40, 1],
+      [780, 50, 20, 40],
+    ]);
   });
 });
 
@@ -254,6 +297,70 @@ describe('a press', () => {
   });
 });
 
+describe('a focusable control in no layer', () => {
+  it('is in the page and takes the focus, unless the game opts out', () => {
+    const [play, quit, picture] = [focusable('Play'), focusable('Quit'), focusable('Picture')];
+    picture.accessible = false;
+    frame();
+    expect(names()).toEqual(['Play', 'Quit']);
+    button('Play').focus();
+    expect([play.isFocused, plugin.active]).toEqual([true, true]);
+    expect(button('Play').style.outline).toContain('none');
+    plugin.setFocus(quit);
+    expect([play.isFocused, quit.isFocused, document.activeElement]).toEqual([false, true, button('Quit')]);
+  });
+
+  it('is where the first Tab goes when the mouse was on it, unless it is behind a popup', () => {
+    const play = focusable('Play');
+    frame();
+    plugin.setFocus(play);
+    const popup = app.popups.view.addChild(new Container());
+    frame();
+    expect(key(document.body, 'keydown', 'Tab')).toBe(true);
+    expect(play.isFocused).toBe(false);
+    app.popups.view.removeChild(popup);
+    frame();
+    expect(key(document.body, 'keydown', 'Tab')).toBe(false);
+    expect(document.activeElement).toBe(button('Play'));
+  });
+
+  it('follows its layer once it is in one', () => {
+    plugin.addFocusLayer('game', true, focusable('Play'));
+    plugin.addFocusLayer('menu', false, focusable('Quit'));
+    frame();
+    expect(names()).toEqual(['Play']);
+    plugin.setFocusLayer('menu');
+    frame();
+    expect(names()).toEqual(['Quit']);
+  });
+
+  it('keeps its own setting for accessible while layers come and go', () => {
+    const [play, picture] = [focusable('Play'), focusable('Picture')];
+    plugin.addFocusLayer('game', true, [play, picture]);
+    picture.accessible = false;
+    plugin.addFocusLayer('menu', true, focusable('Quit'));
+    plugin.setFocusLayer('game');
+    frame();
+    expect(names()).toEqual(['Play']);
+    plugin.removeFocusable(play);
+    plugin.removeAllFocusLayers();
+    frame();
+    expect(names()).toEqual(['Play', 'Quit']);
+  });
+
+  it('takes the focus of the page to the new layer', () => {
+    const quit = focusable('Quit');
+    plugin.addFocusLayer('game', true, focusable('Play'));
+    plugin.addFocusLayer('menu', false, [focusable('Help'), quit]);
+    frame();
+    button('Play').focus();
+    plugin.layers.get('menu')!.defaultFocusable = quit;
+    plugin.setFocusLayer('menu');
+    frame();
+    expect([document.activeElement, quit.isFocused]).toEqual([button('Quit'), true]);
+  });
+});
+
 describe('the focus manager', () => {
   it('follows the focus of the page, and leaves with it', () => {
     const play = focusable('Play');
@@ -330,18 +437,12 @@ describe('the focus manager', () => {
     expect(before).toHaveBeenCalled();
   });
 
-  it('takes the controls of a removed layer out of the page, unless another layer has them', () => {
-    const [shared, own] = [focusable('Shared'), focusable('Own')];
-    plugin.addFocusLayer('menu', true, shared);
-    plugin.addFocusLayer('dialog', true, [own, shared]);
-    frame();
-    expect(names().sort()).toEqual(['Own', 'Shared']);
-    plugin.removeFocusLayer('dialog');
+  it('lists a control that is in the current layer and in another one', () => {
+    const [shared, play] = [focusable('Shared'), focusable('Play')];
+    plugin.addFocusLayer('game', true, [shared, play]);
+    plugin.addFocusLayer('dialog', true, shared);
     frame();
     expect(names()).toEqual(['Shared']);
-    plugin.removeAllFocusLayers();
-    frame();
-    expect(names()).toEqual([]);
   });
 
   it('keeps the focus of the page while the mouse moves, and drops it on a click', () => {

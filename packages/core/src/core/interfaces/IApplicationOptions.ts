@@ -154,8 +154,9 @@ export interface IApplicationOptions extends ApplicationOptions {
    */
   focus: Partial<FocusManagerPluginOptions>;
   /**
-   * Gives each control in app.focus, and each object with accessible = true, a real but invisible button in the page,
-   * so screen readers and the Tab key work. Names come from accessibleTitle, or else the control's visible text.
+   * Gives each Button, Input and other Focusable, and each object with accessible = true, a real but invisible button
+   * in the page, so screen readers and the Tab key work. Names come from accessibleTitle, or else the visible text.
+   * To leave one control out, set accessible: false on it.
    * @default true
    * @example accessibility: false
    */
