@@ -21,7 +21,9 @@ export function scrollToReveal(
   padding: number,
 ): number {
   const inset = Math.max(0, padding);
-  if (childStart < scroll + inset) return childStart - inset;
+  // A child larger than the view that already fills it.
+  if (childStart <= scroll && childEnd >= scroll + viewSize) return scroll;
+  if (childStart < scroll + inset || childEnd - childStart > viewSize) return childStart - inset;
   if (childEnd > scroll + viewSize - inset) return childEnd - viewSize + inset;
   return scroll;
 }

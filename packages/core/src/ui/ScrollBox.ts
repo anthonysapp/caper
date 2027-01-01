@@ -5,6 +5,9 @@ import { Container } from '../display/Container';
 import { Signal, type SignalConnection } from '../signals';
 import { clampScroll, maxScroll, scrollToReveal, stepInertia } from './scrollMath';
 
+/** How far one line of a mouse wheel scrolls, in pixels. */
+const LINE_HEIGHT = 40;
+
 export interface ScrollBoxConfig {
   width: number;
   height: number;
@@ -249,7 +252,9 @@ export class ScrollBox extends Container {
     if (!this.insideView(event.global)) return;
     // A plain mouse wheel only sends deltaY, so a horizontal box falls back to it.
     const delta = this._config.direction === 'vertical' ? event.deltaY : event.deltaX || event.deltaY;
-    this.scrollTo(this._scroll + delta);
+    // Firefox counts in lines or pages, not in pixels.
+    const unit = [1, LINE_HEIGHT, this.viewSize][event.deltaMode] ?? 1;
+    this.scrollTo(this._scroll + delta * unit);
   }
 
   private stepInertia(ticker: Ticker): void {

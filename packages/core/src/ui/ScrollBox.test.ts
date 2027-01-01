@@ -105,6 +105,16 @@ describe('ScrollBox', () => {
     expect(box.content.interactiveChildren).toBe(true);
   });
 
+  it('moves as far for a wheel that counts in lines or pages', () => {
+    const { box } = makeBox();
+    const wheel = (deltaY: number, deltaMode: number) => {
+      box.scroll = 0;
+      (box as any).handleWheel({ global: { x: 10, y: 10 }, deltaX: 0, deltaY, deltaMode });
+      return box.scroll;
+    };
+    expect([wheel(100, 0), wheel(3, 1), wheel(1, 2)]).toEqual([100, 120, 100]);
+  });
+
   it('re-clamps the current scroll when the viewport grows', () => {
     const { box } = makeBox();
     box.scroll = 190;
